@@ -1,0 +1,32 @@
+name: PS4 Bug Report
+description: Report a bug or crash on PlayStation 4 hardware
+title: "[PS4] "
+labels: ["ps4", "bug"]
+body:
+  - type: input
+    id: firmware
+    attributes:
+      label: PS4 Model & Firmware
+      placeholder: "e.g. PS4 Slim, FW 9.00 / 11.00, GoldHEN 2.4b18"
+    validations:
+      required: true
+  - type: input
+    id: pkg_version
+    attributes:
+      label: PKG / Commit Version
+      placeholder: "e.g. v0.6.3-ps4-r1 or commit hash"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the issue and steps to reproduce it.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (/data/rayman2/logs/rayman2.log)
+      description: Paste the contents of `/data/rayman2/logs/rayman2.log` (and `crash.log` if present).
+      render: text
