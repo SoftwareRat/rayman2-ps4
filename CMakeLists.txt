@@ -639,7 +639,7 @@ if(R2_PS4)
   target_link_libraries(Rayman2 PRIVATE
     GliGL3vf WAVMWBVR APMmxBVR
     m c kernel SceVideoOut ScePad SceAudioOut SceUserService SceSystemService
-    SceSysmodule SceCommonDialog SceMsgDialog ScePigletv2VSH)
+    SceSysmodule SceCommonDialog SceMsgDialog SceSaveData ScePigletv2VSH)
   set_target_properties(Rayman2 PROPERTIES SUFFIX ".elf")
 
   # ---- PS4 FSELF (eboot.bin) and installable PKG packaging target ----------------------------

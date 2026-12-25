@@ -93,8 +93,10 @@ int __cdecl FIL_fn_bCopyFile(const char *szSrc, const char *szDst, int bFailIfEx
     stTimes.actime = stStat.st_atime;
     stTimes.modtime = stStat.st_mtime;
     (void)FIL_M_bSetFileTimes(szDst, &stTimes);   /* the copy stands without its times */
+#if !defined(PS4)
     if ( (stStat.st_mode & _S_IWRITE) == 0 )
         _chmod(szDst, _S_IREAD);
+#endif
     return 1;
 }
 

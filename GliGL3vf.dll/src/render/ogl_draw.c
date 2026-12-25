@@ -71,6 +71,12 @@ static GLuint gs_uiProgram = 0;         /* the PC branch's (gs_stTLProgram's), 0
 static GLuint gs_uiVertexArray = 0;
 static GLuint gs_uiVertexBuffer = 0;
 static GLuint gs_uiBitmapTexture = 0;
+#if defined(PS4)
+static long gs_lPS4BitmapPotW = 0;
+static long gs_lPS4BitmapPotH = 0;
+static long gs_lPS4BitmapSrcW = 0;
+static long gs_lPS4BitmapSrcH = 0;
+#endif /* PS4 */
 #if defined(RAYMAN2_PERFORMANCE)
 /* the size of the bitmap the bitmap texture holds (0: none) */
 static long gs_lBitmapWidth = 0;
@@ -1499,6 +1505,12 @@ void __cdecl GLI_fn_vCloseRenderer(void)
     gs_uiVertexBuffer = 0;
     gs_uiVertexArray = 0;
     gs_uiBitmapTexture = 0;
+#if defined(PS4)
+    gs_lPS4BitmapPotW = 0;
+    gs_lPS4BitmapPotH = 0;
+    gs_lPS4BitmapSrcW = 0;
+    gs_lPS4BitmapSrcH = 0;
+#endif /* PS4 */
 #if defined(RAYMAN2_PERFORMANCE)
     gs_lBitmapWidth = 0;
     gs_lBitmapHeight = 0;
@@ -1630,7 +1642,11 @@ static GLenum fn_eBlendFactor(DWORD ulD3DBlend)
 
 static GLint fn_iWrapMode(DWORD ulD3DAddress)
 {
-    return ulD3DAddress == GLI_D3DTADDRESS_CLAMP ? GL_CLAMP_TO_EDGE : GL_REPEAT;
+    if ( ulD3DAddress == GLI_D3DTADDRESS_CLAMP )
+        return GL_CLAMP_TO_EDGE;
+    if ( ulD3DAddress == 2 ) /* D3DTADDRESS_MIRROR */
+        return GL_MIRRORED_REPEAT;
+    return GL_REPEAT;
 }
 
 #if defined(RAYMAN2_PERFORMANCE)
@@ -1720,18 +1736,8 @@ static void fn_vApplyStates(const GLI_tdstGLDraw *p_stDraw)
         lAddress = (long)((p_stDraw->ulAddressU << 8) | p_stDraw->ulAddressV);
         if ( p_stDraw->p_stTexture->lAddressMode != lAddress )
         {
-#if defined(PS4)
-            if ( GLI_g_bPS4ES2Mode && p_stDraw->p_stTexture->bNPOT )
-            {
-                M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-                M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-            }
-            else
-#endif
-            {
-                M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, fn_iWrapMode(p_stDraw->ulAddressU));
-                M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, fn_iWrapMode(p_stDraw->ulAddressV));
-            }
+            M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, fn_iWrapMode(p_stDraw->ulAddressU));
+            M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, fn_iWrapMode(p_stDraw->ulAddressV));
             p_stDraw->p_stTexture->lAddressMode = lAddress;
         }
         M_CacheSet(iAlphaFormat, p_stDraw->p_stTexture->bAlphaFormat != 0,
@@ -2621,7 +2627,16 @@ static void fn_vDrawBitmapQuad(long lLeft, long lTop, long lRight, long lBottom)
     GLI_tdstTLVertex a_stQuad[6];
     float xL = (float)lLeft - 0.5f, xT = (float)lTop - 0.5f;
     float xR = (float)lRight + 0.5f, xB = (float)lBottom + 0.5f;
+    float xU1 = 1.0f, xV1 = 1.0f;
     long i;
+
+#if defined(PS4)
+    if ( GLI_g_bPS4ES2Mode && gs_lPS4BitmapPotW > 0 && gs_lPS4BitmapPotH > 0 )
+    {
+        xU1 = (float)gs_lPS4BitmapSrcW / (float)gs_lPS4BitmapPotW;
+        xV1 = (float)gs_lPS4BitmapSrcH / (float)gs_lPS4BitmapPotH;
+    }
+#endif /* PS4 */
 
     fn_vSelectProgram(&gs_stTLProgram);
     memset(a_stQuad, 0, sizeof(a_stQuad));
@@ -2632,15 +2647,20 @@ static void fn_vDrawBitmapQuad(long lLeft, long lTop, long lRight, long lBottom)
         a_stQuad[i].specular = 0xff000000u;
     }
     a_stQuad[0].sx = xL; a_stQuad[0].sy = xT; a_stQuad[0].tu = 0.0f; a_stQuad[0].tv = 0.0f;
-    a_stQuad[1].sx = xR; a_stQuad[1].sy = xT; a_stQuad[1].tu = 1.0f; a_stQuad[1].tv = 0.0f;
-    a_stQuad[2].sx = xR; a_stQuad[2].sy = xB; a_stQuad[2].tu = 1.0f; a_stQuad[2].tv = 1.0f;
+    a_stQuad[1].sx = xR; a_stQuad[1].sy = xT; a_stQuad[1].tu = xU1;  a_stQuad[1].tv = 0.0f;
+    a_stQuad[2].sx = xR; a_stQuad[2].sy = xB; a_stQuad[2].tu = xU1;  a_stQuad[2].tv = xV1;
     a_stQuad[3] = a_stQuad[0];
     a_stQuad[4] = a_stQuad[2];
-    a_stQuad[5].sx = xL; a_stQuad[5].sy = xB; a_stQuad[5].tu = 0.0f; a_stQuad[5].tv = 1.0f;
+    a_stQuad[5].sx = xL; a_stQuad[5].sy = xB; a_stQuad[5].tu = 0.0f; a_stQuad[5].tv = xV1;
 
     M_GL(Disable)(GL_DEPTH_TEST);
     M_GL(Disable)(GL_BLEND);
+    M_GL(Disable)(GL_SCISSOR_TEST);
+    M_GL(Disable)(GL_CULL_FACE);
     M_GL(DepthMask)(GL_FALSE);
+    M_GL(Viewport)(0, 0, (GLsizei)gs_lDrawableWidth, (GLsizei)gs_lDrawableHeight);
+    M_GL(Uniform2f)(gs_p_stProgram->iUScreenSize, gs_xScreenWidth, gs_xScreenHeight);
+    M_GL(Uniform1i)(gs_p_stProgram->iUTexture, 0);
     M_GL(Uniform1i)(gs_p_stProgram->iUHasTexture, 1);
     M_GL(Uniform1i)(gs_p_stProgram->iUAlphaFormat, 0);
     M_GL(Uniform1i)(gs_p_stProgram->iUColorOp, GLI_D3DTOP_SELECTARG1);
@@ -2648,6 +2668,7 @@ static void fn_vDrawBitmapQuad(long lLeft, long lTop, long lRight, long lBottom)
     M_GL(Uniform1i)(gs_p_stProgram->iUColorKey, 0);
     M_GL(Uniform1i)(gs_p_stProgram->iUAlphaTest, 0);
     M_GL(Uniform1i)(gs_p_stProgram->iUFog, 0);
+    M_GL(BindBuffer)(GL_ARRAY_BUFFER, gs_uiVertexBuffer);
     M_GL(BufferData)(GL_ARRAY_BUFFER, sizeof(a_stQuad), a_stQuad, GL_STREAM_DRAW);
 #if defined(PS4)
     if ( GLI_g_bPS4ES2Mode )
@@ -2683,17 +2704,35 @@ void __cdecl GLI_fn_vDrawBitmap(const unsigned int *p_ulRGBA, long lWidth, long 
 #if defined(RAYMAN2_PERFORMANCE)
     GLI_fn_vFlushDraws(1);
 #endif /* RAYMAN2_PERFORMANCE */
+    M_GL(ActiveTexture)(GL_TEXTURE0);
     M_GL(BindTexture)(GL_TEXTURE_2D, gs_uiBitmapTexture);
     M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 #if defined(PS4)
-    if ( !GLI_g_bPS4ES2Mode )
+    if ( GLI_g_bPS4ES2Mode )
+    {
+        /* Allocate power-of-two backing storage in ES 2.0 so Piglet never rejects
+           1920x1080 NPOT loading screens, then sub-upload the exact bitmap rect. */
+        long lPotW = 1, lPotH = 1;
+        while ( lPotW < lWidth )  lPotW <<= 1;
+        while ( lPotH < lHeight ) lPotH <<= 1;
+        if ( lPotW != gs_lPS4BitmapPotW || lPotH != gs_lPS4BitmapPotH )
+        {
+            M_GL(TexImage2D)(GL_TEXTURE_2D, 0, GL_RGBA, lPotW, lPotH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+            gs_lPS4BitmapPotW = lPotW;
+            gs_lPS4BitmapPotH = lPotH;
+        }
+        gs_lPS4BitmapSrcW = lWidth;
+        gs_lPS4BitmapSrcH = lHeight;
+        M_GL(TexSubImage2D)(GL_TEXTURE_2D, 0, 0, 0, lWidth, lHeight, GL_RGBA, GL_UNSIGNED_BYTE, p_ulRGBA);
+    }
+    else
     {
         M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+        M_GL(TexImage2D)(GL_TEXTURE_2D, 0, GL_RGBA8, lWidth, lHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, p_ulRGBA);
     }
-    M_GL(TexImage2D)(GL_TEXTURE_2D, 0, GLI_g_bPS4ES2Mode ? GL_RGBA : GL_RGBA8, lWidth, lHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, p_ulRGBA);
 #else
     M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
     M_GL(TexImage2D)(GL_TEXTURE_2D, 0, GL_RGBA8, lWidth, lHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, p_ulRGBA);
@@ -2725,6 +2764,7 @@ long __cdecl GLI_fn_bDrawBitmapRows(const unsigned int *p_ulRows, long lWidth, l
         return 0;
     }
     GLI_fn_vFlushDraws(1);
+    M_GL(ActiveTexture)(GL_TEXTURE0);
     M_GL(BindTexture)(GL_TEXTURE_2D, gs_uiBitmapTexture);
     if ( lNbRows > 0 )
     {

@@ -111,7 +111,7 @@ __declspec(dllexport) long __cdecl GLI_DRV_lGetDllInfo(char const *szName, void 
 static void fn_vReadCaps(tdstGliCaps *p_stCaps, long lBpp)
 {
     GLint iMaxTexture = 0;
-    unsigned long a_ulPixelFormat[8];
+    unsigned int a_ulPixelFormat[8];
 #if !defined(PS4)
     const SDL_DisplayMode *p_stMode;
 #endif /* !PS4 */
@@ -378,7 +378,14 @@ static long fn_bWrite16bChangedRows(void *pSrc, long lW, long lH, long lDW, long
     lNew = 1 - gs_lStretchLast;
     p_usNew = gs_a_d_usStretch[lNew];
     p_usOld = gs_a_d_usStretch[gs_lStretchLast];
-    GLI_g_BlitStretched16b(lDW, lDH, p_usNew, lDW, lW, lH, pSrc);
+    if ( lDW == lW && lDH == lH )
+    {
+        memcpy(p_usNew, pSrc, (size_t)lDW * (size_t)lDH * 2);
+    }
+    else
+    {
+        GLI_g_BlitStretched16b(lDW, lDH, p_usNew, lDW, lW, lH, pSrc);
+    }
 
     if ( gs_lStretchWidth == lDW && gs_lStretchHeight == lDH )
     {

@@ -309,6 +309,8 @@ void __cdecl GLD_vBitmapConvert24bTo16bPixelFormatAndFiltre(unsigned short *p_us
     xStepY = MTH_M_xDiv((float)lHSrc, (float)lHDst);
     for (lY = 0, xPosY = 0.0f; lY < lHDst; lY++, xPosY += xStepY)
     {
+        lSrcY = lY * lHSrc / lHDst;
+        xFracY = xPosY - (float)lSrcY;
 #if defined(RAYMAN2_PERFORMANCE)
         lColQuot = 0;
         lColRest = 0;
@@ -322,9 +324,7 @@ void __cdecl GLD_vBitmapConvert24bTo16bPixelFormatAndFiltre(unsigned short *p_us
 #else
             lSrcX = lX * lWSrc / lWDst;
 #endif /* RAYMAN2_PERFORMANCE */
-            lSrcY = lY * lHSrc / lHDst;
             xFracX = xPosX - (float)lSrcX;
-            xFracY = xPosY - (float)lSrcY;
             p_ucSrc = p_ucSrcBuffer + ((lWSrc + 1) * lSrcY + lSrcX) * 3;
             xRed1 = (float)*p_ucSrc;
             xGreen1 = (float)*++p_ucSrc;

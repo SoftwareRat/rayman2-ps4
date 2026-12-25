@@ -362,8 +362,11 @@ __attribute__((constructor, used)) static void ps4_ctor_init(void)
     gs_iPS4CtorRan = 1;
 }
 
+extern void PS4_fn_vShutdownSaveData(void);
+
 static void fn_vExitToHomeScreen(int iCode)
 {
+    PS4_fn_vShutdownSaveData();
     PS4_fn_vLog("Rayman 2 PS4 exiting cleanly to Home Screen (code=%d)", iCode);
     sceSystemServiceLoadExec("exit", NULL);
     for ( ;; )
