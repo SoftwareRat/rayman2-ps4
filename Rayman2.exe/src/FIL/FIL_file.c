@@ -110,8 +110,13 @@ unsigned long __cdecl FIL_fn_ulGetCurrentDirectory(unsigned long ulSize, char *s
     char szFolder[1024];
     unsigned long ulLen;
 
+#if defined(PS4)
+    extern const char *PS4_fn_szGetGameRoot(void);
+    snprintf(szFolder, sizeof(szFolder), "%s", PS4_fn_szGetGameRoot());
+#else
     if ( _getcwd(szFolder, (int)sizeof(szFolder)) == NULL )
         return 0;
+#endif
     ulLen = (unsigned long)strlen(szFolder);
     if ( ulLen + 1 > ulSize )
         return ulLen + 1;

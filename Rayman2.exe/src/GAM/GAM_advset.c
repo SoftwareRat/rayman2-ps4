@@ -2141,6 +2141,31 @@ static tdstScriptAI *fn_p_stFindMenuModel(HIE_tdstSuperObject *p_stSO)
     return NULL;
 }
 
+static tdstScriptAI *gs_p_stPatchedIntell = NULL;
+
+static ACP_tdxBool fn_bHasScriptAI(HIE_tdstSuperObject *p_stSO, const tdstScriptAI *p_stTarget)
+{
+    HIE_tdstSuperObject *p_stChild;
+
+    if (p_stSO == NULL || p_stTarget == NULL)
+        return FALSE;
+    if (p_stSO->ulTypeOfLinkedObject == HIE_C_ulActor && p_stSO->hLinkedObject.p_Void != NULL)
+    {
+        tdstEngineObject *p_stObject = (tdstEngineObject *)p_stSO->hLinkedObject.p_Void;
+        struct tdstBrain_ *p_stBrain = (struct tdstBrain_ *)p_stObject->h_Brain;
+
+        if (p_stBrain != NULL && p_stBrain->p_stMind != NULL && p_stBrain->p_stMind->p_stAIModel != NULL
+            && p_stBrain->p_stMind->p_stAIModel->p_stScriptAIIntell == p_stTarget)
+            return TRUE;
+    }
+    for (p_stChild = p_stSO->hFirstElementDyn; p_stChild != NULL; p_stChild = p_stChild->hNextBrotherDyn)
+    {
+        if (fn_bHasScriptAI(p_stChild, p_stTarget))
+            return TRUE;
+    }
+    return FALSE;
+}
+
 void GAM_fn_vAdvancedSettingsAfterLoad(void)
 {
     tdstScriptAI *p_stIntell;
@@ -2156,15 +2181,28 @@ void GAM_fn_vAdvancedSettingsAfterLoad(void)
     fn_vReadVSync();
 #endif /* RAYMAN2_HIGH_FRAMERATE */
     fn_vReadQuality();
-    /* the trees of the previous Menu level went with its memory */
+    /* If the previously patched menu AI model is still resident (e.g. in Fix.sna across
+       level transitions), its rules still point to gs_a_p_stAllocated[]; freeing them here
+       would leave dangling pointers that crash when opening the pause menu. */
+    if (gs_p_stPatchedIntell != NULL && fn_bHasScriptAI(gp_stDynamicWorld, gs_p_stPatchedIntell))
+    {
+        fn_vWriteEntryStates();
+        return;
+    }
+    /* The previous menu model is gone with its level's memory: safe to free its trees. */
     fn_vFreeTrees();
+    gs_p_stPatchedIntell = NULL;
 #ifdef RAYMAN2_REGRESS
     /* the regression scenarios keep the original menu; R2_REGRESS_ADVSET=1 tests the page */
     if (REGRESS_fn_bActive() && (getenv("R2_REGRESS_ADVSET") == NULL || strcmp(getenv("R2_REGRESS_ADVSET"), "1") != 0))
         return;
 #endif /* RAYMAN2_REGRESS */
     if ((p_stIntell = fn_p_stFindMenuModel(gp_stDynamicWorld)) != NULL)
+    {
         fn_vPatchMenuModel(p_stIntell);
+        if (gs_lNbAllocated > 0)
+            gs_p_stPatchedIntell = p_stIntell;
+    }
 }
 
 #endif /* RAYMAN2_ADVANCED_SETTINGS */

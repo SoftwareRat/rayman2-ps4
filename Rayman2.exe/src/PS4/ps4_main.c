@@ -427,11 +427,22 @@ static void fn_vWriteHex64(int iFd, uint64_t ullVal)
     (void)write(iFd, a_cBuf, 18);
 }
 
+static volatile int gs_bInCrashHandler = 0;
+
 static void fn_vPS4CrashHandler(int iSig, siginfo_t *p_stInfo, void *pvCtx)
 {
     uintptr_t ulBase = (uintptr_t)__text_start;
     uintptr_t ulAddr = (p_stInfo != NULL) ? (uintptr_t)p_stInfo->si_addr : 0;
-    int iFd = open("/data/rayman2/logs/crash.log", O_CREAT | O_WRONLY | O_TRUNC, 0666);
+    int iFd;
+
+    if ( gs_bInCrashHandler )
+    {
+        sceSystemServiceLoadExec("exit", NULL);
+        for ( ;; ) { sceKernelUsleep(100000); }
+    }
+    gs_bInCrashHandler = 1;
+
+    iFd = open("/data/rayman2/logs/crash.log", O_CREAT | O_WRONLY | O_TRUNC, 0666);
 
     if ( iFd >= 0 )
     {
@@ -445,15 +456,42 @@ static void fn_vPS4CrashHandler(int iSig, siginfo_t *p_stInfo, void *pvCtx)
         if ( pvCtx != NULL )
         {
             const uint64_t *p_ullWords = (const uint64_t *)pvCtx;
+            /* FreeBSD 9 / Orbis x86_64 ucontext_t: mcontext starts at offset 0x30 (word 6):
+               mc_rdi=7, mc_rsi=8, mc_rdx=9, mc_rcx=10, mc_rax=13, mc_rip=28, mc_rsp=31 */
+            uint64_t ullRax = p_ullWords[13];
+            uint64_t ullRip = p_ullWords[28];
+            uint64_t ullRsp = p_ullWords[31];
             int i;
+
+            (void)write(iFd, "rip=", 4);  fn_vWriteHex64(iFd, ullRip);
+            (void)write(iFd, " rsp=", 5); fn_vWriteHex64(iFd, ullRsp);
+            (void)write(iFd, " rax=", 5); fn_vWriteHex64(iFd, ullRax);
+            (void)write(iFd, "\n", 1);
+
             for ( i = 0 ; i < 64 ; i++ )
             {
                 uint64_t ullVal = p_ullWords[i];
                 if ( ullVal >= (uint64_t)ulBase && ullVal < (uint64_t)ulBase + 0x200000ULL )
                 {
-                    (void)write(iFd, "  eboot+", 8);
+                    (void)write(iFd, "  ctx+", 6);
                     fn_vWriteHex64(iFd, ullVal - (uint64_t)ulBase);
                     (void)write(iFd, "\n", 1);
+                }
+            }
+            if ( ullRsp > 0x100000ULL )
+            {
+                const uint64_t *p_ullStack = (const uint64_t *)(uintptr_t)ullRsp;
+                int iHits = 0;
+                for ( i = 0 ; i < 128 && iHits < 20 ; i++ )
+                {
+                    uint64_t ullVal = p_ullStack[i];
+                    if ( ullVal >= (uint64_t)ulBase && ullVal < (uint64_t)ulBase + 0x200000ULL )
+                    {
+                        (void)write(iFd, "  stk+", 6);
+                        fn_vWriteHex64(iFd, ullVal - (uint64_t)ulBase);
+                        (void)write(iFd, "\n", 1);
+                        iHits++;
+                    }
                 }
             }
         }
@@ -463,7 +501,8 @@ static void fn_vPS4CrashHandler(int iSig, siginfo_t *p_stInfo, void *pvCtx)
     PS4_fn_vLogError("PS4 CRASH: sig=%d code=%d fault=0x%lx base=0x%lx",
                      iSig, p_stInfo ? p_stInfo->si_code : 0,
                      (unsigned long)ulAddr, (unsigned long)ulBase);
-    _exit(128 + iSig);
+    sceSystemServiceLoadExec("exit", NULL);
+    for ( ;; ) { sceKernelUsleep(100000); }
 }
 
 static void fn_vInstallCrashHandlers(void)
