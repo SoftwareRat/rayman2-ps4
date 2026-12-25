@@ -2689,19 +2689,11 @@ void __cdecl GLI_fn_vDrawBitmap(const unsigned int *p_ulRGBA, long lWidth, long 
     M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 #if defined(PS4)
+    if ( !GLI_g_bPS4ES2Mode )
     {
-        static int s_bLoggedBmp = 0;
-        if ( !s_bLoggedBmp )
-            PS4_fn_vLog("PS4 GL: DrawBitmap %ldx%ld -> (%ld,%ld)-(%ld,%ld)", lWidth, lHeight, lLeft, lTop, lRight, lBottom);
-        if ( !GLI_g_bPS4ES2Mode )
-        {
-            M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
-        }
-        M_GL(TexImage2D)(GL_TEXTURE_2D, 0, GLI_g_bPS4ES2Mode ? GL_RGBA : GL_RGBA8, lWidth, lHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, p_ulRGBA);
-        if ( !s_bLoggedBmp )
-            PS4_fn_vLog("PS4 GL: TexImage2D done (glErr=0x%x)", (unsigned)M_GL(GetError)());
-        s_bLoggedBmp = 1;
+        M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
     }
+    M_GL(TexImage2D)(GL_TEXTURE_2D, 0, GLI_g_bPS4ES2Mode ? GL_RGBA : GL_RGBA8, lWidth, lHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, p_ulRGBA);
 #else
     M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
     M_GL(TexImage2D)(GL_TEXTURE_2D, 0, GL_RGBA8, lWidth, lHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, p_ulRGBA);

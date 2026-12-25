@@ -146,7 +146,8 @@ def make_pic1(out_path):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        sys.exit("Usage: make_ps4_assets.py <out_icon0.png> <out_pic1.png>")
+    if len(sys.argv) not in (2, 3):
+        sys.exit("Usage: make_ps4_assets.py <out_icon0.png> [out_pic1.png]")
     make_icon0(sys.argv[1])
-    make_pic1(sys.argv[2])
+    if len(sys.argv) == 3:
+        make_pic1(sys.argv[2])

@@ -496,15 +496,14 @@ static void fn_vInitPS4Services(void)
 {
     OrbisUserServiceInitializeParams stUserParam;
 
-    /* Load internal sysmodules explicitly (required for CATEGORY=gde / Piglet VSH PAID) */
-    sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_SYSTEM_SERVICE);
+    /* Load internal sysmodules explicitly (required for CATEGORY=gde / Piglet VSH PAID).
+       ORBIS_SYSMODULE_INTERNAL_VIDEO_OUT MUST be loaded before Piglet initializes its
+       display/compositor output (matches verified OpenOrbis Piglet ports). */
     sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_USER_SERVICE);
-    sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_COMMON_DIALOG);
+    sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_VIDEO_OUT);
     sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_PAD);
     sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_AUDIOOUT);
-
-    /* Hide the PS4 blue splash screen immediately */
-    sceSystemServiceHideSplashScreen();
+    sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_SYSTEM_SERVICE);
 
     memset(&stUserParam, 0, sizeof(stUserParam));
     stUserParam.priority = ORBIS_KERNEL_PRIO_FIFO_LOWEST;

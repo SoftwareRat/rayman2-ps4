@@ -12,6 +12,7 @@
 #include <orbis/CommonDialog.h>
 #include <orbis/MsgDialog.h>
 #include <orbis/Sysmodule.h>
+#include <orbis/SystemService.h>
 #include <orbis/libkernel.h>
 
 #include "ERM/CpaError.h"
@@ -75,6 +76,7 @@ int PS4_fn_iShowMessageDialog(int bYesNo, const char *szTitle, const char *szMes
     char                           szBuf[1024];
     int32_t                        rc;
 
+    sceSystemServiceHideSplashScreen();
     fn_vInitCommonDialog();
     if ( !gs_bCommonDialogReady )
     {

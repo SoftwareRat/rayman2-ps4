@@ -148,9 +148,13 @@ int GAM_fn_bSetGameFolder(void)
     {
         if ( fn_bHoldsData(a_szCandidates[i]) )
         {
+            int iChdirRc;
             snprintf(gs_szGameRoot, sizeof(gs_szGameRoot), "%s", a_szCandidates[i]);
-            gs_bChdirWorks = (chdir(gs_szGameRoot) == 0) ? 1 : 0;
-            PS4_fn_vLog("Game data folder found: %s (chdir=%d)", gs_szGameRoot, gs_bChdirWorks);
+            iChdirRc = chdir(gs_szGameRoot);
+            /* Always resolve relative paths explicitly against gs_szGameRoot in U_files.c:
+               PS4's sandboxed chdir() can return 0 without affecting open()/stat() cwd. */
+            gs_bChdirWorks = 0;
+            PS4_fn_vLog("Game data folder found: %s (chdir_rc=%d)", gs_szGameRoot, iChdirRc);
             return 1;
         }
     }

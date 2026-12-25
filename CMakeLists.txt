@@ -638,7 +638,7 @@ if(R2_PS4)
   target_include_directories(WAVMWBVR PRIVATE ${R2_DIR}/include)
   target_link_libraries(Rayman2 PRIVATE
     GliGL3vf WAVMWBVR APMmxBVR
-    m c kernel ScePad SceAudioOut SceUserService SceSystemService
+    m c kernel SceVideoOut ScePad SceAudioOut SceUserService SceSystemService
     SceSysmodule SceCommonDialog SceMsgDialog ScePigletv2VSH)
   set_target_properties(Rayman2 PROPERTIES SUFFIX ".elf")
 
@@ -647,14 +647,13 @@ if(R2_PS4)
   set(R2_PS4_TITLE_ID   "RAYM00002" CACHE STRING "PS4 Title ID (9 chars)")
   set(R2_PS4_CONTENT_ID "IV0000-RAYM00002_00-RAYMAN2PS4PORT00" CACHE STRING "PS4 Content ID (36 chars)")
   set(R2_PS4_VERSION    "01.00" CACHE STRING "PS4 App Version")
-  set(R2_PS4_AUTHINFO   "000000000000000000000000001C004000FF000000000080000000000000000000000000000000000000008000400040000000000000008000000000000000080040FFFF000000F000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")
+  set(R2_PS4_AUTHINFO   "000000000000000000000000001C004000FF000000000080000000000000000000000000000000000000008000400040000000000000008000000000000000080040FFFF000000F000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")
 
   set(R2_PS4_PKG_DIR "${CMAKE_BINARY_DIR}/ps4_pkg")
   set(R2_PS4_EBOOT   "${R2_PS4_PKG_DIR}/eboot.bin")
   set(R2_PS4_OELF    "${CMAKE_BINARY_DIR}/Rayman2.oelf")
   set(R2_PS4_SFO     "${R2_PS4_PKG_DIR}/sce_sys/param.sfo")
   set(R2_PS4_ICON0   "${R2_PS4_PKG_DIR}/sce_sys/icon0.png")
-  set(R2_PS4_PIC1    "${R2_PS4_PKG_DIR}/sce_sys/pic1.png")
   set(R2_PS4_GP4     "${R2_PS4_PKG_DIR}/pkg.gp4")
   set(R2_PS4_PKG     "${CMAKE_BINARY_DIR}/${R2_PS4_CONTENT_ID}.pkg")
 
@@ -674,10 +673,10 @@ if(R2_PS4)
     VERBATIM)
 
   add_custom_command(
-    OUTPUT ${R2_PS4_ICON0} ${R2_PS4_PIC1}
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/ps4/make_ps4_assets.py ${R2_PS4_ICON0} ${R2_PS4_PIC1}
+    OUTPUT ${R2_PS4_ICON0}
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/ps4/make_ps4_assets.py ${R2_PS4_ICON0}
     DEPENDS ${CMAKE_SOURCE_DIR}/tools/ps4/make_ps4_assets.py ${CMAKE_SOURCE_DIR}/tools/make_icon.py
-    COMMENT "PS4: generating 24-bit RGB icon0.png and pic1.png"
+    COMMENT "PS4: generating 24-bit RGB icon0.png"
     VERBATIM)
 
   add_custom_command(
@@ -691,7 +690,7 @@ if(R2_PS4)
     COMMAND ${OO_HOST_BIN_DIR}/PkgTool.Core sfo_setentry ${R2_PS4_SFO} CONTENT_ID --type Utf8 --maxsize 48 --value "${R2_PS4_CONTENT_ID}"
     COMMAND ${OO_HOST_BIN_DIR}/PkgTool.Core sfo_setentry ${R2_PS4_SFO} DOWNLOAD_DATA_SIZE --type Integer --maxsize 4 --value 0
     COMMAND ${OO_HOST_BIN_DIR}/PkgTool.Core sfo_setentry ${R2_PS4_SFO} FORMAT --type Utf8 --maxsize 4 --value "obs"
-    COMMAND ${OO_HOST_BIN_DIR}/PkgTool.Core sfo_setentry ${R2_PS4_SFO} SYSTEM_VER --type Integer --maxsize 4 --value 1020
+    COMMAND ${OO_HOST_BIN_DIR}/PkgTool.Core sfo_setentry ${R2_PS4_SFO} SYSTEM_VER --type Integer --maxsize 4 --value 0
     COMMAND ${OO_HOST_BIN_DIR}/PkgTool.Core sfo_setentry ${R2_PS4_SFO} TITLE --type Utf8 --maxsize 128 --value "${R2_PS4_TITLE}"
     COMMAND ${OO_HOST_BIN_DIR}/PkgTool.Core sfo_setentry ${R2_PS4_SFO} TITLE_ID --type Utf8 --maxsize 12 --value "${R2_PS4_TITLE_ID}"
     COMMAND ${OO_HOST_BIN_DIR}/PkgTool.Core sfo_setentry ${R2_PS4_SFO} VERSION --type Utf8 --maxsize 8 --value "${R2_PS4_VERSION}"
@@ -709,10 +708,10 @@ if(R2_PS4)
     COMMAND ${OO_HOST_BIN_DIR}/create-gp4
             -out ${R2_PS4_GP4}
             --content-id=${R2_PS4_CONTENT_ID}
-            --files "eboot.bin sce_sys/about/right.sprx sce_sys/param.sfo sce_sys/icon0.png sce_sys/pic1.png sce_module/libc.prx sce_module/libSceFios2.prx"
+            --files "eboot.bin sce_sys/about/right.sprx sce_sys/param.sfo sce_sys/icon0.png sce_module/libc.prx sce_module/libSceFios2.prx"
     COMMAND ${OO_HOST_BIN_DIR}/PkgTool.Core pkg_build ${R2_PS4_GP4} ${CMAKE_BINARY_DIR}
     WORKING_DIRECTORY ${R2_PS4_PKG_DIR}
-    DEPENDS ${R2_PS4_EBOOT} ${R2_PS4_SFO} ${R2_PS4_ICON0} ${R2_PS4_PIC1}
+    DEPENDS ${R2_PS4_EBOOT} ${R2_PS4_SFO} ${R2_PS4_ICON0}
     COMMENT "PS4: building installable PKG (${R2_PS4_CONTENT_ID}.pkg)"
     VERBATIM)
 

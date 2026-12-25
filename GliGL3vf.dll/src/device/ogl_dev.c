@@ -21,6 +21,7 @@
 
 #if defined(PS4)
 #include "PS4/ps4_platform.h"
+#include <orbis/SystemService.h>
 #include <orbis/libkernel.h>
 #include <stdio.h>
 #include <string.h>
@@ -102,7 +103,7 @@ static int32_t fn_iTryLoadOneModule(const char *szPath, char *szDiag, size_t ulD
     return iMod;
 }
 
-static int32_t fn_iLoadVshModule(const char *szFileName, char *szDiag, size_t ulDiagSize)
+static int32_t fn_iLoadVshModule(const char *szFileName, int bPreferSandbox, char *szDiag, size_t ulDiagSize)
 {
     static const char *const a_szDirs[] = {
         "/app0/sce_module",
@@ -121,6 +122,20 @@ static int32_t fn_iLoadVshModule(const char *szFileName, char *szDiag, size_t ul
         szDiag[0] = '\0';
     }
 
+    szSandbox = sceKernelGetFsSandboxRandomWord();
+
+    /* For libScePigletv2VSH.sprx, prefer the console's own firmware module in /<sandbox>/common/lib/
+       first so its libSceCompositeExt IPC matches the running GnmCompositor.elf version. */
+    if ( bPreferSandbox && szSandbox != NULL && szSandbox[0] != '\0' )
+    {
+        snprintf(szPath, sizeof(szPath), "/%s/common/lib/%s", szSandbox, szFileName);
+        iMod = fn_iTryLoadOneModule(szPath, szDiag, ulDiagSize);
+        if ( iMod >= 0 )
+        {
+            return iMod;
+        }
+    }
+
     for ( i = 0 ; i < sizeof(a_szDirs) / sizeof(a_szDirs[0]) ; i++ )
     {
         snprintf(szPath, sizeof(szPath), "%s/%s", a_szDirs[i], szFileName);
@@ -132,14 +147,16 @@ static int32_t fn_iLoadVshModule(const char *szFileName, char *szDiag, size_t ul
     }
 
     /* System firmware sandbox common/lib/ and priv/lib/ fallbacks */
-    szSandbox = sceKernelGetFsSandboxRandomWord();
     if ( szSandbox != NULL && szSandbox[0] != '\0' )
     {
-        snprintf(szPath, sizeof(szPath), "/%s/common/lib/%s", szSandbox, szFileName);
-        iMod = fn_iTryLoadOneModule(szPath, szDiag, ulDiagSize);
-        if ( iMod >= 0 )
+        if ( !bPreferSandbox )
         {
-            return iMod;
+            snprintf(szPath, sizeof(szPath), "/%s/common/lib/%s", szSandbox, szFileName);
+            iMod = fn_iTryLoadOneModule(szPath, szDiag, ulDiagSize);
+            if ( iMod >= 0 )
+            {
+                return iMod;
+            }
         }
         snprintf(szPath, sizeof(szPath), "/%s/priv/lib/%s", szSandbox, szFileName);
         iMod = fn_iTryLoadOneModule(szPath, szDiag, ulDiagSize);
@@ -170,7 +187,7 @@ static int fn_bLoadPigletModules(void)
     }
     if ( gs_iPigletMod < 0 )
     {
-        gs_iPigletMod = fn_iLoadVshModule("libScePigletv2VSH.sprx", szDiag, sizeof(szDiag));
+        gs_iPigletMod = fn_iLoadVshModule("libScePigletv2VSH.sprx", 0, szDiag, sizeof(szDiag));
         if ( gs_iPigletMod < 0 )
         {
             PS4_fn_vSetLastError(
@@ -184,7 +201,7 @@ static int fn_bLoadPigletModules(void)
     }
     if ( gs_iShaccMod < 0 )
     {
-        gs_iShaccMod = fn_iLoadVshModule("libSceShaccVSH.sprx", szDiag, sizeof(szDiag));
+        gs_iShaccMod = fn_iLoadVshModule("libSceShaccVSH.sprx", 0, szDiag, sizeof(szDiag));
         if ( gs_iShaccMod < 0 )
         {
             PS4_fn_vSetLastError(
@@ -201,7 +218,7 @@ static int fn_bLoadPigletModules(void)
 
 static int fn_bChooseConfig(EGLDisplay hDpy, EGLint iRenderableBit, EGLConfig *p_hConfig)
 {
-    static const EGLint a_iDepths[2] = { 24, 16 };
+    static const EGLint a_iDepths[2] = { 16, 24 };
     int i;
 
     for ( i = 0 ; i < 2 ; i++ )
@@ -260,11 +277,11 @@ long __cdecl GLI_fn_bCreateGLContext(HWND hWnd)
     stPglConfig.size = sizeof(stPglConfig);
     stPglConfig.flags = ORBIS_PGL_FLAGS_USE_COMPOSITE_EXT | ORBIS_PGL_FLAGS_USE_FLEXIBLE_MEMORY | 0x60;
     stPglConfig.processOrder = 1;
-    stPglConfig.systemSharedMemorySize = 250ULL * 1024ULL * 1024ULL;
-    stPglConfig.videoSharedMemorySize  = 512ULL * 1024ULL * 1024ULL;
-    stPglConfig.maxMappedFlexibleMemory = 170ULL * 1024ULL * 1024ULL;
-    stPglConfig.drawCommandBufferSize  = 1U * 1024U * 1024U;
-    stPglConfig.lcueResourceBufferSize = 1U * 1024U * 1024U;
+    stPglConfig.systemSharedMemorySize  = 64ULL * 1024ULL * 1024ULL;
+    stPglConfig.videoSharedMemorySize   = 128ULL * 1024ULL * 1024ULL;
+    stPglConfig.maxMappedFlexibleMemory = 176ULL * 1024ULL * 1024ULL;
+    stPglConfig.drawCommandBufferSize   = 1U * 1024U * 1024U;
+    stPglConfig.lcueResourceBufferSize  = 1U * 1024U * 1024U;
     stPglConfig.dbgPosCmd_0x40 = (uint32_t)GLI_g_lDrawableWidth;
     stPglConfig.dbgPosCmd_0x44 = (uint32_t)GLI_g_lDrawableHeight;
     stPglConfig.dbgPosCmd_0x48 = 0;
@@ -281,10 +298,12 @@ long __cdecl GLI_fn_bCreateGLContext(HWND hWnd)
     gs_hEGLDisplay = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     if ( gs_hEGLDisplay == EGL_NO_DISPLAY )
     {
-        PS4_fn_vSetLastError("eglGetDisplay failed");
+        PS4_fn_vSetLastError("eglGetDisplay failed (0x%x)", (unsigned)eglGetError());
         PS4_fn_vLogError("PS4 Piglet: %s", PS4_fn_szGetLastError());
         return 0;
     }
+    PS4_fn_vLog("PS4 Piglet: eglGetDisplay OK (flags=0x%x sys=64M vid=128M flex=176M)",
+                (unsigned)stPglConfig.flags);
 
     if ( !eglInitialize(gs_hEGLDisplay, &iMajor, &iMinor) )
     {
@@ -324,9 +343,11 @@ long __cdecl GLI_fn_bCreateGLContext(HWND hWnd)
         }
     }
 
+    memset(&stWindow, 0, sizeof(stWindow));
     stWindow.uID = 0;
     stWindow.uWidth = (khronos_uint32_t)GLI_g_lDrawableWidth;
     stWindow.uHeight = (khronos_uint32_t)GLI_g_lDrawableHeight;
+    stWindow.uPadding = 0;
 
     gs_hEGLSurface = eglCreateWindowSurface(gs_hEGLDisplay, hConfig, &stWindow, a_iWinAttribs);
     if ( gs_hEGLSurface == EGL_NO_SURFACE )
@@ -372,19 +393,13 @@ long __cdecl GLI_fn_bCreateGLContext(HWND hWnd)
                 (const char *)GLI_g_stGL.p_fn_GetString(GL_RENDERER),
                 (const char *)GLI_g_stGL.p_fn_GetString(GL_VERSION));
 
-    /* Sanity-check a pure clear+swap before any shader draw call */
-    {
-        EGLint iSurfW = 0, iSurfH = 0;
-        EGLBoolean bSwapOk;
-        eglQuerySurface(gs_hEGLDisplay, gs_hEGLSurface, EGL_WIDTH, &iSurfW);
-        eglQuerySurface(gs_hEGLDisplay, gs_hEGLSurface, EGL_HEIGHT, &iSurfH);
-        GLI_g_stGL.p_fn_Viewport(0, 0, (GLsizei)GLI_g_lDrawableWidth, (GLsizei)GLI_g_lDrawableHeight);
-        GLI_g_stGL.p_fn_ClearColor(0.0f, 0.15f, 0.35f, 1.0f);
-        GLI_g_stGL.p_fn_Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        bSwapOk = eglSwapBuffers(gs_hEGLDisplay, gs_hEGLSurface);
-        PS4_fn_vLog("PS4 Piglet: surface=%dx%d initial clear eglSwapBuffers -> %d (err=0x%x)",
-                    (int)iSurfW, (int)iSurfH, (int)bSwapOk, (unsigned)eglGetError());
-    }
+    /* Present an initial clean black frame and dismiss the PS4 splash screen so the
+       compositor latches our Piglet surface immediately. */
+    GLI_g_stGL.p_fn_Viewport(0, 0, (GLsizei)GLI_g_lDrawableWidth, (GLsizei)GLI_g_lDrawableHeight);
+    GLI_g_stGL.p_fn_ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    GLI_g_stGL.p_fn_Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    eglSwapBuffers(gs_hEGLDisplay, gs_hEGLSurface);
+    sceSystemServiceHideSplashScreen();
     return 1;
 }
 
@@ -412,34 +427,15 @@ void __cdecl GLI_fn_vDestroyGLContext(void)
 
 void __cdecl GLI_fn_vSwapBuffers(long bSynchro)
 {
-    static int s_bLoggedFirstSwap = 0;
-
     (void)bSynchro;
     if ( GLI_g_hGLContext == NULL || gs_hEGLDisplay == EGL_NO_DISPLAY )
         return;
 
-    if ( !s_bLoggedFirstSwap )
-    {
-        PS4_fn_vLog("PS4 Piglet: entering GLI_fn_vSwapBuffers");
-    }
 #if defined(RAYMAN2_PERFORMANCE)
     GLI_fn_vFlushDraws(0);
 #endif
     GLI_fn_vToneMap();
-    if ( !s_bLoggedFirstSwap )
-    {
-        PS4_fn_vLog("PS4 Piglet: calling eglSwapBuffers (glErr=0x%x)...",
-                    (unsigned)GLI_g_stGL.p_fn_GetError());
-    }
-    {
-        EGLBoolean bOk = eglSwapBuffers(gs_hEGLDisplay, gs_hEGLSurface);
-        if ( !s_bLoggedFirstSwap )
-        {
-            s_bLoggedFirstSwap = 1;
-            PS4_fn_vLog("PS4 Piglet: first eglSwapBuffers -> %d (err=0x%x)",
-                        (int)bOk, (unsigned)eglGetError());
-        }
-    }
+    eglSwapBuffers(gs_hEGLDisplay, gs_hEGLSurface);
     GLI_fn_vBindFrameTarget();
 }
 
