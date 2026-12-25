@@ -242,9 +242,11 @@ elseif(R2_PS4)
 
   add_custom_command(
     OUTPUT ${R2_PS4_ICON0}
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/ps4/make_ps4_assets.py ${R2_PS4_ICON0}
-    DEPENDS ${CMAKE_SOURCE_DIR}/tools/ps4/make_ps4_assets.py ${CMAKE_SOURCE_DIR}/tools/make_icon.py
-    COMMENT "PS4: generating 24-bit RGB icon0.png"
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${R2_PS4_PKG_DIR}/sce_sys
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${CMAKE_SOURCE_DIR}/docs/assets/ps4_icon.png ${R2_PS4_ICON0}
+    DEPENDS ${CMAKE_SOURCE_DIR}/docs/assets/ps4_icon.png
+    COMMENT "PS4: copying 512x512 24-bit RGB icon0.png"
     VERBATIM)
 
   add_custom_command(
