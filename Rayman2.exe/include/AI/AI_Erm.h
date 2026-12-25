@@ -5,7 +5,6 @@
 
 typedef enum e_uwAIErrNumber_{
 	E_uwAIFatalErr = 0,
-#ifdef __FATAL_ERR_AI__
 
 		E_uwAIFatalNotAFatalError,
 		E_uwAIFatalTooMuchCond,
@@ -74,9 +73,7 @@ typedef enum e_uwAIErrNumber_{
 		E_uwAIFatalInvalidModelCast,
 		E_uwAIFatalInvalidDsgvarSaveType,
 
-#endif
 		E_uwAIStartOfWarning,
-#ifdef __WARNING_ERR_AI__
 
 		E_uwAIWarningCanNotFree,
 		E_uwAIWarningTruncateAffectation,
@@ -90,22 +87,7 @@ typedef enum e_uwAIErrNumber_{
 		E_uwAIWarningScriptError,
 		E_uwAIWarningEngineGoto,
 		E_uwAIWarningChannelNotControlled,
-#if defined(ACTIVE_EDITOR)
-		E_uwAIWarningUnknownCond,
-		E_uwAIWarningUnknownFieldName,
-		E_uwAIWarningUnknownOperator,
-		E_uwAIWarningUnknownFunc,
-	    E_uwAIWarningUnknownProcedure,
-		E_uwAIWarningUnknownKeyWord,
-		E_uwAIWarningInvalidAction,
-		E_uwAIWarningUnknownNode,
-		E_uwAIWarningReferenceNotLoaded,
-		E_uwAIWarningWrongParamAction,
-		E_uwAIWarningInvalidUseOfUltraOperator,
-		E_uwAIWarningWrongTypeVar,
-#endif
 
-#endif
 		E_uwAIErrNumber
 } e_uwAIErrNumber;
 

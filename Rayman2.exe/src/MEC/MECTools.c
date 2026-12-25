@@ -52,7 +52,7 @@ ACP_tdxBool __cdecl MEC_fn_bCeilObstacle (struct DNM_stDynamics *p_stDynamic, DN
 	xDotProduct = MTH3D_M_xDotProductVector ( p_stNormalVector, &stVerticalVector );
 	/* 0x435F10 */
 	if (xDotProduct < MEC_fn_xWallLimit(p_stDynamic))
-		return (ACP_tdxBool)1;
+		return TRUE;
 	else
 		return FALSE;
 }
@@ -174,7 +174,6 @@ void __cdecl MEC_fn_vComputeCollisionTranslation ( long lObstacle, DNM_tdstMecOb
 			else if (MTH_M_bGreaterEqual(xRate, MTH_C_ZERO))
 
 				{
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
 					/* the retail compiler keeps one minus the rate on the x87 stack (53 bits): each component
 					 * is rounded once, at its store (MTH/MTH_def.h; docs/DEVIATIONS.md 66) */
 					double dFactor = (double)MTH_C_ONE - DNM_M_xObstacleGetRate(p_stTmpObstacle);
@@ -182,11 +181,6 @@ void __cdecl MEC_fn_vComputeCollisionTranslation ( long lObstacle, DNM_tdstMecOb
 					DNM_M_xObstacleGetTranslation (p_stTmpObstacle)->xX = (MTH_tdxReal)(p_stMove->xX * dFactor);
 					DNM_M_xObstacleGetTranslation (p_stTmpObstacle)->xY = (MTH_tdxReal)(p_stMove->xY * dFactor);
 					DNM_M_xObstacleGetTranslation (p_stTmpObstacle)->xZ = (MTH_tdxReal)(p_stMove->xZ * dFactor);
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-					DNM_M_xObstacleGetTranslation (p_stTmpObstacle)->xX = MTH_M_xMul(p_stMove->xX, MTH_M_xSub(MTH_C_ONE,DNM_M_xObstacleGetRate(p_stTmpObstacle)));
-					DNM_M_xObstacleGetTranslation (p_stTmpObstacle)->xY = MTH_M_xMul(p_stMove->xY, MTH_M_xSub(MTH_C_ONE,DNM_M_xObstacleGetRate(p_stTmpObstacle)));
-					DNM_M_xObstacleGetTranslation (p_stTmpObstacle)->xZ = MTH_M_xMul(p_stMove->xZ, MTH_M_xSub(MTH_C_ONE,DNM_M_xObstacleGetRate(p_stTmpObstacle)));
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 				}
 		}
 	}
@@ -208,7 +202,7 @@ void __cdecl MEC_fn_vDeleteWallEdge ( long lObstacle, DNM_tdstMecObstacle *p_stO
 		{
 			if (MEC_fn_bWallObstacle(p_stDynamic,p_stTmpObstacle))
 			{
-				if ( (DNM_M_xObstacleGetCollidedEntity(p_stTmpObstacle)==COL_C_xLowEdgeEntity) )
+				if ( DNM_M_xObstacleGetCollidedEntity(p_stTmpObstacle)==COL_C_xLowEdgeEntity )
 				{
 					if (!MEC_fn_bIsDoubleEdge(p_stTmpObstacle))
 					{
@@ -297,7 +291,7 @@ DNM_tdstMecObstacle * __cdecl MEC_fn_pSelectGround (
 	DNM_tdstMecObstacle *p_stTmpObstacle;
 	MTH3D_tdstVector stVector;
 	DNM_tdstMecObstacle *p_stGroundObstacle = NULL;
-	MTH_tdxReal xGroundDeltaRate, xDeltaRate;
+	MTH_tdxReal xGroundDeltaRate = 0.0f, xDeltaRate;
 
 	*bFirstGround = TRUE;
 
@@ -530,7 +524,6 @@ void __cdecl MEC_fn_vAdjustSpeed (struct DNM_stDynamics *p_stDynamic, MTH_tdxRea
 	POS_tdxHandleToPosition hPreviousMatrix, hCurrentMatrix;
 	MTH3D_tdstVector *p_stPreviousPosition, *p_stCurrentPosition;
 	MTH3D_tdstVector stTranslation;
-	MTH_tdxReal xDotProd;
 
 	hCurrentMatrix = DNM_M_p_stDynamicsGetCurrentMatrix (p_stDynamic);
 	hPreviousMatrix = DNM_M_p_stDynamicsGetPreviousMatrix (p_stDynamic);
@@ -540,7 +533,6 @@ void __cdecl MEC_fn_vAdjustSpeed (struct DNM_stDynamics *p_stDynamic, MTH_tdxRea
 
 	MTH3D_M_vSubVector ( &stTranslation, p_stCurrentPosition, p_stPreviousPosition);
 
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
 	/* the retail compiler keeps x of the normalized move (scaled by the unrounded inverse norm)
 	 * and the factor (dot product, y term first, times xDT) on the x87 stack (53 bits); y and z
 	 * are scaled by the stored inverse norm and stored, and scaled again by the stored factor
@@ -575,15 +567,6 @@ void __cdecl MEC_fn_vAdjustSpeed (struct DNM_stDynamics *p_stDynamic, MTH_tdxRea
 		stTranslation.xY = MTH_M_xMul(xFactor, stTranslation.xY);
 		stTranslation.xZ = MTH_M_xMul(xFactor, stTranslation.xZ);
 	}
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-	if (!MEC_fn_bIsNullVector(&stTranslation))
-	{	MTH3D_M_vNormalizeVector (&stTranslation, &stTranslation);	}
-	else
-		MTH3D_M_vNullVector (&stTranslation);
-
-	xDotProd = MTH3D_M_xDotProductVector (&stTranslation, DNM_M_pDynamicsGetPreviousSpeed(p_stDynamic));
-	MTH3D_M_vMulScalarVector (&stTranslation, MTH_M_xMul(xDotProd, xDT), &stTranslation);
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
 	MTH3D_M_vAddVector (p_stCurrentPosition, p_stPreviousPosition, &stTranslation);
 }
@@ -591,16 +574,10 @@ void __cdecl MEC_fn_vAdjustSpeed (struct DNM_stDynamics *p_stDynamic, MTH_tdxRea
 MTH_tdxReal __cdecl MEC_fn_vRoundReal (MTH_tdxReal xReal, MTH_tdxReal xEpsilon)
 {
 	long lValue;
-	MTH_tdxReal xValue;
 
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
 	/* the retail compiler truncates the quotient from the x87 stack (53 bits), unrounded
 	 * (MTH/MTH_def.h; docs/DEVIATIONS.md 38) */
 	lValue = (long)( (double)xReal / xEpsilon );
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-	xValue = MTH_M_xDiv (xReal, xEpsilon);
-	lValue = MTH_M_xRealToLong (xValue);
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 	xReal = MTH_M_xLongToReal (lValue);
 	return MTH_M_xMul (xReal, xEpsilon);
 }
@@ -869,26 +846,6 @@ void __cdecl MEC_fn_vDeleteHangingObstacle ( long lObstacle, DNM_tdstMecObstacle
 				}
 			}
 			else
-				MEC_fn_vInvalidateObstacle(p_stTmpObstacle);
-		}
-	}
-}
-
-void MEC_fn_vDeleteObstacleBehind ( long lObstacle, DNM_tdstMecObstacle *a_stObstacle, DNM_tdstMecObstacle *p_stObstacle )
-{
-	long lCounter;
-	MTH3D_tdstVector  stVector;
-	DNM_tdstMecObstacle *p_stTmpObstacle;
-	MTH_tdxReal xDotProd;
-
-	for (lCounter=0; lCounter<lObstacle; lCounter++)
-	{
-		p_stTmpObstacle = a_stObstacle + lCounter;
-		if (MEC_fn_bIsObstacleValid(p_stTmpObstacle)&&(p_stTmpObstacle!=p_stObstacle))
-		{
-			MTH3D_M_vSubVector ( &stVector, DNM_M_p_stObstacleGetContact(p_stTmpObstacle), DNM_M_p_stObstacleGetContact(p_stObstacle) );
-			xDotProd = MTH3D_M_xDotProductVector ( DNM_M_p_stObstacleGetNorm(p_stObstacle), &stVector );
-			if (MTH_M_bLess(xDotProd, MTH_C_EpsilonMinus))
 				MEC_fn_vInvalidateObstacle(p_stTmpObstacle);
 		}
 	}

@@ -91,10 +91,8 @@ tduRefRes SND_fn_tdGetResourceChoosenRandom(tduRefRes res_random)
 	int i;
 
 	if ((res_random.pstPtr->uRes.stRandom.lLastElementChoosen == C_NOTHING_CHOOSEN)
-#ifdef RAYMAN2_FIX_BUGS
 		/* FIX(BUGS.md#32) */
 		|| (res_random.pstPtr->uRes.stRandom.lLastElementChoosen == C_NEVER_CHOOSEN)
-#endif /* RAYMAN2_FIX_BUGS */
 		|| (res_random.pstPtr->uRes.stRandom.lLastElementChoosen >= SNDLST2_M_StaticGetNumberOfElements(&res_random.pstPtr->uRes.stRandom)))
 
 		return SND_RES_FANTOME;
@@ -278,9 +276,3 @@ tduRefRes SND_fn_tduGetLowestResourceRandom(tduRefRes uHighRes, SoundParam *par,
 	return SND_fn_tduGetLowestResourceSnd(uResRandom,par,eval);
 }
 
-/* 0x00457C80 */
-int __stdcall SND_PC_fn_iSetNodeByteStd(tdstBlockResourceMem *pRes, unsigned char ucVolume)
-{
-    pRes->ucVolume = ucVolume;
-    return TRUE;
-}

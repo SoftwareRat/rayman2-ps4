@@ -3,10 +3,7 @@
 #include "ERM/CpaError.h"
 #include "GLI/Memory.h"
 
-#ifdef WIN32
-#include <direct.h>
-#include <io.h>
-#endif
+#include "cpa_std.h"
 #include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
@@ -340,22 +337,13 @@ FIL_tdxHandleToConcatFile __cdecl FIL_fn_vOpenConcatFile(char *p_szFilename)
 {
     FILE               *pFile;
     long                lSectionBase;
-#if defined(LINUX)
     /* the file's 4-byte values (long has 8 bytes on x86_64 Linux) */
     unsigned int        ulNumberOfPath;
     unsigned int        ulNumberOfFile;
-#else /* LINUX */
-    unsigned long       ulNumberOfPath;
-    unsigned long       ulNumberOfFile;
-#endif /* LINUX */
     FIL_tdxHandleToConcatFile hConcatFile;
     unsigned char       ucComputedCheckSum;
     unsigned long       i, j;
-#if defined(LINUX)
     unsigned int        ulNameLen;
-#else /* LINUX */
-    unsigned long       ulNameLen;
-#endif /* LINUX */
     char                szNameBuf[260];
 
     hConcatFile = NULL;
@@ -551,18 +539,11 @@ unsigned long __cdecl FIL_fn_ulReadFromFileToCacheinConcatFile(FIL_tdstFileInCon
     {
         for (ulIdx = 0; ulIdx < (ulBytesRead >> 2); ulIdx++)
         {
-#if defined(LINUX)
             /* the file's 4-byte values (long has 8 bytes on x86_64 Linux) */
             if (hHandleToFile->ulFileXorCode)
                 ((unsigned int *)hHandleToFile->p_ucCache)[ulIdx] ^= hHandleToFile->ulFileXorCode;
             if (hHandleToFile->ulFileCheckSum)
                 hHandleToFile->ulCacheCheckSum += ((unsigned int *)hHandleToFile->p_ucCache)[ulIdx];
-#else /* LINUX */
-            if (hHandleToFile->ulFileXorCode)
-                ((unsigned long *)hHandleToFile->p_ucCache)[ulIdx] ^= hHandleToFile->ulFileXorCode;
-            if (hHandleToFile->ulFileCheckSum)
-                hHandleToFile->ulCacheCheckSum += ((unsigned long *)hHandleToFile->p_ucCache)[ulIdx];
-#endif /* LINUX */
         }
     }
     return ulBytesRead;
@@ -640,14 +621,13 @@ long __cdecl FIL_fn_lReadFileInConcatFile(void *p_vBuffer, long lSize, long lNum
     return lItemsRead;
 }
 
-#if defined(RAYMAN2_PERFORMANCE)
 /* The RLE decode of FIL_fn_vLoadGFFromConcatFileWithoutInvertPicture with the header values, the stream's cache and
    the write position in locals: a byte store into the bitmap no longer makes the compiler reload
    them, and the write steps by the bytes per pixel instead of a product per byte. A byte comes
    straight from the cache while it holds one, otherwise through the read, which refills the
    cache and answers the end of the file (the byte then keeps its value, as with the read alone).
-   Same bytes written in the same order, same reads and seeks (RAYMAN2_PERFORMANCE,
-   docs/PLAN.md Performance). */
+   Same bytes written in the same order, same reads and seeks (docs/PLAN.md
+   Performance). */
 #define M_FIL_vReadByteOfDecode(_ucByte) \
     if (ulCacheSeek < ulCacheSize) { \
         (_ucByte) = p_ucCache[ulCacheSeek++]; \
@@ -694,7 +674,6 @@ static void FIL_fn_vDecodeGFPlanes(unsigned char *p_ucBitMap, unsigned long ulBp
 }
 
 #undef M_FIL_vReadByteOfDecode
-#endif /* RAYMAN2_PERFORMANCE */
 
 /* 0x00493a40 */
 void __cdecl FIL_fn_vLoadGFFromConcatFileWithoutInvertPicture(FIL_tdxHandleToConcatFile hConcatFile,
@@ -766,35 +745,11 @@ void __cdecl FIL_fn_vLoadGFFromConcatFileWithoutInvertPicture(FIL_tdxHandleToCon
             hStream);
     }
 
-#if defined(RAYMAN2_PERFORMANCE)
     FIL_fn_vDecodeGFPlanes(pGF->p_ucBitMap, (unsigned long)pGF->stFileHeader.ucBpp,
                            (unsigned long)pGF->stFileHeader.ulImageSize,
                            pGF->stFileHeader.ucRLECode, hStream);
     (void)uPlane; (void)uPixel; (void)k;
     (void)ucByte; (void)ucRepeatVal; (void)ucRepeatCount;
-#else
-    for (uPlane = 0; uPlane < p_stHeader->ucBpp; uPlane++)
-    {
-        uPixel = 0;
-        while (uPixel < p_stHeader->ulImageSize)
-        {
-            FIL_fn_lReadFileInConcatFile(&ucByte, 1, 1, hStream);
-            if (ucByte == p_stHeader->ucRLECode)
-            {
-                FIL_fn_lReadFileInConcatFile(&ucRepeatVal,   1, 1, hStream);
-                FIL_fn_lReadFileInConcatFile(&ucRepeatCount, 1, 1, hStream);
-                for (k = 0; k < ucRepeatCount; k++)
-                    pGF->p_ucBitMap[(uPixel + k) * p_stHeader->ucBpp + uPlane] = ucRepeatVal;
-                uPixel += ucRepeatCount;
-            }
-            else
-            {
-                pGF->p_ucBitMap[uPixel * p_stHeader->ucBpp + uPlane] = ucByte;
-                uPixel++;
-            }
-        }
-    }
-#endif /* RAYMAN2_PERFORMANCE */
 
     FIL_fn_vCloseFileInConcatFile(&hStream);
 }

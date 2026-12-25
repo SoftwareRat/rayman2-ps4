@@ -38,50 +38,6 @@ void SND_CALL SND_fn_vAddDataDirectory(const char *szDir)
     return;
 }
 
-void SND_CALL SND_fn_vRemoveDataDirectory(const char *cdDir)
-{
-    int            iIndex;
-    char          *pszSlot;
-
-    iIndex = 0;
-    if (0 < SND_PC_iDataDirectoryCount)
-    {
-        pszSlot = SND_PC_szDataDirectory[0];
-        while ((iIndex < SND_PC_iDataDirectoryCount) && (_stricmp(pszSlot, cdDir) != 0))
-        {
-            iIndex = iIndex + 1;
-            pszSlot = pszSlot + sizeof(SND_PC_szDataDirectory[0]);
-        }
-    }
-    if ((iIndex != SND_PC_iDataDirectoryCount) && (SND_PC_iDataDirectoryCount != 0))
-    {
-        SND_PC_iDataDirectoryCount = SND_PC_iDataDirectoryCount - 1;
-        memcpy(SND_PC_szDataDirectory[iIndex], SND_PC_szDataDirectory[SND_PC_iDataDirectoryCount],
-               sizeof(SND_PC_szDataDirectory[0]));
-    }
-    return;
-}
-
-void SND_CALL SND_fn_vPurgeDataDirectory(void)
-{
-    SND_PC_iDataDirectoryCount = 0;
-}
-
-SndBool SND_CALL SND_fn_bGetOneDataDirectory(int id, char *czDir, int iMaxChar)
-{
-    if (id < SND_PC_iDataDirectoryCount)
-    {
-        strncpy(czDir, SND_PC_szDataDirectory[id], iMaxChar);
-        return 1;
-    }
-    return 0;
-}
-
-int SND_CALL SND_fn_iGetNumberOfDataDirectory(void)
-{
-    return SND_PC_iDataDirectoryCount;
-}
-
 int SND_CALL SND_fn_iGetIdDataDirectory(const char *szDir)
 {
     int   iId;
@@ -139,16 +95,6 @@ void SND_CALL SND_fn_vResolveFileName(char *czRelativeName, char *czAbsoluteName
     strncpy(czAbsoluteName, czRelativeName, SND_PC_C_iMaxPathLength);
 }
 
-SndBool SND_CALL SND_fn_bSetCurrentDirectory(char *czDir)
-{
-    return SND_PC_M_bSetCurrentDirectory(czDir);
-}
-
-SndBool SND_CALL SND_fn_bGetCurrentDirectory(char *czDir, int iMaxChar)
-{
-    return SND_PC_M_ulGetCurrentDirectory(czDir, iMaxChar);
-}
-
 SndBool SND_CALL SND_fn_bLoadDataInMemAndSwap(void *adr, unsigned long ulNbBytes, char *czFileName,
                                                unsigned long ulOffset, SndBool bSwap)
 {
@@ -186,64 +132,26 @@ SndBool SND_CALL SND_fn_bLoadDataInMem(void *adr, unsigned long ulNbBytes, char 
     return SND_fn_bLoadDataInMemAndSwap(adr, ulNbBytes, czFileName, ulOffset, 0);
 }
 
-unsigned long SND_CALL SND_fn_dwFileSndLength(tdhSndFile hSndFile)
-{
-    return SND_PC_M_ulGetFileSize(hSndFile);
-}
-
 tdhSndFile SND_CALL SND_fn_hOpenFileReadSnd(char *czFileName)
 {
-    tdhSndFile hFile;
-    unsigned long dwError;
-    char   szCwd[0x50];
-    char   *pszMsg;
-    char   szMsg[0x100];
-
-    hFile = SND_PC_M_hOpenFile(czFileName, OPENFILESND_READ);
-
-    if (hFile == OPENFILESND_FAILED)
-    {
-        SND_PC_M_ulGetCurrentDirectory(szCwd, sizeof(szCwd));
-        dwError = SND_PC_M_ulGetLastError();
-        if ((dwError != 2) && (dwError != 3))
-        {
-            SND_PC_M_ulFormatErrorText(dwError, &pszMsg);
-            strcpy(szMsg, czFileName);
-            strcat(szMsg, " -> ");
-            strncat(szMsg, pszMsg, sizeof(szMsg) - 1 - strlen(szMsg));
-            SND_PC_M_vFreeErrorText(pszMsg);
-        }
-    }
-    return hFile;
+    return SND_fn_hOpenFileSnd(czFileName, OPENFILESND_READ);
 }
 
 unsigned long SND_CALL SND_fn_dwReadFileSnd(tdhSndFile hSndFile, unsigned long dwNbBytes, void *ptr)
 {
-    int   bOk;
     unsigned long dwRead;
 
     dwRead = 0;
-    bOk = SND_PC_M_bReadFile(hSndFile, ptr, dwNbBytes, &dwRead);
-    if (bOk == 0)
-        SND_PC_M_ulGetLastError();
+    SND_fn_bReadFileSnd(hSndFile, ptr, dwNbBytes, &dwRead);
     return dwRead;
-}
-
-unsigned long SND_CALL SND_fn_dwWriteFileSnd(tdhSndFile hSndFile, unsigned long dwNbBytes, void *ptr)
-{
-    unsigned long dwWritten;
-
-    dwWritten = 0;
-    SND_PC_M_bWriteFile(hSndFile, ptr, dwNbBytes, &dwWritten);
-    return dwWritten;
 }
 
 unsigned long SND_CALL SND_fn_dwSeekFileSnd(tdhSndFile hSndFile, unsigned long dwOffset, unsigned long dwOrigin)
 {
-    return SND_PC_M_ulSeekFile(hSndFile, dwOffset, dwOrigin);
+    return SND_fn_ulSeekFileSnd(hSndFile, dwOffset, dwOrigin);
 }
 
 void SND_CALL SND_fn_vCloseFileSnd(tdhSndFile hSndFile)
 {
-    SND_PC_M_bCloseFile(hSndFile);
+    SND_fn_bCloseFileSnd(hSndFile);
 }

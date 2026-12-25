@@ -3,7 +3,7 @@
   Name        : GAM_advset.c
   Description : "Port Options" page (the fork's settings; first named "Advanced Settings")
                 in place of the main menu's website entry
-                (RAYMAN2_ADVANCED_SETTINGS, docs/PLAN.md "Advanced settings and Dreamcast
+                (docs/PLAN.md "Advanced settings and Dreamcast
                 levels")
 
   The front end is the Menu level's menu actor: its behaviours fill the page arrays of its
@@ -34,7 +34,6 @@
   stays the website.
  =======================================================================================
  */
-#ifdef RAYMAN2_ADVANCED_SETTINGS
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -49,25 +48,17 @@
 #include "GAM.h"
 #include "GAM/GAM_advset.h"
 #include "GLI/Specif/PC_DisplayMode.h"
-#if defined(RAYMAN2_HIGH_FRAMERATE)
 #include "GLI/GLD.h"
 #include "GLI/GLI_hwdrv.h"
 #include "SPO.h"
-#endif /* RAYMAN2_HIGH_FRAMERATE */
-#if defined(USE_GLI_HW) && defined(RAYMAN2_WIDE_LEVELS)
+#ifdef RAYMAN2_WIDE_LEVELS
 #include "GLI/GLI_hwdrv.h"
-#endif /* USE_GLI_HW && RAYMAN2_WIDE_LEVELS */
-#if defined(RAYMAN2_WIDESCREEN)
+#endif /* RAYMAN2_WIDE_LEVELS */
 #include "GLI/GLI_ratio.h"
 #include "GAM/Basic.h"
-#endif /* RAYMAN2_WIDESCREEN */
-#if defined(RAYMAN2_RUMBLE)
 #include "GAM/Specif/Rumble.h"
-#endif /* RAYMAN2_RUMBLE */
 #include "SHW/ShwLevel.h"
-#if defined(USE_SDL)
 #include "IPT/Specif/sdl_ipt.h"
-#endif /* USE_SDL */
 #ifdef RAYMAN2_REGRESS
 #include "app/regress.h"
 #endif /* RAYMAN2_REGRESS */
@@ -78,18 +69,12 @@
 #define C_szDreamcastFix        "DCDATA/FIX.DAT"
 /* the page's action, the string parameter of procedure 0x171 in the page's confirm rule */
 #define C_szActionDreamcast     "R2:AdvancedSettings:DreamcastLevels"
-#if defined(RAYMAN2_WIDESCREEN)
 #define C_szActionWidescreen    "R2:AdvancedSettings:Widescreen"
-#endif /* RAYMAN2_WIDESCREEN */
-#if defined(RAYMAN2_RUMBLE)
 #define C_szActionRumble        "R2:AdvancedSettings:Rumble"
-#endif /* RAYMAN2_RUMBLE */
-#if defined(RAYMAN2_HIGH_FRAMERATE)
 #define C_szActionVSync         "R2:AdvancedSettings:VSync"
 #define C_szActionFrameLimit    "R2:AdvancedSettings:FrameLimit"
 #define C_szActionHighFps       "R2:AdvancedSettings:HighFps"
 #define C_szActionInterpolation "R2:AdvancedSettings:Interpolation"
-#endif /* RAYMAN2_HIGH_FRAMERATE */
 #define C_szActionGraphics      "R2:AdvancedSettings:Graphics"
 #define C_szActionLighting      "R2:AdvancedSettings:Lighting"
 #define C_szActionAnisotropy    "R2:AdvancedSettings:Anisotropy"
@@ -171,7 +156,6 @@ static unsigned long gs_ulDsgLastLine;      /* the cursor's last line (first mod
 static ACP_tdxBool gs_bDsgLastLine;
 
 static char gs_szActionDreamcast[] = C_szActionDreamcast;
-#if defined(RAYMAN2_WIDESCREEN)
 static char gs_szActionWidescreen[] = C_szActionWidescreen;
 static char *const gs_a_szWidescreenOn[] =
 {
@@ -189,8 +173,6 @@ static char *const gs_a_szWidescreenOff[] =
     "/C:WIDESCREEN - NO",
     "/C:BREITBILD - AUS"
 };
-#endif /* RAYMAN2_WIDESCREEN */
-#if defined(RAYMAN2_RUMBLE)
 static char gs_szActionRumble[] = C_szActionRumble;
 static char *const gs_a_szRumbleOn[] =
 {
@@ -208,7 +190,6 @@ static char *const gs_a_szRumbleOff[] =
     "/C:VIBRAZIONE - NO",
     "/C:VIBRATION - AUS"
 };
-#endif /* RAYMAN2_RUMBLE */
 /* the Graphics page: its entry on the Port Options page and its title, the renderer's quality
    settings (GLI/DevQual.c) */
 static char gs_szActionGraphics[] = C_szActionGraphics;
@@ -334,7 +315,6 @@ static char *const gs_a_szLightingTitle[] =
     "/C:ILLUMINAZIONE",
     "/C:BELEUCHTUNG"
 };
-#if defined(RAYMAN2_HIGH_FRAMERATE)
 static char gs_szActionHighFps[] = C_szActionHighFps;
 static char *const gs_a_szHighFpsOn[] =
 {
@@ -415,8 +395,6 @@ static char *const gs_a_szUnlimited[] =
 static const long gs_a_lFrameLimits[] = { 0, 30, 60, 90, 120, 144 };
 #define C_lNbFrameLimits ((long)(sizeof(gs_a_lFrameLimits) / sizeof(gs_a_lFrameLimits[0])))
 static char gs_szFrameLimitText[64];
-#endif /* RAYMAN2_HIGH_FRAMERATE */
-#if defined(USE_SDL)
 static char *const gs_a_szPadButtonsTitle[] =
 {
     "/C:GAMEPAD BUTTONS",
@@ -460,7 +438,6 @@ static char gs_a_szActionPadButton[GAM_C_lNbPadButtonLines][16] =
 /* the page's rule without condition (each frame): drawn again when a wait is over */
 #define C_szActionPadRefresh    "R2:PadRefresh"
 static long gs_lPadBindWaitSeen = -1;
-#endif /* USE_SDL */
 
 typedef struct tdstPage_ tdstPage;
 
@@ -501,9 +478,7 @@ static ACP_tdxBool fn_bRayTraced(long lQuality);
 static long fn_lFactorInEffect(long lQuality);
 static ACP_tdxBool fn_bRenderScale(void);
 static long fn_lRenderScaleInEffect(void);
-#if defined(RAYMAN2_HIGH_FRAMERATE)
 static ACP_tdxBool fn_bHighFrameRate(void);
-#endif /* RAYMAN2_HIGH_FRAMERATE */
 
 /* The Lighting page (docs/PLAN.md "Vulkan renderer" V4d, VKL), opened from the Graphics
    page: the scenery lit by its lights (every driver), the hardware branch's lighting and its
@@ -523,9 +498,7 @@ static tdstPage gs_stLighting = { gs_a_stLightingEntries, C_lNbLightingEntries, 
    the picture's settings; the renderer's own inactive while the bound driver cannot do them */
 static const tdstPageEntry gs_a_stGraphicsEntries[] =
 {
-#if defined(RAYMAN2_WIDESCREEN)
     { GAM_C_hAdvancedSettingsWidescreen, gs_szActionWidescreen, NULL, NULL },
-#endif /* RAYMAN2_WIDESCREEN */
     { GAM_C_hGraphicsAnisotropy, gs_szActionAnisotropy, fn_bAnisotropy, NULL },
     { GAM_C_hGraphicsRenderScale, gs_szActionRenderScale, fn_bRenderScale, NULL },
     { GAM_C_hGraphicsAntiAliasing, gs_szActionAntiAliasing, fn_bAntiAliasing, NULL },
@@ -538,23 +511,18 @@ static tdstPage gs_stGraphics = { gs_a_stGraphicsEntries, C_lNbGraphicsEntries, 
 /* Children right after their parent; the Dreamcast levels last (inactive without DCDATA/) */
 static const tdstPageEntry gs_a_stEntries[] =
 {
-#if defined(RAYMAN2_HIGH_FRAMERATE)
     { GAM_C_hAdvancedSettingsHighFps, gs_szActionHighFps, NULL },
     { GAM_C_hAdvancedSettingsVSync, gs_szActionVSync, fn_bHighFrameRate },
     { GAM_C_hAdvancedSettingsFrameLimit, gs_szActionFrameLimit, fn_bHighFrameRate },
     { GAM_C_hAdvancedSettingsInterpolation, gs_szActionInterpolation, fn_bHighFrameRate },
-#endif /* RAYMAN2_HIGH_FRAMERATE */
     { GAM_C_hGraphicsTitle, gs_szActionGraphics, NULL, &gs_stGraphics },
-#if defined(RAYMAN2_RUMBLE)
     { GAM_C_hAdvancedSettingsRumble, gs_szActionRumble, NULL },
-#endif /* RAYMAN2_RUMBLE */
     { GAM_C_hAdvancedSettingsDreamcast, gs_szActionDreamcast, fn_bDreamcastDataPresent }
 };
 #define C_lNbEntries    ((long)(sizeof(gs_a_stEntries) / sizeof(gs_a_stEntries[0])))
 
 static tdstPage gs_stPortOptions = { gs_a_stEntries, C_lNbEntries, GAM_C_hAdvancedSettingsTitle, TRUE };
 
-#if defined(USE_SDL)
 /* The control page itself: Calibration, then the pad page's entry */
 static const tdstPageEntry gs_a_stControlEntries[] =
 {
@@ -575,7 +543,6 @@ static const tdstPageEntry gs_a_stPadEntries[GAM_C_lNbPadButtonLines] =
     { GAM_C_hFirstPadButton + 6, gs_a_szActionPadButton[6], NULL }
 };
 static tdstPage gs_stPadButtons = { gs_a_stPadEntries, GAM_C_lNbPadButtonLines, GAM_C_hPadButtonsTitle, TRUE };
-#endif /* USE_SDL */
 
 /* nodes added to a copied setup: one "dsgvar [n] := value" per entry array (six) and entry */
 #define M_lPageExtraNodes(p_stPage)     (5 * 6 * ((p_stPage)->lNbEntries - 1))
@@ -594,14 +561,10 @@ char *GAM_fn_szGetAdvancedSettingsText(long hText)
 
     if (lLanguage >= C_lNbLanguages)
         lLanguage = 0;
-#if defined(RAYMAN2_WIDESCREEN)
     if (hText == GAM_C_hAdvancedSettingsWidescreen)
         return GLI_fn_lGetWidescreen() ? gs_a_szWidescreenOn[lLanguage] : gs_a_szWidescreenOff[lLanguage];
-#endif /* RAYMAN2_WIDESCREEN */
-#if defined(RAYMAN2_RUMBLE)
     if (hText == GAM_C_hAdvancedSettingsRumble)
         return GAM_fn_lGetRumble() ? gs_a_szRumbleOn[lLanguage] : gs_a_szRumbleOff[lLanguage];
-#endif /* RAYMAN2_RUMBLE */
     if (hText == GAM_C_hAdvancedSettingsDreamcast)
         return gs_bDreamcastLevels ? gs_a_szDreamcastOn[lLanguage] : gs_a_szDreamcastOff[lLanguage];
     if (hText == GAM_C_hGraphicsTitle)
@@ -679,7 +642,6 @@ char *GAM_fn_szGetAdvancedSettingsText(long hText)
         sprintf(gs_szRenderScaleText, gs_a_szRenderScale[lLanguage], szValue);
         return gs_szRenderScaleText;
     }
-#if defined(USE_SDL)
     if (hText == GAM_C_hPadButtonsTitle)
         return gs_a_szPadButtonsTitle[lLanguage];
     if (hText >= GAM_C_hFirstPadButton && hText < GAM_C_hFirstPadButton + GAM_C_lNbPadButtonLines)
@@ -691,8 +653,6 @@ char *GAM_fn_szGetAdvancedSettingsText(long hText)
         sprintf(gs_a_szPadButtonText[lLine], gs_a_a_szPadAction[lLine][lLanguage], IPT_fn_szGetPadBindName(lLine));
         return gs_a_szPadButtonText[lLine];
     }
-#endif /* USE_SDL */
-#if defined(RAYMAN2_HIGH_FRAMERATE)
     if (hText == GAM_C_hAdvancedSettingsHighFps)
         return GLI_PC_fn_lGetHighFrameRate() ? gs_a_szHighFpsOn[lLanguage] : gs_a_szHighFpsOff[lLanguage];
     if (hText == GAM_C_hAdvancedSettingsInterpolation)
@@ -716,7 +676,6 @@ char *GAM_fn_szGetAdvancedSettingsText(long hText)
         }
         return gs_szFrameLimitText;
     }
-#endif /* RAYMAN2_HIGH_FRAMERATE */
     return gs_a_szTitle[lLanguage];
 }
 
@@ -740,7 +699,6 @@ static void fn_vReadDreamcastLevels(void)
     gs_bDreamcastLevels = (ACP_tdxBool)(strcmp(szValue, "1") == 0);
 }
 
-#if defined(RAYMAN2_WIDESCREEN)
 /* The ratio is taken when a viewport's camera is adjusted: every frame for the cameras the
    camera management drives, only at their creation for the main and fix viewports of a level
    without them (the Menu). A change adjusts those two again, as a change of the viewport size
@@ -761,9 +719,7 @@ static void fn_vReadWidescreen(void)
     GAM_fn_vReadStringInUbiIniFile(C_szIniSection, GAM_C_szIniWidescreen, sizeof(szValue), szValue);
     fn_vSetWidescreen(strcmp(szValue, "0") != 0);
 }
-#endif /* RAYMAN2_WIDESCREEN */
 
-#if defined(RAYMAN2_RUMBLE)
 static void fn_vReadRumble(void)
 {
     char szValue[8];
@@ -772,7 +728,6 @@ static void fn_vReadRumble(void)
     GAM_fn_vReadStringInUbiIniFile(C_szIniSection, GAM_C_szIniRumble, sizeof(szValue), szValue);
     GAM_fn_vSetRumble(strcmp(szValue, "0") != 0);
 }
-#endif /* RAYMAN2_RUMBLE */
 
 /* The renderer's quality settings (GLI/DevQual.c): a value the key does not hold keeps the
    original's */
@@ -864,11 +819,11 @@ static ACP_tdxBool fn_bToneMap(void)
    (GLI/GLI_hwdrv.c: built with the wide level loader, bound from a driver that offers it) */
 static ACP_tdxBool fn_bPixelLighting(void)
 {
-#if defined(USE_GLI_HW) && defined(RAYMAN2_WIDE_LEVELS)
+#ifdef RAYMAN2_WIDE_LEVELS
     return (ACP_tdxBool)(GLD_PC_lGetQualityLimit(GLD_PC_C_lQualityPixelLighting) >= 1 && GLI_fn_lIsHardwareDriver());
-#else /* USE_GLI_HW && RAYMAN2_WIDE_LEVELS */
+#else /* RAYMAN2_WIDE_LEVELS */
     return FALSE;
-#endif /* USE_GLI_HW && RAYMAN2_WIDE_LEVELS */
+#endif /* RAYMAN2_WIDE_LEVELS */
 }
 
 /* A ray-traced setting's entry (gs_a_stRayTraced): active while the bound driver lights per
@@ -883,11 +838,11 @@ static ACP_tdxBool fn_bRayTraced(long lQuality)
    as what it can draw changes: the Vulkan driver's ray-traced shadows need per-pixel lighting) */
 static ACP_tdxBool fn_bShadows(void)
 {
-#if defined(USE_GLI_HW) && defined(RAYMAN2_WIDE_LEVELS)
+#ifdef RAYMAN2_WIDE_LEVELS
     return (ACP_tdxBool)(GLD_PC_lGetQualityLimit(GLD_PC_C_lQualityShadows) >= 1 && GLI_fn_lIsHardwareDriver());
-#else /* USE_GLI_HW && RAYMAN2_WIDE_LEVELS */
+#else /* RAYMAN2_WIDE_LEVELS */
     return FALSE;
-#endif /* USE_GLI_HW && RAYMAN2_WIDE_LEVELS */
+#endif /* RAYMAN2_WIDE_LEVELS */
 }
 
 /* The ambient occlusion entry */
@@ -908,7 +863,6 @@ static ACP_tdxBool fn_bAntiAliasing(void)
     return (ACP_tdxBool)(GLD_PC_lGetQualityLimit(GLD_PC_C_lQualityAntiAliasing) > 1);
 }
 
-#if defined(RAYMAN2_HIGH_FRAMERATE)
 static void fn_vReadVSync(void)
 {
     char szValue[8];
@@ -947,7 +901,6 @@ static long fn_lNextFrameLimit(long lCurrent)
     }
     return 0;
 }
-#endif /* RAYMAN2_HIGH_FRAMERATE */
 
 /* Entry lEntry's line (1 the first) on a page of lNbEntries */
 static long fn_lEntryLine(long lNbEntries, long lEntry)
@@ -982,10 +935,8 @@ static void fn_vWriteEntryStates(void)
 }
 
 /*----------------------------------------------------------------------------------------*/
-#ifdef WIN32
 extern tdstNodeInterpret *__cdecl fn_p_stShellExecuteProcedure(
     HIE_tdstSuperObject *p_SuperObjPerso, tdstNodeInterpret *p_stTree);
-#endif /* WIN32 */
 
 tdstNodeInterpret *__cdecl fn_p_stAdvancedSettingsProcedure(
     HIE_tdstSuperObject *p_SuperObjPerso, tdstNodeInterpret *p_stTree)
@@ -1096,7 +1047,6 @@ tdstNodeInterpret *__cdecl fn_p_stAdvancedSettingsProcedure(
         fn_vWriteEntryStates();
         return p_stNext;
     }
-#if defined(RAYMAN2_WIDESCREEN)
     if (szString != NULL && strcmp(szString, C_szActionWidescreen) == 0)
     {
         fn_vSetWidescreen(!GLI_fn_lGetWidescreen());
@@ -1104,8 +1054,6 @@ tdstNodeInterpret *__cdecl fn_p_stAdvancedSettingsProcedure(
         fn_vWriteEntryStates();
         return p_stNext;
     }
-#endif /* RAYMAN2_WIDESCREEN */
-#if defined(RAYMAN2_RUMBLE)
     if (szString != NULL && strcmp(szString, C_szActionRumble) == 0)
     {
         GAM_fn_vSetRumble(!GAM_fn_lGetRumble());
@@ -1113,8 +1061,6 @@ tdstNodeInterpret *__cdecl fn_p_stAdvancedSettingsProcedure(
         fn_vWriteEntryStates();
         return p_stNext;
     }
-#endif /* RAYMAN2_RUMBLE */
-#if defined(RAYMAN2_HIGH_FRAMERATE)
     if (szString != NULL && strcmp(szString, C_szActionHighFps) == 0)
     {
         /* the frame length changes at once (GLI/Init_Gli.c) */
@@ -1157,8 +1103,6 @@ tdstNodeInterpret *__cdecl fn_p_stAdvancedSettingsProcedure(
         fn_vWriteEntryStates();
         return p_stNext;
     }
-#endif /* RAYMAN2_HIGH_FRAMERATE */
-#if defined(USE_SDL)
     if (szString != NULL && strcmp(szString, C_szActionPadRefresh) == 0)
     {
         long lWas = gs_lPadBindWaitSeen;
@@ -1175,19 +1119,14 @@ tdstNodeInterpret *__cdecl fn_p_stAdvancedSettingsProcedure(
         IPT_fn_bStartPadBindWait(atol(szString + sizeof(C_szActionPadButton) - 1));
         return p_stNext;
     }
-#endif /* USE_SDL */
-#ifdef WIN32
     return fn_p_stShellExecuteProcedure(p_SuperObjPerso, p_stTree);
-#else
-    return p_stNext;
-#endif /* WIN32 */
 }
 
 /*----------------------------------------------------------------------------------------*/
 /* Trees */
 
 /* four pages with their behaviours and camera rules, the trees they are entered from */
-static tdstNodeInterpret *gs_a_p_stAllocated[16 * (C_lMaxPatchedTrees + C_lMaxPageRules + 1)];
+static tdstNodeInterpret *gs_a_p_stAllocated[4 * (C_lMaxPatchedTrees + C_lMaxPageRules + 1)];
 static long gs_lNbAllocated;
 
 static tdstNodeInterpret *fn_p_stNewTree(long lNbNodes)
@@ -1207,6 +1146,55 @@ static void fn_vFreeTrees(void)
     while (gs_lNbAllocated > 0)
         free(gs_a_p_stAllocated[--gs_lNbAllocated]);
     gs_lNbStateNodes = 0;
+}
+
+/* FIX(BUGS.md#48): what the patch replaces in the models, put back when the level ends
+   (GAM_fn_vAdvancedSettingsBeforeUnload). The pause menu's actor belongs to the fix: its model
+   stays in memory from level to level and must not keep the trees made for one level. */
+typedef struct tdstPatchedRule_
+{
+    tdstTreeInterpret *p_stRule;
+    tdstNodeInterpret *p_stOriginal;
+} tdstPatchedRule;
+
+typedef struct tdstPatchedComport_
+{
+    tdstComport       *p_stComport;
+    tdstTreeInterpret *p_stRules;
+    unsigned char      ucNbRules;
+} tdstPatchedComport;
+
+/* a replaced rule has a tree of its own; one camera rule per page with a behaviour */
+static tdstPatchedRule gs_a_stPatchedRule[sizeof(gs_a_p_stAllocated) / sizeof(gs_a_p_stAllocated[0])];
+static long gs_lNbPatchedRules;
+static tdstPatchedComport gs_a_stPatchedComport[4];
+static long gs_lNbPatchedComports;
+
+/* The model's rule gets the tree p_stNew; without room to note the original it keeps its own */
+static void fn_vReplaceRule(tdstTreeInterpret *p_stRule, tdstNodeInterpret *p_stNew)
+{
+    if (gs_lNbPatchedRules >= (long)(sizeof(gs_a_stPatchedRule) / sizeof(gs_a_stPatchedRule[0])))
+        return;
+    gs_a_stPatchedRule[gs_lNbPatchedRules].p_stRule = p_stRule;
+    gs_a_stPatchedRule[gs_lNbPatchedRules++].p_stOriginal = p_stRule->p_stNodeInterpret;
+    p_stRule->p_stNodeInterpret = p_stNew;
+}
+
+/* Last change first: a rule or a behaviour may have been changed twice */
+static void fn_vRestoreModels(void)
+{
+    while (gs_lNbPatchedRules > 0)
+    {
+        gs_lNbPatchedRules--;
+        gs_a_stPatchedRule[gs_lNbPatchedRules].p_stRule->p_stNodeInterpret = gs_a_stPatchedRule[gs_lNbPatchedRules].p_stOriginal;
+    }
+    while (gs_lNbPatchedComports > 0)
+    {
+        tdstPatchedComport *p_stPatched = &gs_a_stPatchedComport[--gs_lNbPatchedComports];
+
+        p_stPatched->p_stComport->p_stRules = p_stPatched->p_stRules;
+        p_stPatched->p_stComport->ucNbRules = p_stPatched->ucNbRules;
+    }
 }
 
 /* Number of nodes, the end of tree included */
@@ -1574,7 +1562,8 @@ static ACP_tdxBool fn_bPatchCameraTarget(tdstPage *p_stPage, HIE_tdstSuperObject
 
                     if (lArg < 0)
                         continue;
-                    if (p_stComport->ucNbRules >= C_lMaxCameraRules)
+                    if (p_stComport->ucNbRules >= C_lMaxCameraRules
+                        || gs_lNbPatchedComports >= (long)(sizeof(gs_a_stPatchedComport) / sizeof(gs_a_stPatchedComport[0])))
                         return TRUE;
                     lNb = fn_lTreeLength(p_stTree);
                     if ((p_stCopy = fn_p_stNewTree(lNb)) == NULL)
@@ -1585,6 +1574,9 @@ static ACP_tdxBool fn_bPatchCameraTarget(tdstPage *p_stPage, HIE_tdstSuperObject
                     p_stPage->a_stCameraRules[r + 1].p_stNodeInterpret = p_stCopy;
                     memcpy(p_stPage->a_stCameraRules + r + 2, p_stComport->p_stRules + r + 1,
                            (size_t)(p_stComport->ucNbRules - r - 1) * sizeof(tdstTreeInterpret));
+                    gs_a_stPatchedComport[gs_lNbPatchedComports].p_stComport = p_stComport;
+                    gs_a_stPatchedComport[gs_lNbPatchedComports].p_stRules = p_stComport->p_stRules;
+                    gs_a_stPatchedComport[gs_lNbPatchedComports++].ucNbRules = p_stComport->ucNbRules;
                     p_stComport->p_stRules = p_stPage->a_stCameraRules;
                     p_stComport->ucNbRules++;
                     return TRUE;
@@ -1761,7 +1753,6 @@ static void fn_vPatchSubPage(tdstPage *p_stPage, tdstPage *p_stParent, tdstScrip
     fn_bPatchCameraTarget(p_stPage, gp_stDynamicWorld, p_stOptions);
 }
 
-#if defined(USE_SDL)
 /*----------------------------------------------------------------------------------------*/
 /* The pad page (docs/PLAN.md "Pad customisation"). The control page's behaviour (the menu
    actor's behaviour the options page's control setup changes to) chooses in its confirm
@@ -1866,7 +1857,7 @@ static void fn_vAddControlEntry(tdstScriptAI *p_stIntell)
             lNew = fn_lCopyPageSetup(&gs_stControl, p_stNew + lBegin, p_stTree + lBegin, lEnd - lBegin,
                                      p_stTree[lBegin].ucDepth, p_stIntell, 1);
             fn_vCopyNodes(p_stNew + lBegin + lNew, p_stTree + lEnd, lNb - lEnd, 0);
-            p_stComport->p_stRules[r].p_stNodeInterpret = p_stNew;
+            fn_vReplaceRule(&p_stComport->p_stRules[r], p_stNew);
         }
     }
 }
@@ -1933,9 +1924,8 @@ static void fn_vPatchPadPage(tdstScriptAI *p_stIntell, tdstComport *p_stOptions,
     l = 5 + fn_lCopyPageSetup(p_stPage, p_stBranch + 5, p_stSetup, lSetup,
                               (unsigned char)(p_stControlConfirm[lChoice].ucDepth + 1), p_stIntell, 1);
     p_stBranch[l] = p_stControlConfirm[lNb - 1];   /* end of tree */
-    p_stControl->p_stRules[ucConfirmRule].p_stNodeInterpret = p_stNew;
+    fn_vReplaceRule(&p_stControl->p_stRules[ucConfirmRule], p_stNew);
 }
-#endif /* USE_SDL */
 
 /* The page's confirm rule, made from the options page's p_stConfirm (its first nodes: If,
    the button condition and its button, Then; the control page setup's choice at lBegin - 5):
@@ -2089,16 +2079,14 @@ static void fn_vPatchMenuModel(tdstScriptAI *p_stIntell)
                     fn_vCopyNodes(p_stNew + lCall, p_stConfirm + lWait, lNew, (int)p_stTree[lCall].ucDepth - (int)p_stConfirm[lWait].ucDepth);
                 lNew += fn_lCopyPageSetup(p_stPage, p_stNew + lCall + lNew, p_stSetup, lSetup, p_stTree[lCall].ucDepth, p_stIntell, 1);
                 fn_vCopyNodes(p_stNew + lCall + lNew, p_stTree + lCall + 2, lNb - lCall - 2, 0);
-                p_stComport->p_stRules[r].p_stNodeInterpret = p_stNew;
+                fn_vReplaceRule(&p_stComport->p_stRules[r], p_stNew);
             }
             fn_vPatchTexts(p_stComport->p_stRules[r].p_stNodeInterpret);
         }
         if (p_stComport->p_stSchedule != NULL)
             fn_vPatchTexts(p_stComport->p_stSchedule->p_stNodeInterpret);
     }
-#if defined(USE_SDL)
     fn_vPatchPadPage(p_stIntell, p_stOptions, p_stConfirm, lBegin, p_stSetup, lSetup);
-#endif /* USE_SDL */
     fn_vWriteEntryStates();
 }
 
@@ -2141,67 +2129,31 @@ static tdstScriptAI *fn_p_stFindMenuModel(HIE_tdstSuperObject *p_stSO)
     return NULL;
 }
 
-#define C_lMaxPatchedModels 16
-static tdstScriptAI *gs_a_p_stPatchedIntells[C_lMaxPatchedModels];
-static long gs_lNbPatchedIntells = 0;
-
-static ACP_tdxBool fn_bIsModelAlreadyPatched(const tdstScriptAI *p_stTarget)
-{
-    long i;
-
-    for (i = 0; i < gs_lNbPatchedIntells; i++)
-    {
-        if (gs_a_p_stPatchedIntells[i] == p_stTarget)
-            return TRUE;
-    }
-    return FALSE;
-}
-
 void GAM_fn_vAdvancedSettingsAfterLoad(void)
 {
     tdstScriptAI *p_stIntell;
 
     fn_vReadDreamcastLevels();
-#if defined(RAYMAN2_WIDESCREEN)
     fn_vReadWidescreen();
-#endif /* RAYMAN2_WIDESCREEN */
-#if defined(RAYMAN2_RUMBLE)
     fn_vReadRumble();
-#endif /* RAYMAN2_RUMBLE */
-#if defined(RAYMAN2_HIGH_FRAMERATE)
     fn_vReadVSync();
-#endif /* RAYMAN2_HIGH_FRAMERATE */
     fn_vReadQuality();
-#if !defined(PS4)
-    /* the trees of the previous Menu level went with its memory */
-    fn_vFreeTrees();
-#endif
 #ifdef RAYMAN2_REGRESS
     /* the regression scenarios keep the original menu; R2_REGRESS_ADVSET=1 tests the page */
     if (REGRESS_fn_bActive() && (getenv("R2_REGRESS_ADVSET") == NULL || strcmp(getenv("R2_REGRESS_ADVSET"), "1") != 0))
         return;
 #endif /* RAYMAN2_REGRESS */
-    /* On PS4, Fix.sna's pause menu AI model persists across all levels (even intermediate
-       cutscenes/Hall of Doors where it is temporarily absent from gp_stDynamicWorld).
-       Keep its patched trees permanently allocated so pausing never hits freed memory
-       on any level transition. */
     if ((p_stIntell = fn_p_stFindMenuModel(gp_stDynamicWorld)) != NULL)
-    {
-        if (!fn_bIsModelAlreadyPatched(p_stIntell))
-        {
-            fn_vPatchMenuModel(p_stIntell);
-            if (gs_lNbPatchedIntells < C_lMaxPatchedModels)
-                gs_a_p_stPatchedIntells[gs_lNbPatchedIntells++] = p_stIntell;
-        }
-        else
-        {
-            fn_vWriteEntryStates();
-        }
-    }
-    else
-    {
-        fn_vWriteEntryStates();
-    }
+        fn_vPatchMenuModel(p_stIntell);
 }
 
-#endif /* RAYMAN2_ADVANCED_SETTINGS */
+void GAM_fn_vAdvancedSettingsBeforeUnload(void)
+{
+    fn_vRestoreModels();
+    /* an actor still in one of the pages finds no rule there until its behaviour is reset */
+    gs_stPortOptions.stComport.ucNbRules = 0;
+    gs_stGraphics.stComport.ucNbRules = 0;
+    gs_stLighting.stComport.ucNbRules = 0;
+    gs_stPadButtons.stComport.ucNbRules = 0;
+    fn_vFreeTrees();
+}

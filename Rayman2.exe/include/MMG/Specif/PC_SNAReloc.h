@@ -20,23 +20,15 @@ typedef struct SNA_tdstFixInfo_
     int            lFixInfoAnchor2;
     int            lFixInfoAnchor3;
     unsigned long  ulNbFixObject;
-#if defined(WIN64)
     /* the fix's objects' addresses: integers as wide as a pointer (docs/DEVIATIONS.md 76) */
-    unsigned __int64 a_ulFixObject[20];
-#else /* WIN64 */
-    unsigned long  a_ulFixObject[20];   /* 0x4B7354 */
-#endif /* WIN64 */
+    uintptr_t a_ulFixObject[20];
 } SNA_tdstFixInfo;
 
 /* 0x0044DC40 */
 typedef struct SNA_PC_tdstRelocSlot_
 {
-#if defined(LINUX)
     /* 4-byte integers (long has 8 bytes on x86_64 Linux) */
     unsigned int ulValue;
-#else /* LINUX */
-    unsigned long ulValue;
-#endif /* LINUX */
     unsigned char ucModule;
     unsigned char ucBlock;
     unsigned char a2_ucPad[2];
@@ -56,28 +48,7 @@ typedef struct SNA_PC_tdstGptTable_
     unsigned char         ucNbRecords;
 } SNA_PC_tdstGptTable;
 
-#define SNA_PC_M_vRekeyRelocationTable()                                                         \
-    {                                                                                            \
-        int lStep_;    \
-        SNA_g_ucNextRelocationTableToLoad = (unsigned char)(g_stEngineStructure.ucNumberOfLevels \
-            - SNA_g_ucNextRelocationTableToLoad - SNA_PC_g_ucNextRelocationTableKind);           \
-        SNA_PC_g_ucNextRelocationTableKind = (unsigned char)(4 - SNA_PC_g_ucNextRelocationTableKind); \
-        MMG_PC_M_vStepLcg();                                                                   \
-        lStep_ = (int)MMG_g_ulLCGState % 5 + 1;                                                  \
-        GAM_PC_g_ucAlwaysSpawnCounter = (unsigned char)(GAM_PC_g_ucAlwaysSpawnCounter + lStep_); \
-        if (SNA_g_PTCRelocationTable != NULL)                                                           \
-            SNA_fn_pFreeRelocationTable(SNA_g_PTCRelocationTable);                                             \
-        SNA_g_PTCRelocationTable = NULL;                                                                \
-        SNA_g_PTCRelocationTable = SNA_fn_pLoadRelocationTable();                                       \
-    }
-
-#define SNA_C_lMaxLoadedTables  20
-
 extern unsigned long SNA_g_dwNumberOfRelocationTableLoaded;
-
-extern unsigned long SNA_g_a_dwProtectKeyRelocationTableLoaded[SNA_C_lMaxLoadedTables];
-
-extern unsigned long SNA_PC_g_a_ulTableKey[SNA_C_lMaxLoadedTables];
 
 /* 0x004A2028 */
 typedef struct tdstModuleBloc_

@@ -1,16 +1,9 @@
 #pragma once
 
-#ifdef WIN32
-#include <windows.h>
-#endif
 #include <stdlib.h>
 
-#if defined(U64) || defined(NITRO) || defined(LINUX)
 #include "cpa_std.h"
 #include "ERM/PrivErm.h"
-#endif
-
-#define __MULTI_THREAD_ERROR_MANAGEMENT__
 
 #define C_szErmVersion  "ERM V5.1.0"
 #define C_szErmFullName "Error Manager"
@@ -45,32 +38,10 @@
 #define C_ucErmFullNameAccessId     1
 #define C_ucErmDateAccessId         2
 
-#define WM_MESSAGEBOX               WM_USER
-#define C_uiWinCm_RequestMessageBox 0x0024
-#define C_hNoWindowTreatment        0
-
-typedef struct tdstMsgBox_ {
-    char        *szText;
-    char        *szTitle;
-    unsigned int uiStyle;
-    int          iResult;
-} tdstMsgBox;
-
 typedef struct tdstLastErrorInfo_{
         unsigned short uwLastErr;
         unsigned char ucLastFailedModuleId;
-        #ifdef __DEBUG_ERROR__
-        long lDebugData;
-        #endif
-        #ifdef __MULTI_THREAD_ERROR_MANAGEMENT__
         unsigned long ulChannelId;
-        #endif
-        #ifdef __ERROR_STRINGS__
-
-        char * szLastErrFileName;
-
-        unsigned short uwLastErrLineNumber;
-        #endif
 }tdstLastErrorInfo;
 
 /* 0x4a6ab4 */
@@ -155,19 +126,10 @@ void Erm_fn_v_UpdateLastError(unsigned short uwStartOfWarningsId,
 
 void Erm_fn_vSetCallBackForExit(void (*_p_fn_ExitAppliCallBack)());
 
-void Erm_fn_v_PrintModuleList(void);
-
 int Erm_fn_iMessageBox(char *_szText, char *_szTitle, unsigned int _uiStyle);
 
-#ifdef USE_SDL
 /* A fatal error goes to the log file, with the last warning before it (docs/DEVIATIONS.md 107) */
 void Erm_fn_vLogError(unsigned char ucModuleId, unsigned short uwErrNum, int bFatal);
-#endif /* USE_SDL */
-
-void Erm_fn_vSetWndHdl4Request(HWND hWin);
 
 void Erm_fn_v_PrintErrMsg(char *p_cTxt1, char *p_cTxt2);
 void Erm_fn_v_PrintErrMsgWithPersonalMsg(char *p_cTxt1, char *p_cTxt2, char *p_cTxt3);
-void Erm_fn_v_Printsz(char *szTxt);
-void Erm_fn_v_ClearLogFile(void);
-void Erm_fn_vPrintNameOfAllModules(char *szFileName);

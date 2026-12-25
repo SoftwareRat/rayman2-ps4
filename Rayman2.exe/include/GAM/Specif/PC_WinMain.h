@@ -1,17 +1,9 @@
 #pragma once
 
-#ifdef WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#endif
+#include "cpa_std.h"
 
 /* 0x0049f07c */
 extern HINSTANCE GAM_PC_g_hInstance;
-
-extern HANDLE GAM_PC_g_hEngineEventExeFrame;  /* 0x004e0ec8 */
-extern HANDLE GAM_PC_g_hEngineEventExit;      /* 0x004e0ecc */
-extern HANDLE GAM_PC_g_hEngineEventIsDead;    /* 0x004e0ed0 */
-extern HANDLE GAM_PC_g_hEngineEventIsPaused;  /* 0x004e0ed4 */
 
 /* 0x004013f0 */
 HINSTANCE GAM_PC_fn_hGetAppInstance(void);
@@ -61,13 +53,6 @@ void GAM_PC_fn_vSignalEngineAndPostQuit(void);
 /* 0x00401790 */
 int GAM_PC_fn_vRestoreEngineOnActivate(void);
 
-/* 0x00401b50 */
-int GAM_PC_fn_vDispatchWmUser(WPARAM wParam, LPARAM lParam);
-
-/* 0x00401c50 */
-int GAM_PC_fn_vHandleWmPowerBroadcast(WPARAM wParam, LPARAM lParam,
-                                      LRESULT *p_lResult);
-
 /* 0x00401420 */
 void GAM_PC_fn_vCreateSyncObjects(void);
 
@@ -92,36 +77,14 @@ void           __cdecl GAM_PC_fn_vWaitForEitherEngineEvent(void);
 /* 0x004010B0 */
 void GAM_PC_fn_vChooseTheGoodInit(void);
 
-#ifndef USE_SDL
-DWORD WINAPI GAM_PC_fn_ulEngineThreadProc(LPVOID lpParameter);
-#endif
-
-/* 0x00401510 */
-void GAM_PC_fn_vCreateEngineThread(void);
-
-/* 0x00401590 */
-void GAM_PC_fn_vKillEngineThreadAfterExit(void);
-
 /* 0x00401b20 */
 unsigned long GAM_PC_fn_ulStopEngineAndReleaseDisplay(void);
-
-#ifndef USE_SDL
-int GAM_PC_fn_lDispatchAppMessage(MSG *p_msg);
-#endif
 
 /* 0x00401050 */
 void GAM_PC_fn_vClearAndFlipDevice(void);
 
-/* 0x004494b0 */
-void __cdecl GAM_PC_fn_vFreeMmgTableAndHelperDll(void);
-
 /* 0x00402020 */
 int GAM_fn_bCreateMainWindow(HINSTANCE hInstance, int iShowCmd);
-
-#ifndef USE_SDL
-LRESULT CALLBACK GAM_fn_WndProc(HWND hWnd, UINT uMsg, WPARAM wParam,
-                                LPARAM lParam);
-#endif
 
 /* 0x00401d40 */
 int __stdcall GAM_PC_fn_WinMain(HINSTANCE hInstance,

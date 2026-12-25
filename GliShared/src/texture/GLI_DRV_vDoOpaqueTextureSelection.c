@@ -29,10 +29,10 @@ static __inline void GLI_SetModulatedAlphaState(void)
     GLI_g_TextureStageColorOp = 2;
 }
 
-#define M_Big GLI_g_GliBigGlobals
+#define M_Big GLI_BIG_GLOBALS
 #define M_Texture (elem->p_stCurrentTexture)
 
-__declspec(dllexport) void __cdecl GLI_DRV_vDoOpaqueTextureSelection(GLI_tdstInternalGlobalValuesFor3dEngine *p_stGlobaleMT)
+void __cdecl GLI_DRV_vDoOpaqueTextureSelection(GLI_tdstInternalGlobalValuesFor3dEngine *p_stGlobaleMT)
 {
     GLI_tdstInternalGlobalValuesFor3dEngine *elem;
     int hasTexture;

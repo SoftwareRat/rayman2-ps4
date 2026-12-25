@@ -11,7 +11,6 @@
   fonts), and the PC level's data stays loaded beside the Dreamcast one.
  =======================================================================================
  */
-#ifdef RAYMAN2_DREAMCAST_LEVELS
 
 #include <ctype.h>
 #include <stddef.h>
@@ -38,7 +37,8 @@
 #include "GLI.h"
 #include "GLI/Specif/PC_DisplayMode.h"
 #include "GLI/mater_st.h"
-#include "GLI/texture_lifecycle.h"
+#include "GLI/Specif/PC_Texture.h"
+#include "GLI/Specif/PC_TextureCompression.h"
 #include "SPO.h"
 #include "MMG/Specif/PC_SnaFile.h"
 #include "GAM/Specif/DCLoad.h"
@@ -46,17 +46,13 @@
 #include "GAM/Specif/DCConv.h"
 #include "GAM/Specif/DCInput.h"
 
-#ifndef RAYMAN2_ADVANCED_SETTINGS
-#error "the Dreamcast levels are switched on the Advanced Settings page (RAYMAN2_ADVANCED_SETTINGS)"
-#endif /* RAYMAN2_ADVANCED_SETTINGS */
-
 /* the data folder in the game folder, as on the disc; the ubi.ini section of the setting */
 #define C_szDCFolder        "DCDATA"
 #define C_szDCIniSection    "RAYMAN2"
 
 /* the PC reader's globals the Dreamcast level replaces (GAM/Initeng.c) */
 #include "MMG/Specif/PC_SNAReloc.h"
-extern void __cdecl fn_vDynamInit(struct tdstEngineObject_ *p_stObject, int eObjIniType);
+#include "GAM/Actions/Dynam.h"
 
 /* Dreamcast mode: chosen at start (the setting takes effect at the next start) */
 static unsigned char gs_bDCMode;
@@ -473,11 +469,10 @@ void fn_vDCLoadFix(void)
     gs_bDCMode = 0;
     if (strcmp(szValue, "1") != 0)
         return;
-    hFile = SNA_PC_M_hOpenFile(C_szDCFolder "/FIX.DAT", SNA_PC_C_ulAccessRead, SNA_PC_C_ulOpenExisting,
-                               SNA_PC_C_ulAttributeNormal);
+    hFile = SNA_fn_hOpenFile(C_szDCFolder "/FIX.DAT", SNA_PC_C_ulAccessRead);
     if (hFile == SNA_PC_C_hInvalidFile)
         return;
-    SNA_PC_M_bCloseFile(hFile);
+    SNA_fn_bCloseFile(hFile);
     gs_bDCMode = 1;
 }
 
@@ -560,5 +555,3 @@ void fn_vDCLoadLevel(void)
     fn_vDCTexts();
     fn_vDCTextures(szLevel);
 }
-
-#endif /* RAYMAN2_DREAMCAST_LEVELS */

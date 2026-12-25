@@ -1,10 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <malloc.h>
-#ifdef WIN32
-#include <io.h>
-#include <direct.h>
-#endif
+#include "cpa_std.h"
 #include <time.h>
 #include <sys/stat.h>
 #include <stdint.h>
@@ -23,7 +20,7 @@
 #include "FIL/Specif/PC_Ini.h"
 
 /* 0x00408460 */
-extern int __cdecl GAM_PC_fn_ucSortSaveSlotsByDate();
+extern unsigned char __cdecl GAM_PC_fn_ucSortSaveSlotsByDate(void);
 
 #define GAM_SS_pszEmptyPrefix  ("")
 
@@ -158,11 +155,7 @@ unsigned char __cdecl fn_bLoadGameOptions(char *pszFileName)
     long              lAvail;
     int               lSlotId;
     long              lChanged;
-#if defined(LINUX)
     int               lValue;   /* the file's 4-byte fields are read into it: long has 8 bytes on x86_64 Linux */
-#else /* LINUX */
-    long              lValue;
-#endif /* LINUX */
     GAM_tdstSaveSlot *p_stNode;
     GAM_tdstSaveSlot *p_stScan;
     unsigned char     bDecoded;
@@ -315,9 +308,9 @@ long __cdecl fn_lGetNbAvailableSlots(void)
     char szCwd[0x100];
     long lNbSlots;
 
-    FIL_PC_M_ulGetCurrentDirectory(sizeof(szCwd), szCwd);
+    FIL_fn_ulGetCurrentDirectory(sizeof(szCwd), szCwd);
     lNbSlots = GAM_PC_fn_lCountSaveSlotDirs(FIL_PC_fn_szGetDirectoryOfSaveGame());
-    FIL_PC_M_bSetCurrentDirectory(szCwd);
+    (void)FIL_PC_M_bSetCurrentDirectory(szCwd);
     GAM_PC_fn_ucGrowSaveSlotList(lNbSlots);
     return lNbSlots;
 }
@@ -448,7 +441,7 @@ void __cdecl fn_vChangeDetailsValue(unsigned long _ulValue)
 
 void __cdecl fn_vChangeMusicVolumeValue(unsigned long _ulValue)
 {
-    _ulValue = max(0,min(127,_ulValue));
+    _ulValue = min(127,_ulValue);
     g_stGameOptions.ulMusicVolume = _ulValue;
     SND_fn_vSetVolumeLineSound(g_lSoundVolumeLineMusic,g_stGameOptions.ulMusicVolume);
 }
@@ -456,7 +449,7 @@ void __cdecl fn_vChangeMusicVolumeValue(unsigned long _ulValue)
 /* 0x00408550 */
 void __cdecl fn_vChangeFxVolumeValue(unsigned long _ulValue)
 {
-    _ulValue = max(0,min(127,_ulValue));
+    _ulValue = min(127,_ulValue);
     g_stGameOptions.ulFxVolume = _ulValue;
     SND_fn_vSetVolumeLineSound(g_lSoundVolumeLineSound, _ulValue);
 }

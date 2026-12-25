@@ -1,15 +1,12 @@
 #ifndef __MICROS_H__
 #define __MICROS_H__
 
-#if _MSC_VER >= 1000
 #pragma once
-#endif
 
 #include "GAM/Header.h"
 #include "SND/sndtype.h"
 
 #undef EXTERN
-#undef extern
 #if !defined(D_Micros_VariableDefine)
 #define EXTERN extern
 #else
@@ -19,21 +16,11 @@
 #define GAM_C_NBLOCKEVENTSLOTNUMBER		10
 
 EXTERN long g_lSoundObjectTypeAnim,
-#ifdef D_USE_LIPSYNC
-			g_lSoundObjectTypeLipsSynchro,
-#endif
 			g_lSoundObjectTypeMenu,
 			g_lSoundObjectTypeMusic;
 
-#if defined(WIN64)
 /* sound module handles, pointer-wide on WIN64 (docs/DEVIATIONS.md 75) */
 EXTERN SND_tdxHandle
-#else /* WIN64 */
-EXTERN long
-#endif /* WIN64 */
-#ifdef D_USE_LIPSYNC
-			g_lSoundVolumeLineVoices,
-#endif
 			g_lSoundVolumeLineSound,
 			g_lSoundVolumeLineMusic;
 

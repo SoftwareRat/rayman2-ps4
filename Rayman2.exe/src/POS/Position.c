@@ -7,47 +7,6 @@
 
 #define CAM_C_xAngleEpsilon  ((MTH_tdxReal)1.0e-4f)
 
-static void POS_vSetBasisIVector(MTH3D_tdstVector *p_stVector)
-{
-    p_stVector->xX = 1.0f;
-    p_stVector->xY = 0.0f;
-    p_stVector->xZ = 0.0f;
-}
-
-static void POS_vSetBasisJVector(MTH3D_tdstVector *p_stVector)
-{
-    p_stVector->xX = 0.0f;
-    p_stVector->xY = 1.0f;
-    p_stVector->xZ = 0.0f;
-}
-
-static void POS_vSetBasisKVector(MTH3D_tdstVector *p_stVector)
-{
-    p_stVector->xX = 0.0f;
-    p_stVector->xY = 0.0f;
-    p_stVector->xZ = 1.0f;
-}
-
-static MTH_tdxReal POS_xDotProduct(const MTH3D_tdstVector *p_stA, const MTH3D_tdstVector *p_stB)
-{
-    return (p_stA->xX * p_stB->xX) + (p_stA->xY * p_stB->xY) + (p_stA->xZ * p_stB->xZ);
-}
-
-static void POS_vBuildScaleMatrix(MTH3D_tdstMatrix *p_stDest,
-                                  const MTH3D_tdstMatrix *p_stRotation,
-                                  const MTH3D_tdstMatrix *p_stTransform)
-{
-    p_stDest->stCol_0.xX = POS_xDotProduct(&p_stRotation->stCol_0, &p_stTransform->stCol_0);
-    p_stDest->stCol_0.xY = POS_xDotProduct(&p_stRotation->stCol_1, &p_stTransform->stCol_0);
-    p_stDest->stCol_0.xZ = POS_xDotProduct(&p_stRotation->stCol_2, &p_stTransform->stCol_0);
-    p_stDest->stCol_1.xX = POS_xDotProduct(&p_stRotation->stCol_0, &p_stTransform->stCol_1);
-    p_stDest->stCol_1.xY = POS_xDotProduct(&p_stRotation->stCol_1, &p_stTransform->stCol_1);
-    p_stDest->stCol_1.xZ = POS_xDotProduct(&p_stRotation->stCol_2, &p_stTransform->stCol_1);
-    p_stDest->stCol_2.xX = POS_xDotProduct(&p_stRotation->stCol_0, &p_stTransform->stCol_2);
-    p_stDest->stCol_2.xY = POS_xDotProduct(&p_stRotation->stCol_1, &p_stTransform->stCol_2);
-    p_stDest->stCol_2.xZ = POS_xDotProduct(&p_stRotation->stCol_2, &p_stTransform->stCol_2);
-}
-
 /* 0x00510BA0 */
 extern POS_tdstCompletePosition *POS_g_p_stIdentityMatrix;
 
@@ -91,7 +50,7 @@ void POS_fn_vMulMatrixVertex(MTH3D_tdstVector *_p_stDest,
         break;
 
     default:
-        * (long *) 0x00000000 = 5;
+        *(volatile long *)0x00000000 = 5;  /* no such matrix type: stops here, as the original */
         break;
     }
 }
@@ -124,7 +83,7 @@ void POS_fn_vMulMatrixVector(MTH3D_tdstVector *_p_stDest,
         break;
 
     default:
-        * (long *) 0x00000000 = 5;
+        *(volatile long *)0x00000000 = 5;  /* no such matrix type: stops here, as the original */
         break;
     }
 }
@@ -147,7 +106,7 @@ void POS_fn_vRotateVector(MTH3D_tdstVector *_p_stDest,
         break;
 
     default:
-        * (long *) 0x00000000 = 5;
+        *(volatile long *)0x00000000 = 5;  /* no such matrix type: stops here, as the original */
         break;
     }
 }
@@ -586,7 +545,6 @@ void POS_fn_vGetTranslationVector(POS_tdxHandleToPosition _hMatrix, MTH3D_tdstVe
 }
 
 MTH_tdxReal POS_fn_xGetMaxScale(POS_tdxHandleToPosition _hMatrix)
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
 /* The retail code's precision (MTH/MTH_def.h; docs/DEVIATIONS.md 82): the retail compiler keeps
  * the first column's square length on the x87 stack (53 bits) and stores the two others to float
  * locals, each rounded once; the larger value goes unrounded into the square root, which is
@@ -611,28 +569,9 @@ MTH_tdxReal POS_fn_xGetMaxScale(POS_tdxHandleToPosition _hMatrix)
 	dRet = MTH_M_xMax(dRet, (double)xL3);
 	return (MTH_tdxReal)sqrt(dRet);
 }
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-{
-
-	MTH_tdxReal xRet;
-	MTH_tdxReal xL1,xL2,xL3;
-
-	if ( _hMatrix->ulType <= POS_C_ulRotationMatrixFlag )
-		return MTH_C_ONE;
-
-	xL1 = MTH3D_M_xSqrVector(&_hMatrix->stTransformMatrixPriv.stCol_0);
-	xL2 = MTH3D_M_xSqrVector(&_hMatrix->stTransformMatrixPriv.stCol_1);
-	xL3 = MTH3D_M_xSqrVector(&_hMatrix->stTransformMatrixPriv.stCol_2);
-	xRet = MTH_M_xMax(xL1, xL2);
-	xRet = MTH_M_xMax(xRet, xL3);
-	xRet = MTH_M_xSqrt(xRet);
-	return xRet;
-}
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
 void POS_fn_vQuatToMat(MTH3D_tdstMatrix *_p_stMatrix,
                        MTH_tdxReal _xX, MTH_tdxReal _xY, MTH_tdxReal _xZ, MTH_tdxReal _xW)
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
 /* The retail code's precision (MTH/MTH_def.h; docs/DEVIATIONS.md 36): the retail compiler keeps
  * xWx, and xXy, xXz, xYz for one element each, on the x87 stack at 53 bits and stores the other
  * products to float locals; sums and differences at 53 bits, rounded at each element's store. */
@@ -666,35 +605,3 @@ void POS_fn_vQuatToMat(MTH3D_tdstMatrix *_p_stMatrix,
 	(_p_stMatrix->stCol_1).xZ = (MTH_tdxReal)( (double)(MTH_tdxReal)dYz - dWx );
 	(_p_stMatrix->stCol_2).xZ = (MTH_tdxReal)( 1.0 - ( (double)xYy + xXx ) );
 }
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-{
-
-	MTH_tdxReal xXs,xYs,xZs,xWx,xWy,xWz,xXx,xXy,xXz,xYy,xYz,xZz;
-
-	xXs = MTH_M_xAdd(_xX,_xX);
-	xYs = MTH_M_xAdd(_xY,_xY);
-	xZs = MTH_M_xAdd(_xZ,_xZ);
-
-	xWx = MTH_M_xMul(_xW,xXs);
-	xWy = MTH_M_xMul(_xW,xYs);
-	xWz = MTH_M_xMul(_xW,xZs);
-	xXx = MTH_M_xMul(_xX,xXs);
-	xXy = MTH_M_xMul(_xX,xYs);
-	xXz = MTH_M_xMul(_xX,xZs);
-	xYy = MTH_M_xMul(_xY,xYs);
-	xYz = MTH_M_xMul(_xY,xZs);
-	xZz = MTH_M_xMul(_xZ,xZs);
-
-	(_p_stMatrix->stCol_0).xX =MTH_M_xSub(MTH_C_ONE,MTH_M_xAdd(xYy,xZz));
-	(_p_stMatrix->stCol_1).xX =MTH_M_xAdd(xXy,xWz);
-	(_p_stMatrix->stCol_2).xX =MTH_M_xSub(xXz,xWy);
-
-	(_p_stMatrix->stCol_0).xY =MTH_M_xSub(xXy,xWz);
-	(_p_stMatrix->stCol_1).xY =MTH_M_xSub(MTH_C_ONE,MTH_M_xAdd(xXx,xZz));
-	(_p_stMatrix->stCol_2).xY =MTH_M_xAdd(xYz,xWx);
-
-	(_p_stMatrix->stCol_0).xZ =MTH_M_xAdd(xXz,xWy);
-	(_p_stMatrix->stCol_1).xZ =MTH_M_xSub(xYz,xWx);
-	(_p_stMatrix->stCol_2).xZ =MTH_M_xSub(MTH_C_ONE,MTH_M_xAdd(xXx,xYy));
-}
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */

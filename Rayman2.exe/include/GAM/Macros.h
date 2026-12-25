@@ -3,17 +3,6 @@
 
 #include "GAM/Options/EnumCsts.h"
 
-#if defined(D_EnumerateConstants)
-
-#define M_BeginDeclareEnumerate(tdeWhatever)     \
-typedef enum tdeWhatever##_                      \
-{
-
-#define M_EndDeclareEnumerate(tdeWhatever, type) \
-} tdeWhatever;
-
-#else
-
 #define M_BeginDeclareEnumerate(tdeWhatever)     \
 enum tdeWhatever##_                              \
 {
@@ -21,8 +10,6 @@ enum tdeWhatever##_                              \
 #define M_EndDeclareEnumerate(tdeWhatever, type) \
 };                                               \
 typedef type tdeWhatever;
-
-#endif
 
 #define M_GameFatalError(ErrorNum) \
 { \
@@ -77,7 +64,7 @@ typedef type tdeWhatever;
 }
 
 #define M_VoidMiniStructurePointer(p_stObject,i) (*(((void **)(p_stObject))+i))
-#define M_ForAllMiniStructure(i) for (i=0;i<sizeof(tdstEngineObject)/sizeof(void*);i++)
+#define M_ForAllMiniStructure(i) for (i=0;i<(long)(sizeof(tdstEngineObject)/sizeof(void*));i++)
 #define M_ForAllMiniStructureExceptNULL(p_stObject,i) \
   M_ForAllMiniStructure(i) \
    if (M_VoidMiniStructurePointer(p_stObject,i)!=NULL)

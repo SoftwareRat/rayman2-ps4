@@ -15,10 +15,6 @@
 
 #define Erm_M_AnErrorWasRaised()
 
-void Erm_fn_vAnErrorWasRaised(void);
-
-extern HWND g_hWndHdl4Request;   /* 0x004a6ac0 */
-
 extern void (*p_fn_ExitAppliCallBack)();   /* 0x4a6ab8 */
 
 #endif

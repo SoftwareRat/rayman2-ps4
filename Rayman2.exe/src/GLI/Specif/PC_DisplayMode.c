@@ -29,9 +29,13 @@
 #define GLI_K_xRefreshRateMax  (210.0f)
 
 #include "GLI/GLI_BigGlobals.h"
+#include "GLI/GLI_hwdrv.h"
+#include "GLI/Specif/GLI_Drivers.h"
+#include "GAM/Specif/PC_GameITF.h"
 
 /* 0x004A0484 */
 static long GLI_gs_lRequestedDisplayMode = -1;
+static const GLI_tdstDriver *GLI_gs_p_stRequestedDriver = NULL;  /* GLI_fn_lRequestNewDriver */
 
 MTH_tdxReal GLI_g_xBrightness = 0.5f;            /* 0x4A0488 */
 static const unsigned long GLI_K_xOneOver100_bits = 0x3C23D70Au;
@@ -45,9 +49,7 @@ static const unsigned long GLI_K_xOneOver100_bits = 0x3C23D70Au;
 #include <ctype.h>
 #include <stdio.h>
 #include "FIL/Specif/PC_Ini.h"
-#if defined(RAYMAN2_USER_FOLDER)
 #include "GAM/GAM_userdir.h"
-#endif
 
 /* 0x00428f00 */
 typedef struct GLI_PC_tdstStandardDisplayMode_
@@ -76,12 +78,8 @@ unsigned long GLI_PC_g_ulRequestedHeight;         /* 0x00504800 */
 unsigned long GLI_PC_g_ulRequestedBpp;            /* 0x00504808 */
 GLI_PC_tdstStandardDisplayMode a3_xThreeModesArray[3];   /* 0x00504300 */
 
-#ifdef RAYMAN2_FIX_BUGS
 /* FIX(BUGS.md#10) */
 #define GLI_C_lMaxDisplayModes      128
-#else
-#define GLI_C_lMaxDisplayModes      36
-#endif /* RAYMAN2_FIX_BUGS */
 GLI_PC_tdstDisplayMode GLI_gs_a_stDisplayMode[GLI_C_lMaxDisplayModes];   /* 0x00504320 */
 
 #include "acp_base.h"
@@ -119,11 +117,9 @@ long __cdecl GLI_fn_lAddDisplayMode(long lModeId, long lWidth, long lHeight, lon
 {
     long lIndex;
 
-#ifdef RAYMAN2_FIX_BUGS
     /* FIX(BUGS.md#10) */
     if ((long)GLI_gs_lNumberOfDisplayModes >= GLI_C_lMaxDisplayModes)
         return 0;
-#endif /* RAYMAN2_FIX_BUGS */
     for (lIndex = 0;
          lIndex < (long)GLI_gs_lNumberOfDisplayModes
          && (lWidth > (long)GLI_gs_a_stDisplayMode[lIndex].ulWidth
@@ -229,18 +225,49 @@ long __cdecl GLI_fn_lRequestNewDisplayMode(long lSlot)
     GLI_gs_lRequestedDisplayMode = lSlot;
 
     GAM_PC_fn_vPostResumeAfterFocus();
+    return 1;
 }
+
+long GLI_fn_lRequestNewDriver(const GLI_tdstDriver *p_stDriver)
+{
+    if (GLI_gs_p_stRequestedDriver != NULL)
+        return 0;
+    if (p_stDriver == GLI_g_p_stDriver)
+        return 1;
+    GLI_gs_p_stRequestedDriver = p_stDriver;
+    GAM_PC_fn_vPostResumeAfterFocus();
+    return 1;
+}
+
 long __cdecl GLI_PC_fn_bApplyDeferredMode(void)
 {
     int idx = GLI_gs_lRequestedDisplayMode;            /* 0x004a0484 */
-    if (idx == -1 || idx > 2)
-        return 0;
-    if (a3_xThreeModesArray[idx].ucEnabled == 0)
-        return 0;
-    GLI_gs_lCurrentDisplayMode = a3_xThreeModesArray[idx].lModeIndex;
+    const GLI_tdstDriver *p_stDriver = GLI_gs_p_stRequestedDriver;
+
+    GLI_gs_p_stRequestedDriver = NULL;
+    if (idx == -1 || idx > 2 || a3_xThreeModesArray[idx].ucEnabled == 0) {
+        if (p_stDriver == NULL)
+            return 0;
+    }
+    else
+        GLI_gs_lCurrentDisplayMode = a3_xThreeModesArray[idx].lModeIndex;
+#ifdef RAYMAN2_WIDE_LEVELS
+    GLI_fn_vHwReleaseTwins();
+#endif /* RAYMAN2_WIDE_LEVELS */
     GLI_vCloseGli();
+    if (p_stDriver != NULL) {
+        const GLI_tdstDriver *p_stPrevious = GLI_g_p_stDriver;
+
+        GLI_fn_vBindDriver(p_stDriver);
+        /* a window is made for one renderer interface; without one of the new kind the old driver goes on */
+        if (p_stDriver->eWindow != p_stPrevious->eWindow && !GAM_PC_fn_bReplaceMainWindow())
+            GLI_fn_vBindDriver(p_stPrevious);
+    }
     GLI_xInitGli();
     GLI_vComputeTextures();
+#ifdef RAYMAN2_WIDE_LEVELS
+    GLI_fn_vHwReloadTwins();
+#endif /* RAYMAN2_WIDE_LEVELS */
     GLD_fn_bChangeDeviceDisplayMode(0);
     GAM_fn_vActualizeAllGameViewportSize();
     GLI_gs_lRequestedDisplayMode = -1;                 /* 0x004a0484 */
@@ -284,22 +311,18 @@ long __cdecl GLI_fn_lChooseDisplayMode(void)
     GLI_gs_lCurrentDisplayMode = pfnFindMode(GLI_PC_g_ulRequestedWidth,
                                        GLI_PC_g_ulRequestedHeight,
                                        GLI_PC_g_ulRequestedBpp);
-#ifdef RAYMAN2_HIGH_RESOLUTION
     /* The renderers list 16-bit modes only: a request at another depth (ubi.ini "x 32") takes
        its size at 16 bits before the 640 x 480 fallback (docs/DEVIATIONS.md). */
     if (GLI_gs_lCurrentDisplayMode == -1) {
         GLI_gs_lCurrentDisplayMode = pfnFindMode(GLI_PC_g_ulRequestedWidth,
                                            GLI_PC_g_ulRequestedHeight, 0x10);
     }
-#endif /* RAYMAN2_HIGH_RESOLUTION */
-#ifdef RAYMAN2_HIGH_RESOLUTION
     /* The renderers list 16-bit modes only: a request at another depth (ubi.ini "x 32") takes
        its size at 16 bits before the 640 x 480 fallback (docs/DEVIATIONS.md). */
     if (GLI_gs_lCurrentDisplayMode == -1) {
         GLI_gs_lCurrentDisplayMode = pfnFindMode(GLI_PC_g_ulRequestedWidth,
                                            GLI_PC_g_ulRequestedHeight, 0x10);
     }
-#endif /* RAYMAN2_HIGH_RESOLUTION */
     if (GLI_gs_lCurrentDisplayMode == -1) {
         GLI_gs_lCurrentDisplayMode = pfnFindMode(0x280, 0x1E0, 0x10);
         if (GLI_gs_lCurrentDisplayMode == -1) {
@@ -319,7 +342,7 @@ long __cdecl GLI_PC_bInitDisplayModes(void)
     a3_xThreeModesArray[2].ucEnabled = 0;   /* 0x504310 */
 
     /* 0x00504850 */
-    if (!(*GLI_DRV_fnl_EnumModes)(
+    if (!GLI_DRV_g_fnl_EnumModes(
             (char *)GLI_PC_g_szEnumModesDriver, (char *)GLI_PC_g_szEnumModesDevice)) {
 
         sprintf(acTitle, "%s setup error",

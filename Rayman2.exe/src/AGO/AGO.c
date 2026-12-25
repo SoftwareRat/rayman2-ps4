@@ -6,14 +6,12 @@
 #include "GLI/u_Draw.h"
 #include "GLI/Specif/PC_UDraw.h"
 #include "GLI/Object.h"
-#ifdef RAYMAN2_WIDESCREEN
 #include "GLI/GLI_ratio.h"
 /* Safe area box keys of the HUD tables' elements */
 #define AGO_M_lSafeAreaKeyGauge(i)  (i)
 #define AGO_M_lSafeAreaKeyIcone(i)  (MAX_GAUGES + (i))
 #define AGO_M_lSafeAreaKeyText(i)   (MAX_GAUGES + MAX_ICONES + (i))
 static void fn_vComputeSafeAreaAnchors(void);
-#endif /* RAYMAN2_WIDESCREEN */
 
 #define AGO_MAX_NUMBER_OF_AGOS		150
 
@@ -166,15 +164,10 @@ tdst_JFFTXT g_JFFTXT[MAX_JFFTXT];     /* 0x004E1080 */
 
 #define M_vSetZValueForSprites(Z) (GLI_g_fZValueForSprite = (Z))
 
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
 /* the retail code keeps the products and the sum on the x87 stack (53 bits): the value is
  * rounded where it is stored (MTH/MTH_def.h; docs/DEVIATIONS.md 89) */
 #define FLOAT_RANGED_RANDOM(x, y) \
 	( (double)MTH_M_xLongToReal(rand()) * MTH_M_xSub((y), (x)) * (MTH_C_ONE / MTH_M_xLongToReal(RAND_MAX)) + (x) )
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-#define FLOAT_RANGED_RANDOM(x, y) \
-	((x) + ((((float)rand()) * ((y) - (x))) / (float)RAND_MAX))
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
 #define AGO_PC_M_vCopyVector(VectDest, VectA) \
 { \
@@ -207,7 +200,6 @@ void *AGO_gExtraMaterial = NULL;	/* 0x004B9ADC */
 
 unsigned char g_bUsingMapMondeAGOs = 0;
 
-int g_AGO355_AlreadyCalled = 0;
 MTH3D_tdstVector g_AGO355_OldPosition = { MTH_C_ZERO, MTH_C_ZERO, MTH_C_ZERO };	/* 0x004B9AE8 */
 
 char g_bForceWhiteFog = 0;	/* 0x004B9AF4 */
@@ -319,24 +311,17 @@ void __cdecl AGO_vInit(void)
     AGO_vTrianglesInit();
 }
 
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
 /* the retail AGO_fGetTimeInSeconds multiplies by the rounded inverse of 1000 and returns the product
  * on the x87 stack (53 bits): its double twin (MTH/MTH_def.h; docs/DEVIATIONS.md 89) */
 static double AGO_dGetTimeInSeconds(void)
 {
     return (double)g_stEngineStructure.stEngineTimer.ulCurrentTimerCount * (MTH_C_ONE / MTH_M_xLongToReal(1000));
 }
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
 /* 0x0045FFF0 */
 MTH_tdxReal AGO_fGetTimeInSeconds(void)
 {
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
 	return ((MTH_tdxReal)AGO_dGetTimeInSeconds());
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-
-	return (MTH_M_xDiv(MTH_M_xLongToReal(g_stEngineStructure.stEngineTimer.ulCurrentTimerCount), MTH_M_xLongToReal(1000)));
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 }
 
 /* 0x00460020 */
@@ -353,7 +338,7 @@ long AGO_ulGetElderOne(void)
 
     i = 0;
     p = g_AGO;
-    while ((p->ulType != AGO_STILL | AGO_REMANANCE3) && (i < AGO_MAX_NUMBER_OF_AGOS))
+    while (((p->ulType != AGO_STILL) | AGO_REMANANCE3) && (i < AGO_MAX_NUMBER_OF_AGOS))
     {
         i++;
         p++;
@@ -372,7 +357,7 @@ long AGO_ulGetElderOne(void)
         if (p->ulType & AGO_MUSTDIE)
             return i;
         if ((p->fCreationTime < fOldestTime) &&
-            (p->ulType != AGO_STILL | AGO_REMANANCE3))
+            ((p->ulType != AGO_STILL) | AGO_REMANANCE3))
         {
             ulOldestIndex = i;
             fOldestTime = p->fCreationTime;
@@ -472,14 +457,10 @@ AGO_Part *AGO_vCreatePart(unsigned long parm_ulType, MTH3D_tdstVector *pPosition
 
 		p->LimitParam.fTimeLimit = MTH_C_ZERO;
 		for (j = 0 ; j < 3 ; j++)
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
 			/* the retail code multiplies the unrounded difference (x87 stack, 53 bits) by the
 			 * rounded inverse of the step count; one rounding at the store
 			 * (MTH/MTH_def.h; docs/DEVIATIONS.md 89) */
 			(&p->vInitialPosition.xX)[j] = (MTH_tdxReal)( ((double)(&p->vDirection.xX)[j] - (&p->vPosition.xX)[j]) * (MTH_C_ONE / AGO_GOTO_STEP) );
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-			(&p->vInitialPosition.xX)[j] = ((&p->vDirection.xX)[j] - (&p->vPosition.xX)[j]) / AGO_GOTO_STEP;
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 	}
 
 	if ((parm_ulType & AGO_TYPEMASK) == AGO_2DSPIRALE)
@@ -495,7 +476,6 @@ AGO_Part *AGO_vCreatePart(unsigned long parm_ulType, MTH3D_tdstVector *pPosition
 
 		*(MTH_tdxReal *)&p->AnimTime = FLOAT_RANGED_RANDOM(MTH_C_Inv2, MTH_C_ONE);
 
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
 		/* the retail code keeps both products on the x87 stack for the first coordinate only
 		 * (docs/DEVIATIONS.md 89) */
 		{
@@ -506,11 +486,6 @@ AGO_Part *AGO_vCreatePart(unsigned long parm_ulType, MTH3D_tdstVector *pPosition
 			Cos1 = (MTH_tdxReal)xCos;
 			p->vPosition.xX = (MTH_tdxReal)( xSin * V1.xX + xCos * V2.xX + pPosition->xX );
 		}
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-		Sin1 = SINUS(Angle) * TimeLimit;
-		Cos1 = COSINUS(Angle) * TimeLimit;
-		p->vPosition.xX = pPosition->xX + V1.xX * Sin1 + V2.xX * Cos1;
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 		p->vPosition.xY = pPosition->xY + MTH_M_xStack(V1.xY) * Sin1 + MTH_M_xStack(V2.xY) * Cos1;
 		p->vPosition.xZ = pPosition->xZ + MTH_M_xStack(V1.xZ) * Sin1 + MTH_M_xStack(V2.xZ) * Cos1;
 	}
@@ -598,10 +573,7 @@ void AddIcone(MTH_tdxReal *V1, MTH_tdxReal *V2, MTH_tdxReal Num, void *Mat)
 	g_TheIcones[i].Material = Mat;
 	g_TheIcones[i].Transparency = V2[2];
 }
-#if defined(RAYMAN2_HIGH_FRAMERATE)
 static void AGO_vRedisplayAllParts(GLD_tdstViewportAttributes *p_stVpt);
-#endif /* RAYMAN2_HIGH_FRAMERATE */
-
 
 /* 0x00460600 */
 void AGO_vDisplayIcones(GLD_tdstViewportAttributes *p_stVpt)
@@ -613,18 +585,14 @@ void AGO_vDisplayIcones(GLD_tdstViewportAttributes *p_stVpt)
         if ((!g_stEngineStructure.bEngineFrozen) || ((i > 14) && (i < 25)))
             if (g_TheIcones[i].Transparency > 0)
             {
-#ifdef RAYMAN2_WIDESCREEN
                 /* HUD (engine not frozen): the icon's group may go to a screen edge */
                 GLI_fn_vSetSafeAreaAnchorOfBox(AGO_M_lSafeAreaKeyIcone(i));
-#endif /* RAYMAN2_WIDESCREEN */
                 GLI_vSetGlobalAlpha(g_TheIcones[i].Transparency);
                 GLI_vDraw2DSpriteWithPercent(p_stVpt,
                     g_TheIcones[i].Coords[0], g_TheIcones[i].Coords[1],
                     g_TheIcones[i].Coords[2], g_TheIcones[i].Coords[3],
                     g_TheIcones[i].Material);
-#ifdef RAYMAN2_WIDESCREEN
                 GLI_g_eSafeAreaAnchor = GLI_C_eSafeAreaCentre;
-#endif /* RAYMAN2_WIDESCREEN */
             }
     }
 }
@@ -633,10 +601,7 @@ void AGO_vDisplayGAUGES(GLD_tdstViewportAttributes *p_stVpt)
 {
 	int i;
 	AGO_Gauge *pG;
-#ifdef RAYMAN2_WIDESCREEN
 	fn_vComputeSafeAreaAnchors();
-#endif /* RAYMAN2_WIDESCREEN */
-
 
 	/* 0x00460670 */
 	for(i=0;i<MAX_GAUGES;i++)
@@ -648,16 +613,14 @@ void AGO_vDisplayGAUGES(GLD_tdstViewportAttributes *p_stVpt)
 			MTH_tdxReal diffx,diffy;
 			MTH_tdxReal position;
 
-			diffx = pG->Coords[2] - pG->Coords[0];
-			diffy = pG->Coords[3] - pG->Coords[1];
+			diffx = MTH_M_xSub(pG->Coords[2], pG->Coords[0]);
+			diffy = MTH_M_xSub(pG->Coords[3], pG->Coords[1]);
 
-#ifdef RAYMAN2_WIDESCREEN
 			/* HUD (engine not frozen): the gauge's group may go to a screen edge */
 			GLI_fn_vSetSafeAreaAnchorOfBox(AGO_M_lSafeAreaKeyGauge(i));
-#endif /* RAYMAN2_WIDESCREEN */
 			if (MTH_M_bGreater(diffx, diffy))
 			{
-				position = pG->Coords[0] + MTH_M_xDiv(pG->Position * diffx, MTH_M_xLongToReal(100));
+				position = MTH_M_xAdd(pG->Coords[0], MTH_M_xDiv(MTH_M_xMul(pG->Position, diffx), MTH_M_xLongToReal(100)));
 				GLI_vSetGlobalAlpha(pG->Transparency);
 
 				GLI_vDraw2DSpriteWithPercent(	p_stVpt,
@@ -680,7 +643,7 @@ void AGO_vDisplayGAUGES(GLD_tdstViewportAttributes *p_stVpt)
 			}
 			else
 			{
-				position = pG->Coords[3] - MTH_M_xDiv(pG->Position * diffy, MTH_M_xLongToReal(100));
+				position = MTH_M_xSub(pG->Coords[3], MTH_M_xDiv(MTH_M_xMul(pG->Position, diffy), MTH_M_xLongToReal(100)));
 				GLI_vSetGlobalAlpha(pG->Transparency);
 
 				GLI_vDraw2DSpriteWithPercent(	p_stVpt,
@@ -700,9 +663,7 @@ void AGO_vDisplayGAUGES(GLD_tdstViewportAttributes *p_stVpt)
 										pG->EmptyMaterial);
 				}
 			}
-#ifdef RAYMAN2_WIDESCREEN
 			GLI_g_eSafeAreaAnchor = GLI_C_eSafeAreaCentre;
-#endif /* RAYMAN2_WIDESCREEN */
 		}
 	}
 
@@ -733,7 +694,6 @@ void AGO_vProcessAllParts(GLD_tdstViewportAttributes *_p_stViewport)
     MTH_tdxReal AlphaTemp;
     static int LastFrozen = 0;   /* 0x4B9B14 */
 
-#if defined(RAYMAN2_HIGH_FRAMERATE)
     /* A draw without a logic step (fn_vOneTrame): the parts and triangles are drawn as the last
        step left them; nothing moves, fades, dies or counts frames */
     if ( !( GAM_g_ucEnginePass & GAM_C_ucEnginePassStep ) )
@@ -741,9 +701,7 @@ void AGO_vProcessAllParts(GLD_tdstViewportAttributes *_p_stViewport)
         AGO_vRedisplayAllParts(_p_stViewport);
         return;
     }
-#endif /* RAYMAN2_HIGH_FRAMERATE */
 
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
     /* the retail code subtracts the last frame time from the unrounded time; the frame times
      * and the difference are rounded at their stores (MTH/MTH_def.h; docs/DEVIATIONS.md 89) */
     {
@@ -756,20 +714,6 @@ void AGO_vProcessAllParts(GLD_tdstViewportAttributes *_p_stViewport)
             g_fTimeDifference = 0.0f;
         g_ffLastFrameTime = g_ffFrameTime;
     }
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-    g_ffFrameTime = AGO_fGetTimeInSeconds();
-    if (g_ffLastFrameTime != MTH_C_ZERO)
-    {
-        g_fTimeDifference = g_ffFrameTime - g_ffLastFrameTime;
-        g_ffLastFrameTime = g_ffFrameTime;
-    }
-    else
-    {
-        /* 0x0046081D */
-        g_fTimeDifference = MTH_C_ZERO;
-        g_ffLastFrameTime = g_ffFrameTime;
-    }
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
     if ((g_bInGameMenu) && (!LastFrozen) && (g_bUsingMapMondeAGOs == 0))
     {
@@ -814,12 +758,12 @@ void AGO_vProcessAllParts(GLD_tdstViewportAttributes *_p_stViewport)
 
         if (Type & AGO_TIMELIMITED)
         {
-            if (g_ffFrameTime - p->fCreationTime > p->LimitParam.fTimeLimit)
+            if (MTH_M_bGreater(MTH_M_xSub(g_ffFrameTime, p->fCreationTime), p->LimitParam.fTimeLimit))
                 MustDestroy = 1;
         }
         if (Type & AGO_ZLIMITED)
         {
-            if (p->vPosition.xZ > p->LimitParam.f_ZLimit)
+            if (MTH_M_bGreater(p->vPosition.xZ, p->LimitParam.f_ZLimit))
                 MustDestroy = 1;
         }
 
@@ -882,7 +826,6 @@ void AGO_vDisplayPart(unsigned long ulPartNumber, GLD_tdstViewportAttributes *_p
         case AGO_MOVINGSINXYUP:
         case AGO_MOVINGSINXY:
             {
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
                 /* the retail code keeps the angle, the sine, the cosine and the sum on the x87 stack
                  * (docs/DEVIATIONS.md 89) */
                 MTH_tdxStackReal timet = (MTH_M_xStack(g_ffFrameTime) - p->fCreationTime) * p->vInitialPosition.xZ;
@@ -893,20 +836,11 @@ void AGO_vDisplayPart(unsigned long ulPartNumber, GLD_tdstViewportAttributes *_p
                 p->vPosition.xX += AddX;
                 p->vPosition.xY += AddY;
                 p->vPosition.xZ = (MTH_tdxReal)( xCos + AddX + p->vPosition.xZ );
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-                MTH_tdxReal timet = MTH_M_xMul(p->vInitialPosition.xZ, g_ffFrameTime-p->fCreationTime);
-                AddX = p->vInitialPosition.xX * SINUS(timet);
-                AddY = p->vInitialPosition.xX * COSINUS(timet);
-                p->vPosition.xX += AddX;
-                p->vPosition.xY += AddY;
-                p->vPosition.xZ += AddX + AddY;
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
             }
             break;
 
         case AGO_SPIRALE:
             {
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
                 /* the retail code rounds the sine and the cosine, adds the offsets from the x87 stack
                  * and stores them rounded for the way back (docs/DEVIATIONS.md 89) */
                 MTH_tdxStackReal timet = (MTH_M_xStack(g_ffFrameTime) - p->fCreationTime) * p->vInitialPosition.xZ + p->vDirection.xZ;
@@ -922,16 +856,6 @@ void AGO_vDisplayPart(unsigned long ulPartNumber, GLD_tdstViewportAttributes *_p
                 p->vPosition.xX = (MTH_tdxReal)( xX + p->vPosition.xX );
                 p->vPosition.xY = (MTH_tdxReal)( xY + p->vPosition.xY );
                 p->vPosition.xZ = (MTH_tdxReal)( xZ + p->vPosition.xZ );
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-                MTH_tdxReal timet = MTH_M_xMul(p->vInitialPosition.xZ, g_ffFrameTime-p->fCreationTime) + p->vDirection.xZ;
-                AddX = p->vInitialPosition.xX * SINUS(timet);
-                AddY = MTH_M_xMul(p->vInitialPosition.xX, COSINUS(timet));
-                AddX += p->vInitialPosition.xY * COSINUS(timet);
-                AddZ = MTH_M_xMul(p->vInitialPosition.xY, SINUS(timet));
-                p->vPosition.xX += AddX;
-                p->vPosition.xY += AddY;
-                p->vPosition.xZ += AddZ;
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
             }
             break;
 
@@ -971,12 +895,12 @@ void AGO_vDisplayPart(unsigned long ulPartNumber, GLD_tdstViewportAttributes *_p
             fNorm = MTH_M_xStackSqrt(MTH_M_xSqrAddSqr(MTH_M_xStack(stV2.xX), MTH_M_xStack(stV2.xY)));
             if (fNorm >= MTH_M_xConstFloatToReal(0.01f))
             {
-                fNorm = MTH_C_ONE / fNorm;
+                fNorm = MTH_M_xInv(fNorm);
                 stV1.xX = -p->vDirection.xY * fNorm;
-                stV1.xY = p->vDirection.xX * fNorm;
+                stV1.xY = MTH_M_xMul(p->vDirection.xX, fNorm);
                 stV1.xZ = MTH_C_ZERO;
-                stV2.xX = stV2.xX * fNorm;
-                stV2.xY = stV2.xY * fNorm;
+                stV2.xX = MTH_M_xMul(stV2.xX, fNorm);
+                stV2.xY = MTH_M_xMul(stV2.xY, fNorm);
                 if (GLI_vDrawWorldOrthoPlanarSprite(&p->vPosition,(void *)p->VisualMaterial,p->fScale[0],p->fScale[1],_p_stViewport,p->AnimTime,&stV1, &stV2,0))
                 {
 
@@ -1004,9 +928,9 @@ void AGO_vDisplayPart(unsigned long ulPartNumber, GLD_tdstViewportAttributes *_p
             if ((p->ulType & AGO_GEOMETRY_TYPE_MASK) == AGO_REMANANCE3)
                 stV1.xZ = MTH_C_ZERO;
 
-            TempPos.xX = p->vInitialPosition.xX + stV1.xX * MTH_C_Inv2;
-            TempPos.xY = p->vInitialPosition.xY + stV1.xY * MTH_C_Inv2;
-            TempPos.xZ = p->vInitialPosition.xZ + stV1.xZ * MTH_C_Inv2;
+            TempPos.xX = MTH_M_xAdd(p->vInitialPosition.xX, MTH_M_xMul(stV1.xX, MTH_C_Inv2));
+            TempPos.xY = MTH_M_xAdd(p->vInitialPosition.xY, MTH_M_xMul(stV1.xY, MTH_C_Inv2));
+            TempPos.xZ = MTH_M_xAdd(p->vInitialPosition.xZ, MTH_M_xMul(stV1.xZ, MTH_C_Inv2));
 
             stV2.xX = -(stV1.xY);
             stV2.xY = stV1.xZ;
@@ -1019,7 +943,6 @@ void AGO_vDisplayPart(unsigned long ulPartNumber, GLD_tdstViewportAttributes *_p
 
             if (Val1 >= MTH_M_xConstFloatToReal(0.05f))
             {
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
                 /* the retail code scales the first coordinates with the unrounded inverses and the
                  * others with the rounded ones (docs/DEVIATIONS.md 89) */
                 Val2 = MTH_M_xStack(stV1.xZ) * stV1.xZ + Val1;
@@ -1031,19 +954,6 @@ void AGO_vDisplayPart(unsigned long ulPartNumber, GLD_tdstViewportAttributes *_p
                 stV1.xX = (MTH_tdxReal)( stV1.xX * Val2 );
                 stV1.xY = stV1.xY * (MTH_tdxReal)Val2;
                 stV1.xZ = stV1.xZ * (MTH_tdxReal)Val2;
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-                Val2 = MTH_M_xMul(stV1.xZ, stV1.xZ) + Val1;
-
-                p->fScale[0] = MTH_M_xMul(MTH_M_xSqrt(Val2), MTH_C_Inv2);
-                Val1 = MTH_M_xInvSqrt(Val1);
-                Val2 = MTH_M_xInvSqrt(Val2);
-
-                stV2.xX = MTH_M_xMul(stV2.xX, Val1);
-                stV2.xY = stV2.xY * Val1;
-                stV1.xX = stV1.xX * Val2;
-                stV1.xY = MTH_M_xMul(stV1.xY, Val2);
-                stV1.xZ = MTH_M_xMul(stV1.xZ, Val2);
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
                 if ((p->ulType & AGO_GEOMETRY_TYPE_MASK) == AGO_REMANANCE3)
                 {
@@ -1148,13 +1058,9 @@ void AGO_vVectorMulAddInternal(MTH_tdxReal *pfdest, MTH_tdxReal *pfsrc, MTH_tdxR
 
     for (i = 0 ; i < 3 ; i++)
     {
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
         /* the retail code adds the unrounded product (x87 stack, 53 bits); one rounding at the
          * store (MTH/MTH_def.h; docs/DEVIATIONS.md 89) */
         pfdest[i] = (MTH_tdxReal)( pfdest[i] + (double)pfsrc[i] * mul );
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-        pfdest[i] = pfdest[i] + pfsrc[i] * mul;
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
     }
 }
 /* 0x00461120 */
@@ -1175,7 +1081,6 @@ void AGO_vProcessPart(unsigned long ulPartNumber, GLD_tdstViewportAttributes *p_
             break;
 
         /* 0x461152 */
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
         /* the retail code keeps each fall step on the x87 stack (53 bits): the vertical speed is
          * rounded at each store (MTH/MTH_def.h; docs/DEVIATIONS.md 89) */
         case AGO_FALLING_MEGAFAST:
@@ -1187,17 +1092,6 @@ void AGO_vProcessPart(unsigned long ulPartNumber, GLD_tdstViewportAttributes *p_
 
         case AGO_FALLING_SLOW:
                 p->vDirection.xZ = (MTH_tdxReal)( p->vDirection.xZ - (double)AGO_G_SLOW * g_fTimeDifference );
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-        case AGO_FALLING_MEGAFAST:
-                p->vDirection.xZ += -(MTH_M_xConstFloatToReal(39.24f) * g_fTimeDifference);
-        case AGO_GEISER:
-
-        case AGO_FALLING:
-                p->vDirection.xZ += -(AGO_G_SLOW * g_fTimeDifference);
-
-        case AGO_FALLING_SLOW:
-                p->vDirection.xZ += -(AGO_G_SLOW * g_fTimeDifference);
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
         case AGO_MOVING:
             {
@@ -1207,12 +1101,8 @@ void AGO_vProcessPart(unsigned long ulPartNumber, GLD_tdstViewportAttributes *p_
 
         case AGO_FASEGOINGTO:
             {
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
                 MTH_tdxStackReal Val1;
                 MTH_tdxReal Val2;
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-                MTH_tdxReal Val1, Val2;
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
                 int Finished = 0;
                 int i;
 
@@ -1225,7 +1115,7 @@ void AGO_vProcessPart(unsigned long ulPartNumber, GLD_tdstViewportAttributes *p_
                     else
                     {
                         (&p->vInitialPosition.xX)[i] = (&p->vPosition.xX)[i];
-                        Val2 = MTH_M_xConstFloatToReal(6.5f) * Val1 * g_fTimeDifference;
+                        Val2 = MTH_M_xMul(MTH_M_xMul(MTH_M_xConstFloatToReal(6.5f), Val1), g_fTimeDifference);
                         if (MTH_M_xAbs(Val2) >= MTH_M_xAbs(Val1))
                         {
                             Finished++;
@@ -1242,12 +1132,8 @@ void AGO_vProcessPart(unsigned long ulPartNumber, GLD_tdstViewportAttributes *p_
 
         case AGO_GOINGTO:
             {
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
                 MTH_tdxStackReal Val1;
                 MTH_tdxReal Val2;
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-                MTH_tdxReal Val1, Val2;
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
                 int Finished = 0;
                 int i;
 
@@ -1259,7 +1145,7 @@ void AGO_vProcessPart(unsigned long ulPartNumber, GLD_tdstViewportAttributes *p_
                     else
                     {
                         (&p->vInitialPosition.xX)[i] = (&p->vPosition.xX)[i];
-                        Val2 = MTH_M_xConstFloatToReal(1.5f) * Val1 * g_fTimeDifference;
+                        Val2 = MTH_M_xMul3(MTH_M_xConstFloatToReal(1.5f), Val1, g_fTimeDifference);
                         if (MTH_M_xAbs(Val2) >= MTH_M_xAbs(Val1))
                         {
                             Finished++;
@@ -1316,20 +1202,20 @@ void AGO_vProcessPart(unsigned long ulPartNumber, GLD_tdstViewportAttributes *p_
             {
                 if (p->vInitialPosition.xX < MTH_M_xConstFloatToReal(0.25f))
                 {
-                    p->vInitialPosition.xX = p->vInitialPosition.xX * MTH_M_xConstFloatToReal(1.51f);
-                    p->vInitialPosition.xY = p->vInitialPosition.xY * MTH_M_xConstFloatToReal(1.1f);
+                    p->vInitialPosition.xX = MTH_M_xMul(p->vInitialPosition.xX, MTH_M_xConstFloatToReal(1.51f));
+                    p->vInitialPosition.xY = MTH_M_xMul(p->vInitialPosition.xY, MTH_M_xConstFloatToReal(1.1f));
                 }
                 else
                 if (p->vInitialPosition.xX < MTH_M_xConstFloatToReal(0.5f))
                 {
-                    p->vInitialPosition.xX = p->vInitialPosition.xX * MTH_M_xConstFloatToReal(1.1f);
+                    p->vInitialPosition.xX = MTH_M_xMul(p->vInitialPosition.xX, MTH_M_xConstFloatToReal(1.1f));
 
                     p->vInitialPosition.xY = p->vInitialPosition.xY * MTH_M_xConstFloatToReal(1.01f);
                 }
                 else
                 {
-                    p->vInitialPosition.xX = p->vInitialPosition.xX * MTH_M_xConstFloatToReal(0.9f);
-                    p->vInitialPosition.xY = p->vInitialPosition.xY * MTH_M_xConstFloatToReal(0.98f);
+                    p->vInitialPosition.xX = MTH_M_xMul(p->vInitialPosition.xX, MTH_M_xConstFloatToReal(0.9f));
+                    p->vInitialPosition.xY = MTH_M_xMul(p->vInitialPosition.xY, MTH_M_xConstFloatToReal(0.98f));
                 }
             }
 
@@ -1362,7 +1248,6 @@ void AGO_vProcessPart(unsigned long ulPartNumber, GLD_tdstViewportAttributes *p_
 
         case AGO_ROTATING_SLOW:
         {
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
             /* the retail code keeps the angles, one cosine of X and one of Z and every sum on the x87
              * stack; the other sines and cosines are rounded at their stores (docs/DEVIATIONS.md 89) */
             MTH_tdxStackReal pos0 = MTH_M_xStack(p->vInitialPosition.xX) * g_ffFrameTime;
@@ -1386,44 +1271,6 @@ void AGO_vProcessPart(unsigned long ulPartNumber, GLD_tdstViewportAttributes *p_
                 * p->LimitParam.fTimeLimit + p->vDirection.xY );
             p->vPosition.xZ = (MTH_tdxReal)( ( siny * X + ( siny * sinx + cosy * cosx ) * MTH_C_Inv2 )
                 * p->LimitParam.fTimeLimit + p->vDirection.xZ );
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-            MTH_tdxReal cosx, sinx, cosy,siny,cosz, sinz;
-            MTH_tdxReal X,Y,Z;
-            MTH_tdxReal pos0,pos1,pos2;
-
-            X = MTH_M_xConstFloatToReal(0.707f);
-            Y = MTH_M_xConstFloatToReal(0.50f);
-            Z = MTH_M_xConstFloatToReal(0.50f);
-
-            pos0 = p->vInitialPosition.xX * g_ffFrameTime;
-            pos1 = p->vInitialPosition.xY * g_ffFrameTime;
-            pos2 = p->vInitialPosition.xZ * g_ffFrameTime;
-
-            cosx = COSINUS(pos0); sinx = SINUS(pos0);
-            cosy = COSINUS(pos1); siny = SINUS(pos1);
-            cosz = COSINUS(pos2); sinz = SINUS(pos2);
-
-            p->vPosition.xX = p->vDirection.xX +
-                MTH_M_xMul(p->LimitParam.fTimeLimit,
-                (
-                (cosy * cosz) * X +
-                (-(siny * cosx * cosz) - cosx * sinz) * Y +
-                (-(siny * cosx * cosz) + sinx * sinz) * Z
-                ));
-            p->vPosition.xY = p->vDirection.xY +
-                MTH_M_xMul(p->LimitParam.fTimeLimit,
-                (cosy * sinz) * X +
-                (cosx * cosz - sinx * (sinz * siny)) * Y +
-                (-(cosx * (sinz * siny)) - sinx * cosz) * Z
-                );
-            p->vPosition.xZ = p->vDirection.xZ +
-                MTH_M_xMul(p->LimitParam.fTimeLimit,
-                (
-                siny * X +
-                (sinx * siny) * Y +
-                (cosx * cosy) * Z
-                ));
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
             p->LimitParam.fTimeLimit -= MTH_M_xMul(MTH_M_xStack(MTH_M_xConstFloatToReal(4.5f)), g_fTimeDifference);
             if (p->LimitParam.fTimeLimit <= MTH_M_xConstFloatToReal(0.01f))
@@ -1456,12 +1303,12 @@ void AGO_vProcessPart(unsigned long ulPartNumber, GLD_tdstViewportAttributes *p_
     {
         case AGO_SCALING_MEGAFASTY:
             p->fScale[0] += MTH_M_xConstFloatToReal(5.3f) * g_fTimeDifference;
-            p->fScale[1] += MTH_M_xConstFloatToReal(20.5f) * g_fTimeDifference;
+            p->fScale[1] += MTH_M_xMul(MTH_M_xConstFloatToReal(20.5f), g_fTimeDifference);
             break;
 
         case AGO_SCALING_XTOY:
             p->fScale[0] += EXPLOSION_SPEED * MTH_M_xLongToReal(20) * g_fTimeDifference;
-            p->fScale[1] -= EXPLOSION_SPEED * MTH_M_xConstFloatToReal(5.5f) * g_fTimeDifference;
+            p->fScale[1] -= MTH_M_xMul3(EXPLOSION_SPEED, MTH_M_xConstFloatToReal(5.5f), g_fTimeDifference);
             if (p->fScale[0] >= MTH_C_5)
             {
                 p->ulType &= (~AGO_SCALEMASK);
@@ -1480,7 +1327,7 @@ void AGO_vProcessPart(unsigned long ulPartNumber, GLD_tdstViewportAttributes *p_
             break;
         case AGO_SCALING_YTOX2:
             p->fScale[0] -= MTH_M_xMul3(EXPLOSION_SPEED, MTH_M_xConstFloatToReal(5.5f), g_fTimeDifference);
-            p->fScale[1] += EXPLOSION_SPEED * MTH_M_xConstFloatToReal(20.5f) * g_fTimeDifference;
+            p->fScale[1] += MTH_M_xMul3(EXPLOSION_SPEED, MTH_M_xConstFloatToReal(20.5f), g_fTimeDifference);
             if (p->fScale[1] >= MTH_M_xLongToReal(10))
             {
                 p->ulType |= AGO_MUSTDIE;
@@ -1516,18 +1363,12 @@ void AGO_vProcessPart(unsigned long ulPartNumber, GLD_tdstViewportAttributes *p_
 
     if (TempValue != MTH_C_ZERO)
     {
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
         /* the retail code keeps the scaling step on the x87 stack (53 bits) for both sums;
          * each scale is rounded once, at its store (MTH/MTH_def.h; docs/DEVIATIONS.md 89) */
         double dStep = (double)TempValue * g_fTimeDifference;
 
         p->fScale[0] = (MTH_tdxReal)( dStep + p->fScale[0] );
         p->fScale[1] = (MTH_tdxReal)( dStep + p->fScale[1] );
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-        TempValue = MTH_M_xMul(TempValue, g_fTimeDifference);
-        p->fScale[0] += TempValue;
-        p->fScale[1] += TempValue;
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
     }
 
     if ( (p->ulType & AGO_SCALEMASK) == AGO_BIG_RANDOM_SCALE)
@@ -1549,7 +1390,6 @@ void AGO_vProcessPart(unsigned long ulPartNumber, GLD_tdstViewportAttributes *p_
         p->fScale[1] = MTH_M_xConstFloatToReal(0.01f);
         p->ulType |= AGO_MUSTDIE;
     }
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
     /* the retail code keeps the fade step on the x87 stack (53 bits): each transparency is
      * rounded once, at its store; the appearing fade compares the unrounded value
      * (MTH/MTH_def.h; docs/DEVIATIONS.md 89) */
@@ -1604,56 +1444,6 @@ void AGO_vProcessPart(unsigned long ulPartNumber, GLD_tdstViewportAttributes *p_
         default:
             break;
     }
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-
-    switch (p->ulType & AGO_SHADEMASK)
-    {
-        case AGO_WAIT:
-            if (g_ffFrameTime-p->fCreationTime>p->LimitParam.fTimeLimit)
-            {
-                p->ulType&=~AGO_SHADEMASK;
-                p->ulType|=AGO_SHADE_FAST;
-
-            }
-            break;
-        case AGO_APPEAR:
-            p->Transparency += MTH_M_xLongToReal(350) * g_fTimeDifference;
-            if (p->Transparency >= MTH_M_xLongToReal(255))
-            {
-                p->Transparency = MTH_M_xLongToReal(255);
-                p->ulType &= ~AGO_SHADEMASK;
-                p->ulType |= AGO_WAIT;
-                p->fCreationTime = g_ffFrameTime;
-            }
-            break;
-        case AGO_SHADE_SLOW:
-            p->Transparency -= MTH_M_xMul(MTH_M_xLongToReal(100), g_fTimeDifference);
-            break;
-        case AGO_SHADE_MID:
-            p->Transparency -= MTH_M_xMul(MTH_M_xLongToReal(160), g_fTimeDifference);
-            break;
-        case AGO_SHADE_FAST:
-            p->Transparency -= MTH_M_xMul(MTH_M_xLongToReal(260), g_fTimeDifference);
-            break;
-        case AGO_SHADE_FASTEST:
-            p->Transparency -= MTH_M_xMul(MTH_M_xLongToReal(350), g_fTimeDifference);
-            break;
-        case AGO_SHADE_MEGAFAST:
-            p->Transparency -= MTH_M_xMul(MTH_M_xLongToReal(850), g_fTimeDifference);
-            break;
-        case AGO_SHADE_TWOFRAMES:
-            p->Transparency -= MTH_M_xMul(MTH_M_xLongToReal(2500), g_fTimeDifference);
-            break;
-        case AGO_RANDOM_SHADE:
-            p->Transparency = FLOAT_RANGED_RANDOM(MTH_M_xLongToReal(100), MTH_M_xLongToReal(255));
-            break;
-        case AGO_UNSHADE:
-            p->Transparency += MTH_M_xLongToReal(100) * g_fTimeDifference;
-            break;
-        default:
-            break;
-    }
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
     if ((p->Transparency < MTH_C_ZERO) && ((p->ulType & AGO_SHADEMASK) != AGO_APPEAR))
     {
@@ -1722,7 +1512,7 @@ void CreateType8AGO(MTH3D_tdstVector *p_stPosition, MTH3D_tdstVector *p_stDirect
 	MTH_tdxReal vx,vy;
 
 	AGO_PC_M_vCopyVector(&Pos, p_stPosition);
-	Pos.xZ = Pos.xZ + MTH_M_xConstFloatToReal(0.2f);
+	Pos.xZ = MTH_M_xAdd(Pos.xZ, MTH_M_xConstFloatToReal(0.2f));
 	AGO_PC_M_vCopyVector(&Pos2, &Pos);
 	AGO_PC_M_vCopyVector(&Direction, p_stDirection);
 
@@ -1766,12 +1556,8 @@ void CreateType16AGO(MTH3D_tdstVector *p_stPosition, MTH3D_tdstVector *p_stDirec
 	AGO_PC_M_vCopyVector(&Direction, p_stDirection);
 	Direction.xX = Direction.xX - g_AGO355_OldPosition.xX;
 	Direction.xY = Direction.xY - g_AGO355_OldPosition.xY;
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
 	/* the retail code keeps the way since the last call on the x87 stack (docs/DEVIATIONS.md 89) */
 	fNorm = MTH_M_xSqrAddSqr(MTH_M_xStack(p_stDirection->xX) - g_AGO355_OldPosition.xX, MTH_M_xStack(p_stDirection->xY) - g_AGO355_OldPosition.xY);
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-	fNorm = Direction.xX * Direction.xX + Direction.xY * Direction.xY;
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 	g_AGO355_OldPosition.xX = p_stDirection->xX;
 	g_AGO355_OldPosition.xY = p_stDirection->xY;
 	if (fNorm < MTH_M_xConstFloatToReal(0.0004f))
@@ -1802,22 +1588,13 @@ void CreateType16AGO(MTH3D_tdstVector *p_stPosition, MTH3D_tdstVector *p_stDirec
 		Pos.xY = Pos.xY + fNorm * Direction.xY + -(stSide.xY) * MTH_M_xConstFloatToReal(0.4f);
 
 		fNorm = FLOAT_RANGED_RANDOM(MTH_C_ZERO, MTH_M_xConstFloatToReal(1.3f));
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
 		/* the retail code adds both side steps of the second part on the x87 stack
 		 * (docs/DEVIATIONS.md 89) */
 		Pos2.xX = (MTH_tdxReal)( fNorm * Direction.xX + stSide.xX * MTH_M_xConstFloatToReal(0.4f) + Pos2.xX + stSide.xX * MTH_M_xConstFloatToReal(0.4f) );
 		Pos2.xY = (MTH_tdxReal)( fNorm * Direction.xY + stSide.xY * MTH_M_xConstFloatToReal(0.4f) + Pos2.xY + stSide.xY * MTH_M_xConstFloatToReal(0.4f) );
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-		Pos2.xX = Pos2.xX + fNorm * Direction.xX + stSide.xX * MTH_M_xConstFloatToReal(0.4f);
-		Pos2.xY = Pos2.xY + fNorm * Direction.xY + stSide.xY * MTH_M_xConstFloatToReal(0.4f);
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
 		Pos.xX = Pos.xX - stSide.xX * MTH_M_xConstFloatToReal(0.4f);
 		Pos.xY = Pos.xY - stSide.xY * MTH_M_xConstFloatToReal(0.4f);
-#if !defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
-		Pos2.xX = Pos2.xX + stSide.xX * MTH_M_xConstFloatToReal(0.4f);
-		Pos2.xY = Pos2.xY + stSide.xY * MTH_M_xConstFloatToReal(0.4f);
-#endif /* !OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
 		Direction.xX = p_stDirection->xY * MTH_M_xConstFloatToReal(-0.6f);
 		Direction.xY = p_stDirection->xX * MTH_M_xConstFloatToReal(0.6f);
@@ -1949,7 +1726,6 @@ void CreateType35AGO(MTH3D_tdstVector *p_stPosition, MTH3D_tdstVector *p_stDirec
 	MTH_tdxStackReal Mul1,Mul2;
 	MTH_tdxStackReal cos1,sin1;
 
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
 	/* the retail code keeps the difference and its inverse length on the x87 stack
 	 * (docs/DEVIATIONS.md 89) */
 	{
@@ -1962,15 +1738,6 @@ void CreateType35AGO(MTH3D_tdstVector *p_stPosition, MTH3D_tdstVector *p_stDirec
 		stV3.xY = (MTH_tdxReal)( Mul1 * xY );
 		stV3.xZ = (MTH_tdxReal)( Mul1 * xZ );
 	}
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-	stV3.xX = p_stPosition->xX - p_stDirection->xX;
-	stV3.xY = p_stPosition->xY - p_stDirection->xY;
-	stV3.xZ = p_stPosition->xZ - p_stDirection->xZ;
-	Mul1 = MTH_C_ONE / MTH_M_xSqrt(stV3.xX * stV3.xX + stV3.xY * stV3.xY + stV3.xZ * stV3.xZ);
-	stV3.xX = stV3.xX * Mul1;
-	stV3.xY = stV3.xY * Mul1;
-	stV3.xZ = stV3.xZ * Mul1;
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
 	AGO_Define_OrthogonalVectors(&stV3, &stV1, &stV2);
 
@@ -1979,16 +1746,10 @@ void CreateType35AGO(MTH3D_tdstVector *p_stPosition, MTH3D_tdstVector *p_stDirec
 	cos1 = MTH_M_xStackCos(Mul1);
 	sin1 = MTH_M_xStackSin(Mul1);
 
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
 	stV3.xX = cos1 * stV1.xX + sin1 * stV2.xX;
 	/* the retail code rounds the sine for these two (docs/DEVIATIONS.md 89) */
 	stV3.xY = cos1 * stV1.xY + MTH_M_xStack((MTH_tdxReal)sin1) * stV2.xY;
 	stV3.xZ = cos1 * stV1.xZ + MTH_M_xStack((MTH_tdxReal)sin1) * stV2.xZ;
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-	stV3.xX = MTH_M_xMulAddMul(cos1, stV1.xX, sin1, stV2.xX);
-	stV3.xY = cos1 * stV1.xY + sin1 * stV2.xY;
-	stV3.xZ = cos1 * stV1.xZ + sin1 * stV2.xZ;
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
 	Mul2 = MTH_M_xStack(stV3.xX) * stV3.xX + MTH_M_xStack(stV3.xY) * stV3.xY + MTH_M_xStack(stV3.xZ) * stV3.xZ;
 
@@ -1998,11 +1759,7 @@ void CreateType35AGO(MTH3D_tdstVector *p_stPosition, MTH3D_tdstVector *p_stDirec
 	}
 	else
 	{
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
 		Mul2 = MTH_C_ONE / MTH_M_xStackSqrt(Mul2) * parameter;
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-		Mul2 = MTH_M_xMul(MTH_M_xInvSqrt(Mul2), parameter);
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 	}
 	Pos.xX = Mul2 * stV3.xX + p_stDirection->xX;
 	Pos.xY = Mul2 * stV3.xY + p_stDirection->xY;
@@ -2098,17 +1855,11 @@ void CreateType21AGO(MTH3D_tdstVector *p_stPosition, MTH3D_tdstVector *p_stDirec
 		if (p)
 			p->Transparency = MTH_M_xLongToReal(400);
 	}
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
 	/* the retail code keeps the offset on the x87 stack through the loop (docs/DEVIATIONS.md 89) */
 	xTemp = Offset + MTH_M_xStack(MTH_M_xConstFloatToReal(6.123456f)) * g_fTimeDifference;
 	while (xTemp >= MTH_C_ONE)
 		xTemp -= MTH_C_ONE;
 	Offset = (MTH_tdxReal)xTemp;
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-	Offset = Offset + MTH_M_xConstFloatToReal(6.123456f) * g_fTimeDifference;
-	while (Offset >= MTH_C_ONE)
-		Offset -= MTH_C_ONE;
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 }
 
 /* 0x00462BB0 */
@@ -2143,7 +1894,7 @@ void CreateType28AGO(MTH3D_tdstVector *p_stPosition, MTH3D_tdstVector *p_stDirec
 	Pos.xX = p_stPosition->xX + MTH_C_8 * p_stDirection->xX + FLOAT_RANGED_RANDOM(-MTH_C_4, MTH_C_4);
 	Pos.xY = p_stPosition->xY + MTH_C_8 * p_stDirection->xY + FLOAT_RANGED_RANDOM(-MTH_C_4, MTH_C_4);
 	Pos.xZ = p_stPosition->xZ + MTH_C_8 * p_stDirection->xZ + FLOAT_RANGED_RANDOM(-MTH_C_5, -MTH_C_4);
-	scale = FLOAT_RANGED_RANDOM(parameter * MTH_M_xConstFloatToReal(0.20f), parameter * MTH_M_xConstFloatToReal(0.25f));
+	scale = FLOAT_RANGED_RANDOM(MTH_M_xMul(parameter, MTH_M_xConstFloatToReal(0.20f)), MTH_M_xMul(parameter, MTH_M_xConstFloatToReal(0.25f)));
 	Direction.xX = FLOAT_RANGED_RANDOM(MTH_M_xConstFloatToReal(-0.2f), MTH_M_xConstFloatToReal(0.2f));
 	Direction.xY = FLOAT_RANGED_RANDOM(MTH_M_xConstFloatToReal(-0.2f), MTH_M_xConstFloatToReal(0.2f));
 	Direction.xZ = FLOAT_RANGED_RANDOM(MTH_M_xConstFloatToReal(2.5f), MTH_M_xConstFloatToReal(4.5f));
@@ -2160,9 +1911,9 @@ void CreateType67AGO(MTH3D_tdstVector *p_stPosition, MTH3D_tdstVector *p_stDirec
 
 	LIMIT_AGO_TO_EVERY(MTH_M_xConstFloatToReal(0.05f));	/* 0x004B9B20 */
 
-	Pos.xX = p_stPosition->xX + MTH_C_8 * p_stDirection->xX + MTH_C_2 * FLOAT_RANGED_RANDOM(-MTH_C_4, MTH_C_4);
-	Pos.xY = p_stPosition->xY + MTH_C_8 * p_stDirection->xY + MTH_C_2 * FLOAT_RANGED_RANDOM(-MTH_C_4, MTH_C_4);
-	Pos.xZ = p_stPosition->xZ + MTH_C_8 * p_stDirection->xZ + MTH_C_2 * FLOAT_RANGED_RANDOM(-MTH_C_5, -MTH_C_4);
+	Pos.xX = p_stPosition->xX + MTH_M_xMul(MTH_C_8, p_stDirection->xX) + MTH_M_xMul(MTH_C_2, FLOAT_RANGED_RANDOM(-MTH_C_4, MTH_C_4));
+	Pos.xY = p_stPosition->xY + MTH_M_xMul(MTH_C_8, p_stDirection->xY) + MTH_M_xMul(MTH_C_2, FLOAT_RANGED_RANDOM(-MTH_C_4, MTH_C_4));
+	Pos.xZ = p_stPosition->xZ + MTH_M_xMul(MTH_C_8, p_stDirection->xZ) + MTH_M_xMul(MTH_C_2, FLOAT_RANGED_RANDOM(-MTH_C_5, -MTH_C_4));
 	scale = FLOAT_RANGED_RANDOM(MTH_M_xMul(parameter, MTH_M_xConstFloatToReal(0.10f)), MTH_M_xMul(parameter, MTH_M_xConstFloatToReal(0.15f)));
 	Direction.xX = FLOAT_RANGED_RANDOM(MTH_M_xConstFloatToReal(-0.2f), MTH_M_xConstFloatToReal(0.2f));
 	Direction.xY = FLOAT_RANGED_RANDOM(MTH_M_xConstFloatToReal(-0.2f), MTH_M_xConstFloatToReal(0.2f));
@@ -2179,13 +1930,9 @@ void CreateType83AGO(MTH3D_tdstVector *p_stPosition, MTH3D_tdstVector *p_stDirec
 
     LIMIT_AGO_TO_EVERY(MTH_M_xConstFloatToReal(0.05f));
     Pos.xX = p_stPosition->xX + MTH_M_xStack(MTH_C_5) * p_stDirection->xX + MTH_C_2 * FLOAT_RANGED_RANDOM(-MTH_C_2, MTH_C_2);
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
     /* the retail code rounds the first sum here (docs/DEVIATIONS.md 89) */
     Pos.xY = (MTH_tdxReal)( p_stPosition->xY + MTH_M_xStack(MTH_C_5) * p_stDirection->xY );
     Pos.xY = Pos.xY + MTH_C_2 * FLOAT_RANGED_RANDOM(-MTH_C_2, MTH_C_2);
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-    Pos.xY = p_stPosition->xY + MTH_C_5 * p_stDirection->xY + MTH_C_2 * FLOAT_RANGED_RANDOM(-MTH_C_2, MTH_C_2);
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
     Pos.xZ = p_stPosition->xZ + MTH_M_xStack(MTH_C_5) * p_stDirection->xZ - MTH_M_xLongToReal(4);
     scale = FLOAT_RANGED_RANDOM(MTH_M_xMul(parameter, MTH_M_xConstFloatToReal(0.20f)), MTH_M_xMul(parameter, MTH_M_xConstFloatToReal(0.25f)));
     Direction.xX = FLOAT_RANGED_RANDOM(MTH_M_xConstFloatToReal(-0.2f), MTH_M_xConstFloatToReal(0.2f));
@@ -2521,8 +2268,8 @@ void AGO_vAddParticle(unsigned long PartType,
 		case 33:
 		{
 			scale = FLOAT_RANGED_RANDOM(-parameter,parameter);
-			Pos.xX -= scale * p_stDirection->xY;
-			Pos.xY += scale * p_stDirection->xX;
+			Pos.xX -= MTH_M_xMul(scale, p_stDirection->xY);
+			Pos.xY += MTH_M_xMul(scale, p_stDirection->xX);
 			AGO_vCreatePart( AGO_STILL |  AGO_SHADE_FAST,  &Pos,  NULL,  MTH_C_2, MTH_C_2, MTH_C_2, hVisualMaterial );
 		}
 		break;
@@ -2535,7 +2282,7 @@ void AGO_vAddParticle(unsigned long PartType,
 
 		case 39:
 			{
-				scale = p_stDirection->xY * MTH_C_Inv2;
+				scale = MTH_M_xMul(p_stDirection->xY, MTH_C_Inv2);
 				AGO_vCreatePart( AGO_STILL | AGO_SCALING_SLOW | AGO_BASEDSCALE | AGO_SHADE_SLOW,  &Pos,  NULL,  MTH_M_xConstFloatToReal(0.01f) , scale, scale, hVisualMaterial );
 			}
 			break;
@@ -2561,7 +2308,7 @@ void AGO_vAddParticle(unsigned long PartType,
 					Direction.xX = FLOAT_RANGED_RANDOM(MTH_C_Minus2 * parameter, MTH_C_2 * parameter);
 					Direction.xY = FLOAT_RANGED_RANDOM(MTH_C_Minus2 * parameter, MTH_C_2 * parameter);
 					Direction.xZ = FLOAT_RANGED_RANDOM(MTH_M_xConstFloatToReal(-0.2f) * parameter, MTH_M_xLongToReal(6) * parameter);
-					scale = FLOAT_RANGED_RANDOM(MTH_M_xConstFloatToReal(0.8f) * parameter, MTH_M_xConstFloatToReal(0.16f) * parameter);
+					scale = FLOAT_RANGED_RANDOM(MTH_M_xMul(MTH_M_xConstFloatToReal(0.8f), parameter), MTH_M_xMul(MTH_M_xConstFloatToReal(0.16f), parameter));
 					AGO_vCreatePart( AGO_FALLING | AGO_SHADE_MID  | AGO_UNSCALING_FAST ,  &Pos,  &Direction,  parameter, scale, scale, hVisualMaterial );
 				}
 			}
@@ -2832,7 +2579,6 @@ void AGO_vAddParticleContd(unsigned long PartType,
 
             scale = FLOAT_RANGED_RANDOM(MTH_M_xMul(MTH_M_xConstFloatToReal(0.6f), parameter), MTH_M_xMul(MTH_M_xStack(MTH_M_xConstFloatToReal(0.8f)), parameter));
 
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
             /* the retail code keeps the direction on the x87 stack up to the norm
              * (docs/DEVIATIONS.md 89) */
             {
@@ -2848,27 +2594,14 @@ void AGO_vAddParticleContd(unsigned long PartType,
             	Direction.xZ = (MTH_tdxReal)xZ;
             	Norm = (MTH_tdxReal)sqrt( xX * Direction.xX + xY * Direction.xY + xZ * Direction.xZ );
             }
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-            Direction.xX = VECT_132_VALUE * COSINUS(XAngle) - VECT_132_VALUE * SINUS(YAngle);
-            Direction.xY = VECT_132_VALUE * SINUS(XAngle) + VECT_132_VALUE * COSINUS(YAngle) + VECT_132_VALUE * COSINUS(ZAngle) - VECT_132_VALUE * SINUS(XAngle);
-            Direction.xZ = VECT_132_VALUE * COSINUS(XAngle) - VECT_132_VALUE * COSINUS(YAngle) + VECT_132_VALUE * SINUS(ZAngle) - VECT_132_VALUE * COSINUS(YAngle);
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
             XAngle += g_fTimeDifference;
             YAngle += MTH_M_xStack(g_fTimeDifference) * MTH_M_xConstFloatToReal(6.9f);
             ZAngle += MTH_M_xStack(g_fTimeDifference) * MTH_M_xConstFloatToReal(3.1564f);
 
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
             Direction.xX = (MTH_tdxReal)( Direction.xX * ( MTH_C_ONE / MTH_M_xStack(Norm) ) );
             Direction.xY = (MTH_tdxReal)( Direction.xY * ( MTH_C_ONE / MTH_M_xStack(Norm) ) );
             Direction.xZ = (MTH_tdxReal)( Direction.xZ * ( MTH_C_ONE / MTH_M_xStack(Norm) ) );
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-            Norm = MTH_M_xSqrt(Direction.xX * Direction.xX + Direction.xY * Direction.xY + Direction.xZ * Direction.xZ);
-            Norm = MTH_C_ONE / Norm;
-            Direction.xX = Direction.xX * Norm;
-            Direction.xY = Direction.xY * Norm;
-            Direction.xZ = Direction.xZ * Norm;
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
             AGO_vCreatePart(AGO_ORTHOPLAN | AGO_STILL | AGO_SHADE_FASTEST,  &Pos,  &Direction,  MTH_M_xConstFloatToReal(0.1f) , scale, scale, hVisualMaterial );
 
@@ -2927,10 +2660,10 @@ void AGO_vAddParticleContd(unsigned long PartType,
             AGO_Part *p;
             int i;
 
-            for (i = 0 ; i < g_ulNumberOfAgos ; i++)
+            for (i = 0 ; i < (int)g_ulNumberOfAgos ; i++)
             {
                 p = &g_AGO[i];
-                if (p->ulType == AGO_STILL | AGO_REMANANCE3)
+                if ((p->ulType == AGO_STILL) | AGO_REMANANCE3)  /* as the original: every type */
                 {
                     if ((AGO_CompareVector(&p->vInitialPosition, &Pos)) &&
                         (AGO_CompareVector(&p->vPosition, &Direction))) return;
@@ -2974,16 +2707,13 @@ void AGO_vAddParticleContd(unsigned long PartType,
             int j;
             MTH_tdxReal fNorm1 = MTH_C_ZERO;
             MTH3D_tdstVector V1, V2, V3, V4;
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
             double dNorm = 0.0;
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
             if (parameter == MTH_C_ZERO)
                 return;
 
             parameter = parameter * MTH_C_Inv2;
 
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
             /* the retail code keeps the differences, the sum of their squares and the inverse norm
              * on the x87 stack (53 bits); each component is rounded at its stores
              * (MTH/MTH_def.h; docs/DEVIATIONS.md 71) */
@@ -3001,22 +2731,6 @@ void AGO_vAddParticleContd(unsigned long PartType,
                 dNorm = 1.0 / sqrt(dNorm);
                 for (i = 0 ; i < 3 ; i++)
                     (&Direction.xX)[i] = (MTH_tdxReal)( (&Direction.xX)[i] * dNorm );
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-            /* 0x00465304 */
-            for (i = 0 ; i < 3 ; i++)
-            {
-                (&V4.xX)[i] = (&Direction.xX)[i];
-                (&Direction.xX)[i] = (&Direction.xX)[i] - (&Pos.xX)[i];
-                fNorm1 += (&Direction.xX)[i] * (&Direction.xX)[i];
-            }
-
-            if (fNorm1 != MTH_C_ZERO)
-            {
-                /* 0x0046532E */
-                fNorm1 = MTH_C_ONE / MTH_M_xSqrt(fNorm1);
-                for (i = 0 ; i < 3 ; i++)
-                    (&Direction.xX)[i] = (&Direction.xX)[i] * fNorm1;
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
                 AGO_Define_OrthogonalVectors(&Direction, &V2, &V1);
 
@@ -3024,7 +2738,6 @@ void AGO_vAddParticleContd(unsigned long PartType,
                 {
                     fNorm1 = MTH_C_ZERO;
 
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
                     /* the retail code rounds the first product at its store (the next random number
                      * is a call), keeps the second product and the sum on the x87 stack (53 bits)
                      * until the component's store and adds the square of the unrounded sum to the
@@ -3046,21 +2759,6 @@ void AGO_vAddParticleContd(unsigned long PartType,
                         for (i = 0 ; i < 3 ; i++)
                             (&V3.xX)[i] = (MTH_tdxReal)( dNorm * (&V3.xX)[i] + (&V4.xX)[i] );
                     }
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-                    /* 0x00465389 */
-                    for (i = 0 ; i < 3 ; i++)
-                    {
-                        (&V3.xX)[i] = (&V1.xX)[i] * FLOAT_RANGED_RANDOM(-MTH_M_xLongToReal(8), MTH_M_xLongToReal(8)) + (&V2.xX)[i] * FLOAT_RANGED_RANDOM(-MTH_M_xLongToReal(8), MTH_M_xLongToReal(8));
-                        fNorm1 += (&V3.xX)[i] * (&V3.xX)[i];
-                    }
-
-                    if (fNorm1 != MTH_C_ZERO)
-                    {
-                        fNorm1 = MTH_C_ONE / MTH_M_xSqrt(fNorm1) * parameter;
-                        for (i = 0 ; i < 3 ; i++)
-                            (&V3.xX)[i] = fNorm1 * (&V3.xX)[i] + (&V4.xX)[i];
-                    }
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
                     scale = FLOAT_RANGED_RANDOM(MTH_M_xConstFloatToReal(0.05f), MTH_M_xConstFloatToReal(0.3f));
                     AGO_vCreatePart( AGO_GOTO  ,  &V3,  &Pos,  MTH_C_2, scale, scale, hVisualMaterial );
@@ -3094,9 +2792,9 @@ void AGO_vAddParticleContd(unsigned long PartType,
             unsigned long IntParam=(int)parameter;
 
             AGO_vCreateTriangle(
-                &AGO_gExtraParameter1.xX,
-                &AGO_gExtraParameter2.xX,
-                &Pos.xX,
+                (float *)&AGO_gExtraParameter1,
+                (float *)&AGO_gExtraParameter2,
+                (float *)&Pos,
                 AGO_gExtraMaterial,
                 0.0f,0.0f,
                 1.0f,0.0f,
@@ -3107,9 +2805,9 @@ void AGO_vAddParticleContd(unsigned long PartType,
             if (IntParam & 1)
             {
                 AGO_vCreateTriangle(
-                    &Direction.xX,
-                    &AGO_gExtraParameter1.xX,
-                    &Pos.xX,
+                    (float *)&Direction,
+                    (float *)&AGO_gExtraParameter1,
+                    (float *)&Pos,
                     AGO_gExtraMaterial,
                     0.0f,1.0f,
                     0.0f,0.0f,
@@ -3136,7 +2834,6 @@ void AGO_Define_OrthogonalVectors(MTH3D_tdstVector *p_stDirection, MTH3D_tdstVec
 	stV1.xX = (-(p_stDirection->xY)); stV1.xY = p_stDirection->xX; stV1.xZ = MTH_C_ZERO;
 	stV2.xX = (-(p_stDirection->xZ)); stV2.xY = MTH_C_ZERO; stV2.xZ = p_stDirection->xX;
 	stV3.xX = MTH_C_ZERO; stV3.xY = (-(p_stDirection->xZ)); stV3.xZ = p_stDirection->xY;
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
 	/* the retail code keeps the norms on the x87 stack (53 bits): the first compare takes the
 	 * third norm unrounded against the stored first one, the second compare takes stored norms;
 	 * the inverse norm scales the second component unrounded and the others after its store;
@@ -3184,40 +2881,6 @@ void AGO_Define_OrthogonalVectors(MTH3D_tdstVector *p_stDirection, MTH3D_tdstVec
 		p_stV1->xY = stV1.xY;
 		p_stV1->xZ = stV1.xZ;
 	}
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-
-	xNorm1 = stV1.xX * stV1.xX + stV1.xY * stV1.xY + stV1.xZ + stV1.xZ;
-	xNorm2 = stV2.xX * stV2.xX + stV2.xY * stV2.xY + stV2.xZ + stV2.xZ;
-	xNorm3 = stV3.xX * stV3.xX + stV3.xY * stV3.xY + stV3.xZ + stV3.xZ;
-
-	if (MTH_M_bGreater(xNorm3, xNorm1))
-	{
-		stV1.xX = stV3.xX;
-		stV1.xY = stV3.xY;
-		stV1.xZ = stV3.xZ;
-		xNorm1 = xNorm3;
-	}
-	if (MTH_M_bGreater(xNorm2, xNorm1))
-	{
-		stV1.xX = stV2.xX;
-		stV1.xY = stV2.xY;
-		stV1.xZ = stV2.xZ;
-		xNorm1 = xNorm2;
-	}
-
-	xNorm1 = MTH_C_ONE / MTH_M_xSqrt(xNorm1);
-	stV1.xX = stV1.xX * xNorm1;
-	stV1.xY = stV1.xY * xNorm1;
-	stV1.xZ = stV1.xZ * xNorm1;
-
-	p_stV2->xX = p_stDirection->xY * stV1.xZ - p_stDirection->xZ * stV1.xY;
-	p_stV2->xY = p_stDirection->xZ * stV1.xX - p_stDirection->xX * stV1.xZ;
-	p_stV2->xZ = p_stDirection->xX * stV1.xY - p_stDirection->xY * stV1.xX;
-
-	p_stV1->xX = stV1.xX;
-	p_stV1->xY = stV1.xY;
-	p_stV1->xZ = stV1.xZ;
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 }
 
 /* 0x00465850 */
@@ -3422,10 +3085,8 @@ void __cdecl JFFTXT_vAffiche(GLD_tdstViewportAttributes *p_stVpt)
                     }
                     p->ucTransparency = (unsigned char)trsp;
                 }
-#ifdef RAYMAN2_WIDESCREEN
                 /* HUD (engine not frozen): the string's group may go to a screen edge */
                 GLI_fn_vSetSafeAreaAnchorOfBox(AGO_M_lSafeAreaKeyText(i));
-#endif /* RAYMAN2_WIDESCREEN */
 
                 if (p->bOther & JFFTXT_AUTOFRAME)
                 {
@@ -3438,9 +3099,7 @@ void __cdecl JFFTXT_vAffiche(GLD_tdstViewportAttributes *p_stVpt)
                         p_stVpt);
                 }
                 JFFTXT_vDrawString(p_stVpt, p);
-#ifdef RAYMAN2_WIDESCREEN
                 GLI_g_eSafeAreaAnchor = GLI_C_eSafeAreaCentre;
-#endif /* RAYMAN2_WIDESCREEN */
             }
         }
     }
@@ -3552,7 +3211,7 @@ void __cdecl JFFTXT_vGetStringExtents(tdst_JFFTXT *p, MTH3D_tdstVector *x1, MTH3
                     if (MTH_M_bLess(x, x1->xX))
                         x1->xX = x;
                     y = MTH_M_xAdd(y, MTH_M_xLongToReal(dy));
-                    if (y > x2->xY)
+                    if (MTH_M_bGreater(y, x2->xY))
                         x2->xY = y;
                 }
                 else
@@ -3609,7 +3268,7 @@ void __cdecl JFFTXT_vGetStringExtents(tdst_JFFTXT *p, MTH3D_tdstVector *x1, MTH3
     }
 
     x1->xX = MTH_M_xMul(MTH_M_xSub(x1->xX, MTH_M_xLongToReal(10)), MTH_M_xConstFloatToReal(0.1f));
-    x1->xY = MTH_M_xMul(x1->xY - MTH_M_xLongToReal(10), MTH_M_xConstFloatToReal(0.1f));
+    x1->xY = MTH_M_xMul(MTH_M_xSub(x1->xY, MTH_M_xLongToReal(10)), MTH_M_xConstFloatToReal(0.1f));
     x2->xX = MTH_M_xMul(MTH_M_xAdd(x2->xX, MTH_M_xLongToReal(10)), MTH_M_xConstFloatToReal(0.1f));
     /* 0x466088 */
     x2->xY = MTH_M_xMul(MTH_M_xAdd(x2->xY + MTH_M_xLongToReal(dy), MTH_M_xLongToReal(10)), MTH_M_xConstFloatToReal(0.1f));
@@ -3831,7 +3490,6 @@ void __cdecl JFFTXT_vDrawString(GLD_tdstViewportAttributes *p_stVpt, tdst_JFFTXT
         c = JFFTXT_toupper(pt[++i]);
     }
 }
-#ifdef RAYMAN2_WIDESCREEN
 /*
  ----------------------------------------------------------------------------------------
   Description   : Edge anchors of this frame's HUD (wide display modes): the boxes of
@@ -3868,7 +3526,6 @@ static void fn_vComputeSafeAreaAnchors(void)
 
     GLI_fn_vComputeSafeAreaAnchors(MTH_M_xConstFloatToReal(100.0f));
 }
-#endif /* RAYMAN2_WIDESCREEN */
 
 unsigned long   g_NbAGO_Triangles=0;
 unsigned long g_AGO_NbEngineFramesSinceStart=0;
@@ -3944,7 +3601,7 @@ void AGO_vDisplayTriangles(GLD_tdstViewportAttributes *p_stVpt)
 
     g_AGO_NbEngineFramesSinceStart++;
 
-    for (i = 0; i < g_NbAGO_Triangles; i++)
+    for (i = 0; i < (int)g_NbAGO_Triangles; i++)
     {
         p = &(g_pAGO_Triangles[i]);
 
@@ -3968,7 +3625,7 @@ void AGO_vDisplayTriangles(GLD_tdstViewportAttributes *p_stVpt)
     }
 
     i = 0;
-    while (i < g_NbAGO_Triangles)
+    while (i < (int)g_NbAGO_Triangles)
     {
         p = &(g_pAGO_Triangles[i]);
 
@@ -3978,7 +3635,7 @@ void AGO_vDisplayTriangles(GLD_tdstViewportAttributes *p_stVpt)
             AGO_Triangles *p1;
             AGO_Triangles *p2;
 
-            for (j = i + 1; j < g_NbAGO_Triangles; j++)
+            for (j = i + 1; j < (int)g_NbAGO_Triangles; j++)
             {
                 p1 = &(g_pAGO_Triangles[j - 1]);
                 p2 = &(g_pAGO_Triangles[j]);
@@ -3991,7 +3648,6 @@ void AGO_vDisplayTriangles(GLD_tdstViewportAttributes *p_stVpt)
     }
 }
 
-#if defined(RAYMAN2_HIGH_FRAMERATE)
 /*
  ----------------------------------------------------------------------------------------
   Description   : The display half of AGO_vProcessAllParts, for a draw without a logic
@@ -4005,7 +3661,7 @@ static void AGO_vRedisplayAllParts(GLD_tdstViewportAttributes *p_stVpt)
     AGO_Part       stPart;
     AGO_Triangles *p;
     unsigned long  i;
-    float          fAlphaTemp;
+    float          fAlphaTemp = 0.0f;
 
     if (g_ulNumberOfAgos != 0)
     {
@@ -4028,4 +3684,3 @@ static void AGO_vRedisplayAllParts(GLD_tdstViewportAttributes *p_stVpt)
     if (g_ulNumberOfAgos != 0)
         GLI_vSetGlobalAlpha(fAlphaTemp);
 }
-#endif /* RAYMAN2_HIGH_FRAMERATE */

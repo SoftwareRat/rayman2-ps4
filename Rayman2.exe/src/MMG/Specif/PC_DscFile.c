@@ -1,6 +1,4 @@
-#ifdef WIN32
-#include <windows.h>
-#endif
+#include "cpa_std.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -34,9 +32,7 @@
 #include "MMG/CpaMmg.h"
 #undef D_RND_Input_StructureDefine
 #include "TMP/ErmTmp.h"
-#if defined(RAYMAN2_USER_FOLDER)
 #include "GAM/GAM_userdir.h"
-#endif
 
 #include "acp_base.h"
 #include "HDL/HDL.h"
@@ -183,7 +179,7 @@ void SNA_fn_vOpenDscFileForReading(unsigned long ulArg)
     /* 0x0044f530 */
     SNA_fn_vOpenDscFile((int)ulArg, "rb");
     g_stDscFile.ulValid =
-        (unsigned long)SNA_PC_M_bReadFile(g_stDscFile.hFile,
+        (unsigned long)SNA_fn_bReadFile(g_stDscFile.hFile,
                                           &g_stDscFile.uKey.ulState,
                                           4, &ulArg);
 }
@@ -351,12 +347,7 @@ void __cdecl SNA_fn_vReadDirectoriesDescFromFile(void)
             break;
         case 0x2e:
             SNA_fn_vReadStringFromFile(szName);
-#if defined(RAYMAN2_USER_FOLDER)
             GAM_fn_vGetUserPath(GAM_C_lUserSave, szName, szPath0);
-#else
-            strcpy(szPath0, fn_szGetGameDataPath());
-            strcat(szPath0, szName);
-#endif
             fn_vSetSaveGameDataPath(szPath0);
             break;
         case 0x30:
@@ -367,12 +358,7 @@ void __cdecl SNA_fn_vReadDirectoriesDescFromFile(void)
             break;
         case 0x31:
             SNA_fn_vReadStringFromFile(szName);
-#if defined(RAYMAN2_USER_FOLDER)
             GAM_fn_vGetUserPath(GAM_C_lUserOptions, szName, szPath0);
-#else
-            strcpy(szPath0, fn_szGetGameDataPath());
-            strcat(szPath0, szName);
-#endif
             fn_vSetOptionsDataPath(szPath0);
             break;
         default:

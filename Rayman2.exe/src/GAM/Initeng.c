@@ -39,24 +39,16 @@
 #include "GAM/ErrGame.h"
 #include "GAM/Specif/PC_WinMain.h"
 
-#if defined(RAYMAN2_LANGUAGE_ONCE)
 #include "GAM/GAM_langonce.h"
-#endif
-#if defined(RAYMAN2_ADVANCED_SETTINGS)
 #include "GAM/GAM_advset.h"
-#endif
-#if defined(RAYMAN2_RUMBLE)
 #include "GAM/Specif/Rumble.h"
-#endif /* RAYMAN2_RUMBLE */
 #if defined(RAYMAN2_DREAMCAST_LEVELS)
 #include "GAM/Specif/DCLoad.h"
 #endif
 #if defined(RAYMAN2_WIDE_LEVELS)
 #include "GAM/Specif/WideLoad.h"
 #endif
-#if defined(USE_SDL)
 #include "IPT/Specif/sdl_ipt.h"
-#endif
 #include "SPO.h"
 
 #include "POS.h"
@@ -141,10 +133,6 @@ void __cdecl fn_vLoadFix(void)
 
     hSavedLevelNameList = g_stEngineStructure.hLevelNameList;
     SNA_PC_vVerifyCdLevelsFile();
-#ifndef RAYMAN2_NO_PROTECTION
-    if (SNA_fn_bBigFileUsed() != 0)
-        SNA_PC_M_vRekeyRelocationTable();
-#endif /* RAYMAN2_NO_PROTECTION */
 
     sprintf(szFixSnaPath, "%s\\Fix.sna", fn_szGetLevelsDataPath());
     SNA_g_ucNextRelocationTableToLoad = 0xff;
@@ -157,10 +145,6 @@ void __cdecl fn_vLoadFix(void)
 #ifdef RAYMAN2_WIDE_LEVELS
     SNA_fn_bWideLoadFile(szFixSnaPath, (unsigned char)(GAM_fn_ucWideNativeMode() != 3));
 #endif /* RAYMAN2_WIDE_LEVELS */
-#ifndef RAYMAN2_NO_PROTECTION
-    if (SNA_fn_bBigFileUsed() != 0)
-        SNA_PC_M_vRekeyRelocationTable();
-#endif /* RAYMAN2_NO_PROTECTION */
 
 #ifdef RAYMAN2_WIDE_LEVELS
     /* R2_WIDE_NATIVE=3: the fix's globals from the native objects, without the relocated read */
@@ -180,7 +164,7 @@ void __cdecl fn_vLoadFix(void)
     sprintf(szFixGptPath, "%s\\Fix.gpt", fn_szGetLevelsDataPath());
     SNA_fn_xReadOpenGlobalPointersFile(szFixGptPath);
     /* 0x402B78 */
-    POS_g_p_stIdentityMatrix = (POS_tdstCompletePosition *)SNA_fn_vReadPointerFromGlobalPointersFile();
+    POS_g_p_stIdentityMatrix = (POS_tdstCompletePosition *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
     POS_g_p_stIdentityMatrix->ulType = POS_C_ulIdentityMatrixFlag;
     POS_g_p_stIdentityMatrix->stTranslationVectorPriv.xX = MTH_C_ZERO;
     POS_g_p_stIdentityMatrix->stTranslationVectorPriv.xY = MTH_C_ZERO;
@@ -206,11 +190,11 @@ void __cdecl fn_vLoadFix(void)
 
     /* 0x402C4C */
     for (lIdx = 0; lIdx < HIE_C_lMaxMatrixInStack; lIdx++)
-        HIE_g_a_hMatrixStack_backing[1 + lIdx] = (void *)SNA_fn_vReadPointerFromGlobalPointersFile();
+        HIE_g_a_hMatrixStack_backing[1 + lIdx] = (void *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
 
     SNA_fn_vReadStructureFromGlobalPointersFile((int *)&HIE_g_lNbMatrixInStack, 4);
-    g_hCollisionGeoObj = (ACP_tdxHandleOfObject)SNA_fn_vReadPointerFromGlobalPointersFile();
-    g_hStaticCollisionGeoObj = (ACP_tdxHandleOfObject)SNA_fn_vReadPointerFromGlobalPointersFile();
+    g_hCollisionGeoObj = (ACP_tdxHandleOfObject)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
+    g_hStaticCollisionGeoObj = (ACP_tdxHandleOfObject)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
     SNA_fn_vReadStructureFromGlobalPointersFile((int *)&g_st_3DOS_EntryActions, sizeof(struct tdst_EntryActions_));
 
     hSavedEventHistoric = IPT_g_hInputStructure.hEventHistoric;
@@ -221,10 +205,10 @@ void __cdecl fn_vLoadFix(void)
     memcpy(a_hSavedINODevice, IPT_g_hInputStructure.a_hINODevice, sizeof(IPT_g_hInputStructure.a_hINODevice));
     memcpy(aucSavedFlagsB, IPT_g_hInputStructure.p_ucValideAndActiveDevice, sizeof(IPT_g_hInputStructure.p_ucValideAndActiveDevice));
 
-    IPT_gd_hKeyAndPadDefine = (struct IPT_tdstKeyAndPadDefine_ *)SNA_fn_vReadPointerFromGlobalPointersFile();
+    IPT_gd_hKeyAndPadDefine = (struct IPT_tdstKeyAndPadDefine_ *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
     SNA_fn_vReadStructureFromGlobalPointersFile((int *)&IPT_g_hInputStructure, sizeof(IPT_g_hInputStructure));
 
-    IPT_g_hInputStructure.d_stEntryElementArray = (struct IPT_tdstEntryElement_ *)SNA_fn_vReadPointerFromGlobalPointersFile();
+    IPT_g_hInputStructure.d_stEntryElementArray = (struct IPT_tdstEntryElement_ *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
     IPT_g_hInputStructure.hEventHistoric = hSavedEventHistoric;
     memcpy(IPT_g_hInputStructure.a_hINODevice, a_hSavedINODevice, sizeof(IPT_g_hInputStructure.a_hINODevice));
     memcpy(IPT_g_hInputStructure.p_ucValideAndActiveDevice, aucSavedFlagsB, sizeof(IPT_g_hInputStructure.p_ucValideAndActiveDevice));
@@ -234,19 +218,19 @@ void __cdecl fn_vLoadFix(void)
 
     SNA_fn_vReadArrayWithoutPointerFromGlobalPointersFile(tdstStacks, eStackNbMax, sizeof(tdstStackInfos));
 
-    p_stA3dGENERAL = (tdstA3dGENERAL *)SNA_fn_vReadPointerFromGlobalPointersFile();      /* 0x500278 */
-    p_a3_xVectors = (tdxVector3 *)SNA_fn_vReadPointerFromGlobalPointersFile();           /* 0x500294 */
-    p_a4_xQuaternions = (tdxSShortQuater4 *)SNA_fn_vReadPointerFromGlobalPointersFile(); /* 0x5002A0 */
-    p_stHierarchies = (tdstHierarchy *)SNA_fn_vReadPointerFromGlobalPointersFile();      /* 0x500284 */
-    p_stNTTO = (tdstNTTO *)SNA_fn_vReadPointerFromGlobalPointersFile();                  /* 0x50029C */
-    p_stOnlyFrames = (tdstOnlyFrame *)SNA_fn_vReadPointerFromGlobalPointersFile();       /* 0x500290 */
-    p_stChannels = (tdstChannel *)SNA_fn_vReadPointerFromGlobalPointersFile();        /* 0x50027C */
-    p_stFrames = (tdstFrame *)SNA_fn_vReadPointerFromGlobalPointersFile();            /* 0x500280 */
-    p_stFramesKF = (tdstFrameKF *)SNA_fn_vReadPointerFromGlobalPointersFile();           /* 0x500274 */
-    p_stKeyFrames = (tdstKeyFrame *)SNA_fn_vReadPointerFromGlobalPointersFile();         /* 0x50028C */
-    p_stEvents = (tdstEvent *)SNA_fn_vReadPointerFromGlobalPointersFile();               /* 0x500298 */
-    p_stMorphData = (tdstMorphData *)SNA_fn_vReadPointerFromGlobalPointersFile();        /* 0x500288 */
-    SNA_g_stFixInfo.p_ulFixInfo = (unsigned int *)SNA_fn_vReadPointerFromGlobalPointersFile(); /* 0x4B72F0 */
+    p_stA3dGENERAL = (tdstA3dGENERAL *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();      /* 0x500278 */
+    p_a3_xVectors = (tdxVector3 *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();           /* 0x500294 */
+    p_a4_xQuaternions = (tdxSShortQuater4 *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile(); /* 0x5002A0 */
+    p_stHierarchies = (tdstHierarchy *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();      /* 0x500284 */
+    p_stNTTO = (tdstNTTO *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();                  /* 0x50029C */
+    p_stOnlyFrames = (tdstOnlyFrame *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();       /* 0x500290 */
+    p_stChannels = (tdstChannel *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();        /* 0x50027C */
+    p_stFrames = (tdstFrame *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();            /* 0x500280 */
+    p_stFramesKF = (tdstFrameKF *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();           /* 0x500274 */
+    p_stKeyFrames = (tdstKeyFrame *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();         /* 0x50028C */
+    p_stEvents = (tdstEvent *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();               /* 0x500298 */
+    p_stMorphData = (tdstMorphData *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();        /* 0x500288 */
+    SNA_g_stFixInfo.p_ulFixInfo = (unsigned int *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile(); /* 0x4B72F0 */
 
     SNA_fn_vCloseGlobalPointersFile();
 #ifdef RAYMAN2_WIDE_LEVELS
@@ -255,13 +239,9 @@ void __cdecl fn_vLoadFix(void)
     GAM_fn_bWideLoadFixRoots(szFixGptPath);
     }
 #endif /* RAYMAN2_WIDE_LEVELS */
-#ifndef RAYMAN2_NO_PROTECTION
-    if (SNA_fn_bBigFileUsed() != 0)
-        SNA_PC_M_vRekeyRelocationTable();
-#endif /* RAYMAN2_NO_PROTECTION */
 
     sprintf(szFixSnaPath, "%s\\Fix.ptx", fn_szGetLevelsDataPath());
-    TEX_SetNameOfBinaryFile(szFixSnaPath);
+    TEX_SetNameOfBinaryFile((unsigned char *)szFixSnaPath);
     SNA_g_ucNextRelocationTableToLoad = 0xff;
     SNA_PC_g_ucNextRelocationTableKind = 3;
 #ifdef RAYMAN2_WIDE_LEVELS
@@ -287,16 +267,10 @@ void __cdecl fn_vLoadFix(void)
 #ifdef RAYMAN2_WIDE_LEVELS
     }
 #endif /* RAYMAN2_WIDE_LEVELS */
-#ifndef RAYMAN2_NO_PROTECTION
-    if (SNA_fn_bBigFileUsed() != 0)
-        SNA_PC_M_vRekeyRelocationTable();
-#endif /* RAYMAN2_NO_PROTECTION */
 #ifdef RAYMAN2_DREAMCAST_LEVELS
     fn_vDCLoadFix();
 #endif
-#ifdef USE_SDL
     IPT_fn_vInitPadMapping();
-#endif /* USE_SDL */
 }
 
 /* 0x0042E010 */
@@ -460,7 +434,7 @@ void fn_vReinitTheMap(void)
     IPT_fn_vActivateAllEntryElements();
     TFMT_vInitTextAfficheStructure();
     AGO_vInit();   /* 0x0045ffa0 */
-    GLD_bClearViewportWithChoice(g_stEngineStructure.hGLDDevice, g_stEngineStructure.hGLDViewport, 1);
+    GLD_bClearViewportWithChoice(g_stEngineStructure.hGLDDevice, g_stEngineStructure.hGLDViewport, TRUE);
     fn_vStartEngineClock();
 }
 void fn_vReinitTheStaticHierarchie(HIE_tdxHandleToSuperObject hSuperObject)
@@ -506,7 +480,7 @@ void fn_vFirstInitEngine(void)
     /* 0x423610 */
     strcpy(szPath, fn_szGetGameDataPath());
     strcat(szPath, "\\world\\levels\\fix.ptx");
-    TEX_SetNameOfBinaryFile(szPath);
+    TEX_SetNameOfBinaryFile((unsigned char *)szPath);
 
     g_stEngineStructure.hGLDDevice = fn_hGetGLDDevice(0);
     g_stEngineStructure.hGLDViewport = fn_hGetGLDViewport(0);
@@ -645,10 +619,7 @@ extern GLI_tdstTexture             *g_p_stTextureOfTextureShadow;
 extern ACP_tdxHandleOfElement      g_p_hHandleOfElementForShadow[SHW_C_xNbMaxOfShadows];
 extern ACP_tdxHandleOfObject       p_hHandleOfGeometricShadowObject[SHW_C_xNbMaxOfShadows];
 #include "GLI/Specif/PC_Texture.h"
-void __cdecl GAM_PC_fn_vReseedLoadTables(void);
-#ifdef RAYMAN2_NO_PROTECTION
 void __cdecl GAM_fn_vPassProtectionCodeChecks(void);
-#endif /* RAYMAN2_NO_PROTECTION */
 
 extern ACP_tdxBool g_bInGameMenu;
 
@@ -688,7 +659,7 @@ void fn_vInitLevelLoop(void)
     }
 
     sprintf(szFileName, "%s\\%s\\%s.ptx",fn_szGetLevelsDataPath(), fn_p_szGetLevelName(), fn_p_szGetLevelName());   /* 0x4037c3 */
-    TEX_SetNameOfBinaryFile(szFileName);
+    TEX_SetNameOfBinaryFile((unsigned char *)szFileName);
 
     sprintf(szSnaFileName,"%s\\%s\\%s.sna",fn_szGetLevelsDataPath(), fn_p_szGetLevelName(), fn_p_szGetLevelName());   /* 0x4037f4 */
 
@@ -710,10 +681,6 @@ void fn_vInitLevelLoop(void)
         SNA_fn_vSetSaveLoadLevel();
         SNA_g_dwNumberOfRelocationTableLoaded = 0;
 
-#ifndef RAYMAN2_NO_PROTECTION
-        if (SNA_fn_bBigFileUsed() != 0)
-            SNA_PC_M_vRekeyRelocationTable();
-#endif /* RAYMAN2_NO_PROTECTION */
         SNA_g_ucNextRelocationTableToLoad = (unsigned char)cTableId;
         SNA_PC_g_ucNextRelocationTableKind = 0;
 #ifdef RAYMAN2_WIDE_LEVELS
@@ -725,10 +692,6 @@ void fn_vInitLevelLoop(void)
         SNA_fn_bWideLoadFile(szSnaFileName, (unsigned char)(GAM_fn_ucWideNativeMode() != 3));
 #endif /* RAYMAN2_WIDE_LEVELS */
 
-#ifndef RAYMAN2_NO_PROTECTION
-        if (SNA_fn_bBigFileUsed() != 0)
-            SNA_PC_M_vRekeyRelocationTable();
-#endif /* RAYMAN2_NO_PROTECTION */
         SNA_g_ucNextRelocationTableToLoad = (unsigned char)cTableId;
         SNA_PC_g_ucNextRelocationTableKind = 1;
         sprintf(szFileName, "%s\\%s\\%s.gpt",fn_szGetLevelsDataPath(), fn_p_szGetLevelName(), fn_p_szGetLevelName());
@@ -750,30 +713,22 @@ void fn_vInitLevelLoop(void)
             /* 0x403a97 */
             for (uIdx = 0; uIdx < SNA_g_stFixInfo.ulNbFixObject; uIdx++)
             {
-                struct tdstEngineObject_ *p_stObject = (struct tdstEngineObject_ *)SNA_fn_vReadPointerFromGlobalPointersFile();
-#if defined(WIN64)
-                SNA_g_stFixInfo.a_ulFixObject[uIdx] = (unsigned __int64)p_stObject;
-#else /* WIN64 */
-                SNA_g_stFixInfo.a_ulFixObject[uIdx] = (unsigned long)p_stObject;
-#endif /* WIN64 */
+                struct tdstEngineObject_ *p_stObject = (struct tdstEngineObject_ *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
+                SNA_g_stFixInfo.a_ulFixObject[uIdx] = (uintptr_t)p_stObject;
                 if (fn_h_StandardGameGetSuperObject(p_stObject->h_StandardGame) != 0)
                 {
                     int iSaveBlock488;
-                    HIE_tdstSuperObject *p_stSuperObj = (HIE_tdstSuperObject *)SNA_fn_vReadPointerFromGlobalPointersFile();
+                    HIE_tdstSuperObject *p_stSuperObj = (HIE_tdstSuperObject *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
                     struct tdstEngineObject_ *p_stActor = M_GetEngineObject(p_stSuperObj);
 
                     fn_vStandardGameSetSuperObject(p_stActor->h_StandardGame, p_stSuperObj);
-#if defined(WIN64)
-                    SNA_g_stFixInfo.a_ulFixObject[uIdx] = (unsigned __int64)p_stActor;
-#else /* WIN64 */
-                    SNA_g_stFixInfo.a_ulFixObject[uIdx] = (unsigned long)p_stActor;
-#endif /* WIN64 */
+                    SNA_g_stFixInfo.a_ulFixObject[uIdx] = (uintptr_t)p_stActor;
                     SNA_fn_vReadStructureFromGlobalPointersFile((int *)&p_stActor->h_3dData->stGLIObjectMatrix, sizeof(POS_tdstCompletePosition));
                     p_stSuperObj->ulFlags = SNA_fn_vReadPointerFromGlobalPointersFile();
                     SNA_fn_vReadStructureFromGlobalPointersFile(&iSaveBlock488, 4);
-                    p_stSuperObj->hNextBrotherDyn = (HIE_tdstSuperObject *)SNA_fn_vReadPointerFromGlobalPointersFile();
-                    p_stSuperObj->hPrevBrotherDyn = (HIE_tdstSuperObject *)SNA_fn_vReadPointerFromGlobalPointersFile();
-                    p_stSuperObj->hFatherDyn      = (HIE_tdstSuperObject *)SNA_fn_vReadPointerFromGlobalPointersFile();
+                    p_stSuperObj->hNextBrotherDyn = (HIE_tdstSuperObject *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
+                    p_stSuperObj->hPrevBrotherDyn = (HIE_tdstSuperObject *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
+                    p_stSuperObj->hFatherDyn      = (HIE_tdstSuperObject *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
                     *(int *)&p_stSuperObj->fTransparenceLevel = iSaveBlock488;
                     if (GAM_PC_g_ucFirstLevelLoadDone == 0)
                         p_stActor->h_StandardGame->ucMiscFlags &= ~GAM_C_AllSecondPassDone;
@@ -784,24 +739,24 @@ void fn_vInitLevelLoop(void)
         }
         GAM_PC_g_ucFirstLevelLoadDone = 1;
 
-        gp_stActualWorld = (HIE_tdxHandleToSuperObject)SNA_fn_vReadPointerFromGlobalPointersFile();
-        gp_stDynamicWorld = (HIE_tdstSuperObject *)SNA_fn_vReadPointerFromGlobalPointersFile();
-        gp_stInactiveDynamicWorld = (HIE_tdstSuperObject *)SNA_fn_vReadPointerFromGlobalPointersFile();
+        gp_stActualWorld = (HIE_tdxHandleToSuperObject)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
+        gp_stDynamicWorld = (HIE_tdstSuperObject *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
+        gp_stInactiveDynamicWorld = (HIE_tdstSuperObject *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
         {
-            unsigned long v = SNA_fn_vReadPointerFromGlobalPointersFile();
+            uintptr_t v = SNA_fn_vReadPointerFromGlobalPointersFile();
             SECT_hFatherSector = (HIE_tdstSuperObject *)v;               /* 0x403B89 */
             g_hLoadedSuperObjectRoot = (HIE_tdxHandleToSuperObject)v;
         }
-        gs_hFirstSubMapPosition = (GAM_PC_tdstMapLinkPos *)SNA_fn_vReadPointerFromGlobalPointersFile();
+        gs_hFirstSubMapPosition = (GAM_PC_tdstMapLinkPos *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
         SNA_fn_vReadStructureFromGlobalPointersFile((void *)&g_stAlways, sizeof(g_stAlways));   /* 0x004a6b18 */
-        g_stAlways.ALW_h_LstAlwaysModel.hFirstElementDyn = (ALW_tdxHandleToModelList)SNA_fn_vReadPointerFromGlobalPointersFile();  /* 0x004a6b1c */
-        g_stAlways.ALW_h_LstAlwaysModel.hLastElementDyn = (ALW_tdxHandleToModelList)SNA_fn_vReadPointerFromGlobalPointersFile();   /* 0x004a6b20 */
+        g_stAlways.ALW_h_LstAlwaysModel.hFirstElementDyn = (ALW_tdxHandleToModelList)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();  /* 0x004a6b1c */
+        g_stAlways.ALW_h_LstAlwaysModel.hLastElementDyn = (ALW_tdxHandleToModelList)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();   /* 0x004a6b20 */
 
         {
-            unsigned int v = SNA_fn_vReadPointerFromGlobalPointersFile();
+            uintptr_t v = SNA_fn_vReadPointerFromGlobalPointersFile();
             if (SNA_g_stFixInfo.p_ulFixInfo != (unsigned int *)0)
             {
-                *SNA_g_stFixInfo.p_ulFixInfo = v;
+                *SNA_g_stFixInfo.p_ulFixInfo = (unsigned int)v;
                 if (v != 0)
                     *(unsigned int **)(v + 4) = SNA_g_stFixInfo.p_ulFixInfo;
             }
@@ -818,17 +773,17 @@ void fn_vInitLevelLoop(void)
             }
         }
         {
-            unsigned int v = SNA_fn_vReadPointerFromGlobalPointersFile();
+            uintptr_t v = SNA_fn_vReadPointerFromGlobalPointersFile();
             if (SNA_g_stFixInfo.lFixInfoAnchor1 != 0 && v != 0)
                 *(int *)(v + 4) = SNA_g_stFixInfo.lFixInfoAnchor1;
         }
         {
-            unsigned int v = SNA_fn_vReadPointerFromGlobalPointersFile();
+            uintptr_t v = SNA_fn_vReadPointerFromGlobalPointersFile();
             if (SNA_g_stFixInfo.lFixInfoAnchor2 != 0 && v != 0)
                 *(int *)(v + 4) = SNA_g_stFixInfo.lFixInfoAnchor2;
         }
         {
-            unsigned int v = SNA_fn_vReadPointerFromGlobalPointersFile();
+            uintptr_t v = SNA_fn_vReadPointerFromGlobalPointersFile();
             if (SNA_g_stFixInfo.lFixInfoAnchor3 != 0 && v != 0)
                 *(int *)(v + 4) = SNA_g_stFixInfo.lFixInfoAnchor3;
         }
@@ -913,15 +868,15 @@ void fn_vInitLevelLoop(void)
             }
         }
 
-        gp_stLight = (struct GLI_tdstLight_ *)SNA_fn_vReadPointerFromGlobalPointersFile();
-        g_stEngineStructure.g_hMainActor = (struct HIE_tdstSuperObject_ *)SNA_fn_vReadPointerFromGlobalPointersFile();
+        gp_stLight = (struct GLI_tdstLight_ *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
+        g_stEngineStructure.g_hMainActor = (struct HIE_tdstSuperObject_ *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
         g_stEngineStructure.g_hNextMainActor = NULL;
-        g_hCharacterLauchingSoundEvents = (HIE_tdstSuperObject *)SNA_fn_vReadPointerFromGlobalPointersFile();
-        g_hShadowPolygonVisualMaterial = (ACP_tdxHandleOfMaterial)SNA_fn_vReadPointerFromGlobalPointersFile();
-        g_hShadowPolygonGameMaterialInit = (GMT_tdxHandleToGameMaterial)SNA_fn_vReadPointerFromGlobalPointersFile();
-        g_hShadowPolygonGameMaterial = (GMT_tdxHandleToGameMaterial)SNA_fn_vReadPointerFromGlobalPointersFile();
-        g_p_stTextureOfTextureShadow = (GLI_tdstTexture *)SNA_fn_vReadPointerFromGlobalPointersFile();
-        COL_g_d_lTaggedFacesTable = (long *)SNA_fn_vReadPointerFromGlobalPointersFile();
+        g_hCharacterLauchingSoundEvents = (HIE_tdstSuperObject *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
+        g_hShadowPolygonVisualMaterial = (ACP_tdxHandleOfMaterial)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
+        g_hShadowPolygonGameMaterialInit = (GMT_tdxHandleToGameMaterial)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
+        g_hShadowPolygonGameMaterial = (GMT_tdxHandleToGameMaterial)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
+        g_p_stTextureOfTextureShadow = (GLI_tdstTexture *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
+        COL_g_d_lTaggedFacesTable = (long *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
         {
             unsigned int   *p_ulDst = (unsigned int *)p_hHandleOfGeometricShadowObject;
             unsigned short *p_uwDst = (unsigned short *)g_p_hHandleOfElementForShadow;
@@ -973,8 +928,8 @@ void fn_vInitLevelLoop(void)
         SNA_fn_vReadArrayWithoutPointerFromGlobalPointersFile(&p_stMorphData[ulResetPos],
                           (int)(tdstStacks[eStackMorphData].ulStackPos - ulResetPos), sizeof(tdstMorphData));
 
-        g_AlphabetCharacterPointer = (void *)SNA_fn_vReadPointerFromGlobalPointersFile();
-        GLI_g_hMenuBackgroundObject = (struct GEO_tdstGeometricObject_ *)SNA_fn_vReadPointerFromGlobalPointersFile();
+        g_AlphabetCharacterPointer = (void *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
+        GLI_g_hMenuBackgroundObject = (struct GEO_tdstGeometricObject_ *)(uintptr_t)SNA_fn_vReadPointerFromGlobalPointersFile();
         GLI_gp_stMenuBackgroundElement = GLI_g_hMenuBackgroundObject->d_stListOfElements[0];
         g_bBeginMapSoundEventFlag = (ACP_tdxBool)SNA_fn_vReadPointerFromGlobalPointersFile();
         g_stBeginMapSoundEvent.Id = (tdxId)SNA_fn_vReadPointerFromGlobalPointersFile();
@@ -1000,10 +955,6 @@ void fn_vInitLevelLoop(void)
 #endif /* RAYMAN2_WIDE_LEVELS */
         GLI_vEndofGeometricLoad();
         VIG_fn_vAddToProgressBar(1);
-#ifndef RAYMAN2_NO_PROTECTION
-        if (SNA_fn_bBigFileUsed() != 0)
-            SNA_PC_M_vRekeyRelocationTable();
-#endif /* RAYMAN2_NO_PROTECTION */
 
         SNA_g_ucNextRelocationTableToLoad = (unsigned char)cTableId;
         SNA_PC_g_ucNextRelocationTableKind = 2;
@@ -1024,28 +975,16 @@ void fn_vInitLevelLoop(void)
         GAM_fn_vWideSwapLevel(fn_p_szGetLevelName());
 #endif /* RAYMAN2_WIDE_LEVELS */
 
-#ifndef RAYMAN2_NO_PROTECTION
-        if (SNA_fn_bBigFileUsed() != 0)
-            SNA_PC_M_vRekeyRelocationTable();
-#endif /* RAYMAN2_NO_PROTECTION */
 #ifdef RAYMAN2_DREAMCAST_LEVELS
         fn_vDCLoadLevel();
 #endif
 
         SNA_fn_vSetLoadType(4);
-#ifndef RAYMAN2_NO_PROTECTION
-        GAM_PC_fn_vReseedLoadTables();
-#else
         GAM_fn_vPassProtectionCodeChecks();
-#endif /* RAYMAN2_NO_PROTECTION */
         fn_vInitAllObjectsWhenMapJustLoaded();   /* 0x4062f0 */
         VIG_fn_vAddToProgressBar(1);
         CAM_fn_vInitCameras();                        /* 0x40b8d0 */
 
-#ifndef RAYMAN2_NO_PROTECTION
-        MMG_PC_M_vStepLcg();
-        SNA_g_dwNumberOfRelocationTableLoaded = MMG_g_ulLCGState;
-#endif /* RAYMAN2_NO_PROTECTION */
         fn_vInitDeadLoop();                       /* 0x403150 */
 
         if ( g_stEngineStructure.eEngineMode==EM_ModeEnterLevel )
@@ -1087,23 +1026,15 @@ void fn_vInitLevelLoop(void)
     GLI_cGlobalFogIsOn = 0;
     GLI_vInitWaterplaneModule();
     IPT_fn_vActivateAllEntryElements();
-#if defined(USE_SDL)
     IPT_fn_vSetPadMenuLevel((unsigned char)(_stricmp(fn_p_szGetLevelName(), "Menu") == 0));
-#endif /* USE_SDL */
     IPT_fn_vReadInput();
     IPT_fn_vReadInput();
     g_hSOCurrentMainSector = NULL;
     g_hSOPreviousMainSector = NULL;
     AGO_vInit();
-#ifdef RAYMAN2_LANGUAGE_ONCE
     GAM_fn_vLanguageOnceAfterLoad();
-#endif
-#ifdef RAYMAN2_ADVANCED_SETTINGS
     GAM_fn_vAdvancedSettingsAfterLoad();
-#endif
-#if defined(RAYMAN2_RUMBLE)
     GAM_fn_vRumbleAfterLoad();
-#endif /* RAYMAN2_RUMBLE */
 
     szSaveFirstName[0] = '\0';
     GAM_fn_vReadStringInUbiIniFile("RAYMAN2", "Language",sizeof(szSaveFirstName), szSaveFirstName);
@@ -1123,6 +1054,8 @@ void  fn_vLastDeinitMorphTaskList();
 
 void fn_vDesInitLevelLoop(void)
 {
+    /* FIX(BUGS.md#48) */
+    GAM_fn_vAdvancedSettingsBeforeUnload();
 
     /* 0x0040bb50 */
     SND_fn_vKillAllObjectSound();
@@ -1151,97 +1084,7 @@ void fn_vDesinitEngineWhenLeaveApplication(void)
 {
     Mmg_fn_vStopMmgModule();
 }
-#ifndef RAYMAN2_NO_PROTECTION   /* level-load tamper pass over the protection actors */
 
-void __cdecl GAM_PC_fn_vProtectFlaggedObjects(int _bSkipTamper)
-{
-    ALW_tdxHandleToModelList hModel;
-    HIE_tdstSuperObject *p_stChild;
-    struct tdstEngineObject_ *p_stObj;
-    MS_tdxHandleToStandardGame hStdGame;
-    MS_tdxHandleToBrain hBrain;
-    AI_tdstMind *p_stMind;
-
-    hModel = LST2_M_DynamicGetFirstElement(&g_stAlways.ALW_h_LstAlwaysModel);
-    while (hModel != NULL)
-    {
-        p_stObj = hModel->p_stAlwaysObject;
-        hStdGame = p_stObj->h_StandardGame;
-        if (hStdGame != NULL && (hStdGame->ulCustomBits & GAM_C_CustBitProtection) != 0)
-        {
-            hBrain = p_stObj->h_Brain;
-            if (hBrain != NULL)
-            {
-                p_stMind = hBrain->p_stMind;
-                if (p_stMind != NULL && _bSkipTamper == 0)
-                {
-                    MMG_PC_fn_vInstallTableDsgVars(p_stMind);
-                    MMG_PC_fn_vRunTamperCodeBlock(p_stMind);
-                }
-            }
-        }
-        hModel = LST2_M_DynamicGetNextElement(hModel);
-    }
-
-    p_stChild = gp_stDynamicWorld->hFirstElementDyn;
-    while (p_stChild != NULL)
-    {
-        p_stObj = (struct tdstEngineObject_ *)HIE_fn_hGetSuperObjectObject(p_stChild);
-        hStdGame = p_stObj->h_StandardGame;
-        if (hStdGame != NULL && (hStdGame->ulCustomBits & GAM_C_CustBitProtection) != 0)
-        {
-            hBrain = p_stObj->h_Brain;
-            if (hBrain != NULL)
-            {
-                p_stMind = hBrain->p_stMind;
-                if (p_stMind != NULL && _bSkipTamper == 0)
-                {
-                    MMG_PC_fn_vInstallTableDsgVars(p_stMind);
-                    MMG_PC_fn_vRunTamperCodeBlock(p_stMind);
-                }
-            }
-        }
-        p_stChild = p_stChild->hNextBrotherDyn;
-    }
-}
-#endif /* RAYMAN2_NO_PROTECTION */
-
-#ifndef RAYMAN2_NO_PROTECTION   /* tamper pass, then re-keys the recorded relocation-table keys/states with the LCG */
-void __cdecl GAM_PC_fn_vReseedLoadTables(void)
-{
-    unsigned long ulCount;
-    unsigned long ulIdx;
-    unsigned int  uState;
-    unsigned int  uKey;
-    unsigned int  uS;
-
-    GAM_PC_fn_vProtectFlaggedObjects(0);
-
-    ulCount = SNA_g_dwNumberOfRelocationTableLoaded;
-    ulIdx   = 0;
-    if (ulCount <= 0)
-        return;
-    uState  = MMG_g_ulLCGState;
-    do
-    {
-
-        uS   = uState ^ 0x75bd924u;
-        uKey = uS * 0x41a7u + (unsigned int)((int)uS / 0x1f31d * -0x7fffffff);
-        if ((int)uKey < 0)
-            uKey += 0x7fffffffu;
-        SNA_PC_g_a_ulTableKey[ulIdx] = uKey;
-
-        uS     = uKey ^ 0x75bd924u;
-        uState = uS * 0x41a7u + (unsigned int)((int)uS / 0x1f31d * -0x7fffffff);
-        if ((int)uState < 0)
-            uState += 0x7fffffffu;
-        SNA_g_a_dwProtectKeyRelocationTableLoaded[ulIdx] = uState;
-    } while (++ulIdx < ulCount);
-    MMG_g_ulLCGState = uState;
-}
-#endif /* RAYMAN2_NO_PROTECTION */
-
-#ifdef RAYMAN2_NO_PROTECTION
 #include "AI/AI_Struc.h"
 #include "AI/DsgMem.h"
 
@@ -1299,7 +1142,6 @@ void __cdecl GAM_fn_vPassProtectionCodeChecks(void)
         p_stChild = p_stChild->hNextBrotherDyn;
     }
 }
-#endif /* RAYMAN2_NO_PROTECTION */
 
 #include <stddef.h>
 #ifdef ACP_PC_RETAIL_LAYOUT

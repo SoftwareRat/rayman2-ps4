@@ -1,6 +1,4 @@
-#ifdef WIN32
-#include <windows.h>
-#endif
+#include "cpa_std.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -13,7 +11,7 @@
 #undef D_RND_Input_VariableDefine
 #include "MTH/MTH_flt.h"
 #include "app/regress.h"
-#include "TMR/sdl_timer.h"   /* USE_SDL: GetTickCount from the SDL timer */
+#include "TMR/sdl_timer.h"   /* GetTickCount from the SDL timer */
 
 #include "MMG/CpaMmg.h"
 
@@ -135,15 +133,11 @@ MTH_tdxReal __cdecl RND_fn_xGetRealRandomValue(RND_tdxHandleToRandomIndex _lInde
 {
  MTH_tdxReal xValue;
 
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
     /* the retail compiler loads the table value exactly and keeps the whole expression on the
      * x87 stack (53 bits), rounding once at the return (MTH/MTH_def.h; docs/DEVIATIONS.md 39) */
     xValue = (MTH_tdxReal)( ((double)_xMax - _xMin)
              * (double)RND_M_ulGetRandomValue(_lIndexNumber)
              * RND_g_stRandomStructure.xInverseMaxValueInTable + _xMin );
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
- xValue = MTH_M_xAdd(_xMin, MTH_M_xMul(MTH_M_xMul(MTH_M_xSub(_xMax, _xMin), RND_M_ulGetRandomValue(_lIndexNumber)), RND_g_stRandomStructure.xInverseMaxValueInTable));
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
  RND_M_vIncIndex(_lIndexNumber);
  return (xValue);
 }

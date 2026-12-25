@@ -3,11 +3,6 @@
 #include <stddef.h>
 #include "MTH/MTH3D.h"
 #include "GAM/GAMLst.h"
-#include "cpa_expt.h"
-
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 #define C_ucAllowedState      0
 #define C_ucProhibitedState   1
@@ -62,15 +57,10 @@ unsigned char    __cdecl fn_ucGetStateCustomBits(tdxHandleToState h_State);     
 signed char      __cdecl fn_scGetSpeedInState(tdxHandleToState h_State);            /* 0x00419980 */
 tdxHandleToState __cdecl fn_hGetStateToGoInTransition(tdxHandleToTransition h_Transition); /* 0x004194B0 */
 unsigned char    __cdecl fn_ucGetLinkingTypeInTransition(tdxHandleToTransition h_Transition); /* 0x00415210 */
-void             __cdecl fn_vSetLinkingTypeInTransition(tdxHandleToTransition h_Transition, unsigned char ucLinkingType); /* 0x00415220 */
 tdxHandleToState __cdecl fn_hGetNextStateInState(tdxHandleToState h_State);                  /* 0x00419970 */
 tdxHandleToTransition __cdecl fn_hIfExistTransitionalWithTargetState(
     tdxHandleToState h_State, tdxHandleToState h_TargetState);                       /* 0x004199B0 */
 long             __cdecl fn_hIfExistProhibitedState(
     tdxHandleToState h_State, tdxHandleToState h_TargetState);                       /* 0x004199F0 */
 /* 0x0042DE30 */
-extern CPA_EXPORT struct tdstAnim3d_* fn_p_stGetAnimInState(tdxHandleToState h_State);
-
-#ifdef __cplusplus
-}
-#endif
+extern struct tdstAnim3d_* fn_p_stGetAnimInState(tdxHandleToState h_State);

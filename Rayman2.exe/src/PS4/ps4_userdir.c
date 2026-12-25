@@ -224,7 +224,7 @@ static void fn_vCopyTree(const char *szFrom, const char *szTo)
     }
     else if ( S_ISREG(stInfo.st_mode) )
     {
-        FIL_PC_M_bCopyFile(szFrom, szTo, 1);
+        FIL_fn_bCopyFile(szFrom, szTo, 1);
     }
 }
 

@@ -285,29 +285,6 @@ void SND_CALL fn_Transition(SND_tdxHandle par)
 	}
 }
 
-SndBool SND_fn_bGetThemePosition(tduRefRes *current_theme,long* id_part,long* id_loop)
-{
-	if (g_stTheme.bActive == FALSE)
-	{
-		return FALSE;
-	}
-	*current_theme = g_stTheme.uCurrentThemeRes;
-	*id_part = g_stTheme.lCurrentPartIndice;
-	*id_loop = g_stTheme.lNbLoopLeft;
-	return TRUE;
-}
-
-SndBool SND_fn_bGetAskedTheme(tduRefRes *asked_theme,SndBool *transiting)
-{
-	if (g_stTheme.bActive == FALSE || g_stTheme.lAskedThemeValid == 0)
-	{
-		return FALSE;
-	}
-	*asked_theme = g_stTheme.uAskedThemeRes;
-	*transiting = g_stTheme.bTransiting;
-	return TRUE;
-}
-
 void SND_fn_vInitTheme(void)
 {
 	active_theme *theme=&g_stTheme;
@@ -403,9 +380,7 @@ SND_tdxHandle SND_fn_lPlayTheme(long canal,tduRefRes theme_res,SoundParam* par,l
 	SoundParam		*pstSoundPar;
 	active_theme		*theme=&g_stTheme;
 	tduRefRes		FirstRes,NextRes;
-#ifdef NB_MICRO_MAX
     SoundParam		stSoundPar;
-#endif
 
 	raj_soundparam_theme(theme,par);
 
@@ -417,11 +392,7 @@ SND_tdxHandle SND_fn_lPlayTheme(long canal,tduRefRes theme_res,SoundParam* par,l
 
 	g_bWorkingTheme=TRUE;
 
-#ifdef NB_MICRO_MAX
 	pstSoundPar=&stSoundPar;
-#else
-	pstSoundPar=SND_fn_pCreateSoundParam(par->iNbLinks);
-#endif
 	memcpy(pstSoundPar,par,SND_M_lGetSizeOfSoundParam(par));
 	pstThemeRes=&(theme_res.pstPtr->uRes.stTheme);
 
@@ -472,10 +443,6 @@ SND_tdxHandle SND_fn_lPlayTheme(long canal,tduRefRes theme_res,SoundParam* par,l
 			*valid=FALSE;
 	}
 
-#ifndef NB_MICRO_MAX
-    SND_fn_vDestroySoundParam(pstSoundPar);
-#endif
-
 	g_bWorkingTheme=FALSE;
 
 	if (theme->bActive)
@@ -488,28 +455,18 @@ SndBool SND_CALL SND_fn_bSetParamTheme(SND_tdxHandle canal,SoundParam* par)
 {
     SoundParam *pstSoundPar;
 	active_theme *pTheme;
-#ifdef NB_MICRO_MAX
     SoundParam stSoundPar;
-#endif
 
 	pTheme=(active_theme*)canal;
 
 	raj_soundparam_theme(pTheme,par);
 
-#ifdef NB_MICRO_MAX
 	pstSoundPar=&stSoundPar;
-#else
-	pstSoundPar=SND_fn_pCreateSoundParam(par->iNbLinks);
-#endif
 	memcpy(pstSoundPar,par,SND_M_lGetSizeOfSoundParam(par));
 
 	pstSoundPar->ucVol=(unsigned char)(((long)pstSoundPar->ucVol*pTheme->uCurrentThemeRes.pstPtr->ucVolume)>>7);
 
     SND_fn_bSetParamTransitionSnd(pTheme->lVoice,pstSoundPar);
-
-#ifndef NB_MICRO_MAX
-    SND_fn_vDestroySoundParam(pstSoundPar);
-#endif
 
     return pTheme->bActive;
 }

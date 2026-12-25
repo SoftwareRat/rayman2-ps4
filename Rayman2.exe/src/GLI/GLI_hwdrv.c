@@ -1,23 +1,21 @@
 /*
  =======================================================================================
   Name        : GLI_hwdrv.c
-  Description : The hardware transform-and-lighting branch of GLI (USE_GLI_HW): binding
+  Description : The hardware transform-and-lighting branch of GLI: binding
                 the entry points of a driver that offers it (GLI/hwdrv_st.h)
 
   The original engine structure draws objects in one of two forms chosen at compile time:
   the PC branch transforms and lights every vertex on the CPU and hands screen vertices to
   the driver; the console branch sends matrices, lights and materials to the graphics chip
   and draws elements converted at load. Here both forms are in the exe and the bound
-  driver chooses: DX6 offers only the PC branch's 42 entry points, the GL3 and Vulkan
-  drivers also the hardware ones (docs/PLAN.md "Vulkan renderer").
+  driver chooses: its table (GLI/Specif/GLI_Drivers.h) has the hardware entry points or not
+  (docs/PLAN.md "Vulkan renderer").
  =======================================================================================
  */
-#ifdef USE_GLI_HW
 
-#if defined(WIN32)
-#include <windows.h>
-#endif /* WIN32 */
+#include "cpa_std.h"
 #include "GLI/Specif/PC_DllInterface.h"
+#include "GLI/Specif/GLI_Drivers.h"
 #include "GLI/GLI_hwdrv.h"
 #ifdef RAYMAN2_WIDE_LEVELS
 #include "GLI/GLI_BigGlobals.h"
@@ -27,11 +25,9 @@
 #include "GLI/Camera.h"
 #include "GLI/watrplan.h"
 #include "GLI/light_st.h"
-#if defined(RAYMAN2_ADVANCED_SETTINGS)
 #include "GLI/GLD.h"
 /* the light's slot for the shadow class (SCT/Specif/SectLgt.c) */
 extern unsigned long __cdecl SECT_fn_ulLightClassSlot(struct GLI_tdstLight_ *hLight);
-#endif /* RAYMAN2_ADVANCED_SETTINGS */
 #include "GLI/light.h"
 #include "POS.h"
 #include "GLI/matstack.h"
@@ -40,11 +36,8 @@ extern unsigned long __cdecl SECT_fn_ulLightClassSlot(struct GLI_tdstLight_ *hLi
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef PS4
-#include "PS4/ps4_platform.h"
-#elif defined(USE_SDL)
 #include <SDL3/SDL_log.h>
-#endif /* PS4 / USE_SDL */
+#include <SDL3/SDL_timer.h>
 
 GLI_tdxHandleToHwElement (__cdecl *GLI_DRV_g_xLoadElementIndexedTriangles)(const GLI_tdstHwElementDesc *p_stElement);
 void (__cdecl *GLI_DRV_g_vFreeElement)(GLI_tdxHandleToHwElement hElement);
@@ -56,7 +49,7 @@ void (__cdecl *GLI_DRV_g_vSetObjectMatrix)(const GLI_tdstHwObject *p_stObject);
 void (__cdecl *GLI_DRV_g_vSetObjectLights)(long lNbLights, const GLI_tdstHwObjectLight *d_stLight);
 long (__cdecl *GLI_DRV_g_xSendElementIndexedTriangles)(GLI_tdxHandleToHwElement hElement, long lMaterial,
                                                      const GLI_tdstHwDraw *p_stDraw);
-/* optional (hwdrv_st.h): NULL when the driver does not export it */
+/* optional (hwdrv_st.h): NULL when the driver does not have it */
 long (__cdecl *GLI_DRV_g_xSendElementMorphTriangles)(GLI_tdxHandleToHwElement hStart, GLI_tdxHandleToHwElement hEnd,
                                                    MTH_tdxReal xRatio, long lMaterial, const GLI_tdstHwDraw *p_stDraw);
 
@@ -65,98 +58,22 @@ static long GLI_gs_bHwShadowCaster = 0;   /* GLI_fn_vHwSetShadowCaster */
 static GLI_tdstHwMatrix GLI_gs_stHwShadow; /* GLI_fn_vHwSetShadowView; all 0: no map */
 static MTH_tdxReal GLI_gs_a_a4_xHwPointShadow[GLI_C_lHwNbPointShadows][4]; /* GLI_fn_vHwSetPointShadows */
 static MTH_tdxReal GLI_gs_a_xHwPointShadowNear[GLI_C_lHwNbPointShadows];
-#ifdef RAYMAN2_WIDE_LEVELS
-static void GLI_fn_vForgetTwins(void);
-#endif /* RAYMAN2_WIDE_LEVELS */
 
-/* One hardware entry point: its exported name and the engine's slot */
-typedef struct GLI_tdstHwProc_
+void GLI_fn_vBindHardwareDriver(const struct GLI_tdstDriver_ *p_stDriver)
 {
-    const char  *szName;
-    void        **pp_vSlot;
-} GLI_tdstHwProc;
-
-#define GLI_M_HwProc(Name)  { "GLI_DRV_" #Name, (void **)&GLI_DRV_g_##Name }
-
-static const GLI_tdstHwProc GLI_gs_a_stHwProcs[] =
-{
-    GLI_M_HwProc(xLoadElementIndexedTriangles),
-    GLI_M_HwProc(vFreeElement),
-    GLI_M_HwProc(vSetMaterial),
-    GLI_M_HwProc(vFreeMaterials),
-    GLI_M_HwProc(vSetCamera),
-    GLI_M_HwProc(vSetLights),
-    GLI_M_HwProc(vSetObjectMatrix),
-    GLI_M_HwProc(vSetObjectLights),
-    GLI_M_HwProc(xSendElementIndexedTriangles)
-};
-
-/* the optional ones, bound when exported */
-static const GLI_tdstHwProc GLI_gs_a_stHwOptionalProcs[] =
-{
-    GLI_M_HwProc(xSendElementMorphTriangles)
-};
-
-#undef GLI_M_HwProc
-
-#define GLI_C_lNbHwProcs    ((long)(sizeof(GLI_gs_a_stHwProcs) / sizeof(GLI_gs_a_stHwProcs[0])))
-#define GLI_C_lNbHwOptionalProcs ((long)(sizeof(GLI_gs_a_stHwOptionalProcs) / sizeof(GLI_gs_a_stHwOptionalProcs[0])))
-
-static void GLI_fn_vUnbindHardwareDriver(void)
-{
-    long lProc;
-
-    for ( lProc = 0 ; lProc < GLI_C_lNbHwProcs ; lProc++ )
-        *GLI_gs_a_stHwProcs[lProc].pp_vSlot = NULL;
-    for ( lProc = 0 ; lProc < GLI_C_lNbHwOptionalProcs ; lProc++ )
-        *GLI_gs_a_stHwOptionalProcs[lProc].pp_vSlot = NULL;
-    GLI_gs_lHardwareDriver = 0;
-#ifdef RAYMAN2_WIDE_LEVELS
-    /* the twins were the previous driver's */
-    GLI_fn_vForgetTwins();
-#endif /* RAYMAN2_WIDE_LEVELS */
-}
-
-void GLI_fn_vBindHardwareDriver(GLI_tdhDriver hDriver)
-{
-    long (__cdecl *p_fn_lGetDllInfo)(char const *, void *);
-    long lVersion;
-    long lProc;
-
-    GLI_fn_vUnbindHardwareDriver();
-    if ( hDriver == NULL )
-        return;
-
-    /* the announcement: a driver that does not know the name answers 0 and writes nothing */
-    p_fn_lGetDllInfo = (long (__cdecl *)(char const *, void *))GLI_PC_M_pfnGetDriverProc(hDriver, "GLI_DRV_lGetDllInfo");
-    lVersion = 0;
-    if ( p_fn_lGetDllInfo == NULL || !p_fn_lGetDllInfo("Hardware", &lVersion) || lVersion != GLI_C_lHardwareVersion )
-        return;
-
-    for ( lProc = 0 ; lProc < GLI_C_lNbHwProcs ; lProc++ )
-    {
-        void *p_vProc = (void *)GLI_PC_M_pfnGetDriverProc(hDriver, GLI_gs_a_stHwProcs[lProc].szName);
-
-        if ( p_vProc == NULL )
-        {
-#ifdef PS4
-            PS4_fn_vLog("GLI: the driver announces the hardware branch without %s: not bound", GLI_gs_a_stHwProcs[lProc].szName);
-#elif defined(USE_SDL)
-            SDL_Log("GLI: the driver announces the hardware branch without %s: not bound", GLI_gs_a_stHwProcs[lProc].szName);
-#endif /* PS4 / USE_SDL */
-            GLI_fn_vUnbindHardwareDriver();
-            return;
-        }
-        *GLI_gs_a_stHwProcs[lProc].pp_vSlot = p_vProc;
-    }
-    for ( lProc = 0 ; lProc < GLI_C_lNbHwOptionalProcs ; lProc++ )
-        *GLI_gs_a_stHwOptionalProcs[lProc].pp_vSlot = (void *)GLI_PC_M_pfnGetDriverProc(hDriver, GLI_gs_a_stHwOptionalProcs[lProc].szName);
-    GLI_gs_lHardwareDriver = 1;
-#ifdef PS4
-    PS4_fn_vLog("GLI: hardware branch bound (version %ld)", lVersion);
-#elif defined(USE_SDL)
-    SDL_Log("GLI: hardware branch bound (version %ld)", lVersion);
-#endif /* PS4 / USE_SDL */
+    GLI_DRV_g_xLoadElementIndexedTriangles = p_stDriver->xLoadElementIndexedTriangles;
+    GLI_DRV_g_vFreeElement = p_stDriver->vFreeElement;
+    GLI_DRV_g_vSetMaterial = p_stDriver->vSetMaterial;
+    GLI_DRV_g_vFreeMaterials = p_stDriver->vFreeMaterials;
+    GLI_DRV_g_vSetCamera = p_stDriver->vSetCamera;
+    GLI_DRV_g_vSetLights = p_stDriver->vSetLights;
+    GLI_DRV_g_vSetObjectMatrix = p_stDriver->vSetObjectMatrix;
+    GLI_DRV_g_vSetObjectLights = p_stDriver->vSetObjectLights;
+    GLI_DRV_g_xSendElementIndexedTriangles = p_stDriver->xSendElementIndexedTriangles;
+    GLI_DRV_g_xSendElementMorphTriangles = p_stDriver->xSendElementMorphTriangles;
+    GLI_gs_lHardwareDriver = (p_stDriver->xSendElementIndexedTriangles != NULL);
+    if ( GLI_gs_lHardwareDriver )
+        SDL_Log("GLI: hardware branch bound");
 }
 
 void GLI_fn_vHwSetShadowCaster(long bCaster)
@@ -204,8 +121,9 @@ long GLI_fn_lIsHardwareDriver(void)
 typedef struct GLI_tdstHwTwin_
 {
     void                     *p_vElement;   /* NULL: free slot; GLI_C_p_vHwTwinRemoved: removed */
+    GEO_tdstGeometricObject  *p_stObject;   /* the element's object, to make the twin again */
     SNA_tdxWideAddress       xSource;
-    GLI_tdxHandleToHwElement hHwElement;
+    GLI_tdxHandleToHwElement hHwElement;    /* NULL between a release and the reload */
 } GLI_tdstHwTwin;
 
 #define GLI_C_p_vHwTwinRemoved  ((void *)&GLI_gs_ulTwinCount)
@@ -275,14 +193,6 @@ static long GLI_fn_bTwinRoom(void)
     }
     free(d_stOld);
     return 1;
-}
-
-/* every twin dropped, the driver not asked (it is not the one that made them) */
-static void GLI_fn_vForgetTwins(void)
-{
-    free(GLI_gs_d_stTwin);
-    GLI_gs_d_stTwin = NULL;
-    GLI_gs_ulTwinSize = GLI_gs_ulTwinCount = GLI_gs_ulTwinUsed = 0;
 }
 
 /*----------------------------------------------------------------------------------------*/
@@ -511,6 +421,7 @@ void GLI_fn_vHwLoadGeometricObject(GEO_tdstGeometricObject *p_stObject, SNA_tdxW
         if ( p_stSlot->p_vElement == NULL )
             GLI_gs_ulTwinUsed++;
         p_stSlot->p_vElement = p_vElement;
+        p_stSlot->p_stObject = p_stObject;
         p_stSlot->xSource = SNA_fn_xWideReadPointer(xElementList + 4 * (SNA_tdxWideAddress)lElement);
         p_stSlot->hHwElement = hHwElement;
         GLI_gs_ulTwinCount++;
@@ -536,6 +447,55 @@ void GLI_fn_vHwForgetRange(SNA_tdxWideAddress xBase, unsigned long ulSize)
         }
     }
 }
+
+/* FIX(BUGS.md#36) */
+/* A driver's elements live in its device: before the device closes they are given back, else
+   their handles would name places in the next device's buffers. The twins stay in the table and
+   are made again, from their objects, once a device is open. */
+void GLI_fn_vHwReleaseTwins(void)
+{
+    unsigned long ulSlot;
+
+    for ( ulSlot = 0 ; ulSlot < GLI_gs_ulTwinSize ; ulSlot++ )
+    {
+        GLI_tdstHwTwin *p_stSlot = &GLI_gs_d_stTwin[ulSlot];
+
+        if ( p_stSlot->hHwElement != NULL )
+        {
+            GLI_DRV_g_vFreeElement(p_stSlot->hHwElement);
+            p_stSlot->hHwElement = NULL;
+        }
+    }
+}
+
+void GLI_fn_vHwReloadTwins(void)
+{
+    unsigned long ulSlot;
+    unsigned long ulNbReloaded = 0;
+    Uint64 ulStart = SDL_GetTicks();
+
+    if ( !GLI_gs_lHardwareDriver )
+        return;
+    for ( ulSlot = 0 ; ulSlot < GLI_gs_ulTwinSize ; ulSlot++ )
+    {
+        GLI_tdstHwTwin *p_stSlot = &GLI_gs_d_stTwin[ulSlot];
+
+        if ( p_stSlot->p_vElement == NULL || p_stSlot->p_vElement == GLI_C_p_vHwTwinRemoved || p_stSlot->hHwElement != NULL )
+            continue;
+        p_stSlot->hHwElement = GLI_fn_hLoadHwElement(p_stSlot->p_stObject,
+                                                     (GEO_tdstElementIndexedTriangles *)p_stSlot->p_vElement);
+        if ( p_stSlot->hHwElement == NULL )
+        {
+            /* the PC branch draws it, as an element the driver refused at load */
+            p_stSlot->p_vElement = GLI_C_p_vHwTwinRemoved;
+            GLI_gs_ulTwinCount--;
+        }
+        else
+            ulNbReloaded++;
+    }
+    SDL_Log("GLI: %lu elements' twins made again in %lu ms", ulNbReloaded, (unsigned long)(SDL_GetTicks() - ulStart));
+}
+
 /*----------------------------------------------------------------------------------------*/
 /* The draw of an element through its twin                                                 */
 /*----------------------------------------------------------------------------------------*/
@@ -620,9 +580,7 @@ void GLI_fn_vHwSetObjectLighting(struct GLI_tdstInternalGlobalValuesFor3dEngine_
            as the RLI holds it */
         if ( p_stLight->lTypeOfLight == GLI_C_lParallelLight_With_Limit
              && (MTH_M_ulInterpretFloatAsLong(p_stGlobals->stRadiusOfCurrentBoundingSphere) & 0x7FFFFFFFUL) != 0
-#if defined(RAYMAN2_ADVANCED_SETTINGS)
              && GLD_PC_lGetQuality(GLD_PC_C_lQualitySceneryLights) != 1
-#endif /* RAYMAN2_ADVANCED_SETTINGS */
              )
             continue;
         if ( p_stLight->lTypeOfLight == GLI_C_lHotSpotLight || p_stLight->lTypeOfLight == GLI_C_lParallelLight_With_Limit )
@@ -645,10 +603,8 @@ void GLI_fn_vHwSetObjectLighting(struct GLI_tdstInternalGlobalValuesFor3dEngine_
         p_stHw = &GLI_gs_a_stHwObjectLight[GLI_gs_lHwNbObjectLights++];
         memset(p_stHw, 0, sizeof(*p_stHw));
         p_stHw->stColor = p_stLight->stColor;
-#if defined(RAYMAN2_ADVANCED_SETTINGS)
         if ( GLD_PC_lGetQuality(GLD_PC_C_lQualityShadows) == 1 )
             p_stHw->ulClassSlot = SECT_fn_ulLightClassSlot(p_stLight);
-#endif /* RAYMAN2_ADVANCED_SETTINGS */
         p_stHw->xMaxScale = xMaxScale;
         ucIsAlpha = p_stLight->ucIsAlpha;
         if ( p_stLight->lTypeOfLight == GLI_C_lParallelLight )
@@ -832,5 +788,3 @@ long GLI_fn_bHwSendElement(struct GLI_tdstInternalGlobalValuesFor3dEngine_ *p_st
     return 1;
 }
 #endif /* RAYMAN2_WIDE_LEVELS */
-
-#endif /* USE_GLI_HW */

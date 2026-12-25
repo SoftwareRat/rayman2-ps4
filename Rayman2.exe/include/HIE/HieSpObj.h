@@ -1,7 +1,6 @@
 #ifndef RAYMAN2_HIE_HIESPOBJ_H
 #define RAYMAN2_HIE_HIESPOBJ_H
 
-#include "cpa_expt.h"
 #include "acp_base.h"
 #include "HDL/HDL.h"
 #include "MTH/MTH3D.h"
@@ -43,22 +42,12 @@ typedef struct HIE_tdstSuperObject_
 
 	MTH_tdxReal									fTransparenceLevel;
 
-#if !defined(U64) && !defined(NITRO)
 	MTH3D_tdstVector							stSemiLookAtVector ;
-#endif
-
-#ifdef ACTIVE_EDITOR
-	long										llastComputeFrameForModule;
-#endif
 
 } HIE_tdstSuperObject;
 
 #undef __HIE_EXTERN
-#ifdef __HIE_GLOBALS
-#define __HIE_EXTERN
-#else
 #define __HIE_EXTERN extern
-#endif
 
 __HIE_EXTERN long HIE_gs_lCurrentFrame ;
 
@@ -70,6 +59,11 @@ static __inline struct HIE_tdstSuperObject_ *HIE_fn_hGetElementFromSuperObjectTa
 static __inline long HIE_fn_hGetIndexFromSuperObjectTabAndElement(struct HIE_tdstSuperObject_ *_hTab, struct HIE_tdstSuperObject_ *_hElement)
 {
 	return _hElement-_hTab;
+}
+
+static __inline ACP_tdxIndex HIE_fn_xGetNumberOfElementInFixViewport ()
+{
+	return (g_xFixIndex) ;
 }
 
 static __inline struct HIE_tdstSuperObject_ *HIE_fn_hGetSuperObjectFather(struct HIE_tdstSuperObject_ *_hSprObj)
@@ -95,6 +89,11 @@ static __inline void HIE_fn_vSuperObjectAddTail(struct HIE_tdstSuperObject_ *_hN
 static __inline void HIE_fn_vSuperObjectAddHead(struct HIE_tdstSuperObject_ *_hNewFather, struct HIE_tdstSuperObject_ *_hSprObj)
 {
 	HIE_M_vAddHead(_hNewFather, _hSprObj);
+}
+
+static __inline long HIE_fn_lGetNumberOfChildren(struct HIE_tdstSuperObject_ *_hSprObj)
+{
+	return HIE_M_lGetNumberOfChildren(_hSprObj);
 }
 
 static __inline unsigned long HIE_fn_ulGetSuperObjectType(struct HIE_tdstSuperObject_ *_hSprObj)
@@ -193,6 +192,11 @@ static __inline ACP_tdxBool HIE_fn_bIsGlobalMatrixValid(struct HIE_tdstSuperObje
 static __inline void HIE_fn_vValidateGlobalMatrix(struct HIE_tdstSuperObject_ *_hSprObj)
 {
 	HIE_M_vSetSuperObjectMember(_hSprObj, lLastComputeFrame, HIE_gs_lCurrentFrame);
+}
+
+static __inline long HIE_fn_lGetGlobalMatrixFrameCounter(void)
+{
+	return HIE_gs_lCurrentFrame;
 }
 
 static __inline MTH_tdxReal HIE_fn_fGetSuperObjectTransparenceLevel(struct HIE_tdstSuperObject_ *_hSuperObj)

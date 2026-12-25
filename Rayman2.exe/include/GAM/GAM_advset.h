@@ -2,13 +2,11 @@
  =======================================================================================
   Name        : GAM_advset.h
   Description : "Advanced Settings" page in place of the main menu's website entry
-                (RAYMAN2_ADVANCED_SETTINGS, GAM/GAM_advset.c)
+                (GAM/GAM_advset.c)
  =======================================================================================
  */
 #ifndef __GAM_ADVSET_H__
 #define __GAM_ADVSET_H__
-
-#ifdef RAYMAN2_ADVANCED_SETTINGS
 
 #include "AI.h"
 
@@ -17,15 +15,15 @@
 #define GAM_C_hFirstAdvancedSettingsText    19000
 #define GAM_C_hAdvancedSettingsTitle        19000   /* main menu entry and page title */
 #define GAM_C_hAdvancedSettingsDreamcast    19001   /* "Use Dreamcast levels" with its value */
-#define GAM_C_hAdvancedSettingsVSync        19002   /* "VSync" with its value (RAYMAN2_HIGH_FRAMERATE) */
-#define GAM_C_hAdvancedSettingsFrameLimit   19003   /* "FPS limit" with its value (RAYMAN2_HIGH_FRAMERATE) */
-#define GAM_C_hAdvancedSettingsHighFps      19004   /* "High FPS" with its value (RAYMAN2_HIGH_FRAMERATE) */
-#define GAM_C_hAdvancedSettingsInterpolation 19005  /* "Interpolation" with its value (RAYMAN2_HIGH_FRAMERATE) */
-#define GAM_C_hAdvancedSettingsWidescreen   19006   /* "Widescreen" with its value (RAYMAN2_WIDESCREEN) */
-#define GAM_C_hAdvancedSettingsRumble       19007   /* "Rumble" with its value (RAYMAN2_RUMBLE) */
-#define GAM_C_hPadButtonsTitle              19008   /* control page entry and page title (USE_SDL) */
+#define GAM_C_hAdvancedSettingsVSync        19002   /* "VSync" with its value */
+#define GAM_C_hAdvancedSettingsFrameLimit   19003   /* "FPS limit" with its value */
+#define GAM_C_hAdvancedSettingsHighFps      19004   /* "High FPS" with its value */
+#define GAM_C_hAdvancedSettingsInterpolation 19005  /* "Interpolation" with its value */
+#define GAM_C_hAdvancedSettingsWidescreen   19006   /* "Widescreen" with its value */
+#define GAM_C_hAdvancedSettingsRumble       19007   /* "Rumble" with its value */
+#define GAM_C_hPadButtonsTitle              19008   /* control page entry and page title */
 #define GAM_C_hFirstPadButton               19009   /* the pad page's actions with their buttons, */
-#define GAM_C_lNbPadButtonLines             7       /* bindable actions 0 to 6 (USE_SDL) */
+#define GAM_C_lNbPadButtonLines             7       /* bindable actions 0 to 6 */
 #define GAM_C_hGraphicsTitle                19016   /* Port Options entry and page title: the picture's settings */
 #define GAM_C_hGraphicsAnisotropy           19017   /* "Anisotropy" with its value (GLI/DevQual.c) */
 #define GAM_C_hGraphicsRenderScale          19018   /* "Render scale" with its value (GLI/DevQual.c) */
@@ -41,15 +39,10 @@
 
 /* ubi.ini key beside the original's Language, in its section: 0 or 1 */
 #define GAM_C_szIniDreamcastLevels          "DreamcastLevels"
-#if defined(RAYMAN2_WIDESCREEN)
 /* ubi.ini key in the same section: 1 (default) Hor+ view and 4:3 2D at wide modes, 0 not */
 #define GAM_C_szIniWidescreen               "Widescreen"
-#endif /* RAYMAN2_WIDESCREEN */
-#if defined(RAYMAN2_RUMBLE)
 /* ubi.ini key in the same section: 1 (default) gamepad rumble, 0 none */
 #define GAM_C_szIniRumble                   "Rumble"
-#endif /* RAYMAN2_RUMBLE */
-#if defined(RAYMAN2_HIGH_FRAMERATE)
 /* ubi.ini key in the same section: 1 (default) the flip waits for the vertical blank, 0 not */
 #define GAM_C_szIniVSync                    "VSync"
 /* ubi.ini key in the same section: frames per second, 0 (default) no limit */
@@ -58,7 +51,6 @@
 #define GAM_C_szIniHighFrameRate            "HighFrameRate"
 /* ubi.ini key in the same section: 1 (default) draws between two steps blended, 0 not */
 #define GAM_C_szIniInterpolation            "Interpolation"
-#endif /* RAYMAN2_HIGH_FRAMERATE */
 /* ubi.ini key in the same section: the texture filter's anisotropy, 1 (default, the
    original's), 2, 4, 8 or 16; the bound driver clamps it to what the device can (GLI/DevQual.c) */
 #define GAM_C_szIniAnisotropy               "Anisotropy"
@@ -97,6 +89,7 @@ extern tdstNodeInterpret *__cdecl fn_p_stAdvancedSettingsProcedure(
 /* End of a level load: in the Menu level, the website entry becomes the page's entry */
 extern void GAM_fn_vAdvancedSettingsAfterLoad(void);
 
-#endif /* RAYMAN2_ADVANCED_SETTINGS */
+/* Start of a level's end, its memory still there: the menu models get their own scripts back */
+extern void GAM_fn_vAdvancedSettingsBeforeUnload(void);
 
 #endif /* __GAM_ADVSET_H__ */

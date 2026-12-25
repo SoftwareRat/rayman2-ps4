@@ -1,9 +1,6 @@
 #include <stdio.h>
 #include <string.h>
-#ifdef WIN32
-#include <io.h>
-#include <direct.h>
-#endif
+#include "cpa_std.h"
 #include <time.h>
 #include <sys/stat.h>
 #include <stdint.h>
@@ -120,7 +117,7 @@ int __cdecl GAM_PC_fn_bCopyDirectoryTree(char *pszSrc, char *pszDst)
     pDstEnd = &szDst[strlen(szDst)];
     strcpy(pSrcEnd, "\\*.*");   /* 0x0049F928 */
 
-    hFind = FIL_PC_M_hFindFirstFile(szSrc, &stFind);
+    hFind = _findfirst(szSrc, &stFind);
     if (hFind == FIL_PC_C_hInvalidFind)
         return 0;
     do {
@@ -129,13 +126,13 @@ int __cdecl GAM_PC_fn_bCopyDirectoryTree(char *pszSrc, char *pszDst)
         if (!FIL_PC_M_bFindIsDirectory(&stFind)) {
             strcpy(pSrcEnd + 1, FIL_PC_M_szFindName(&stFind));
             strcpy(pDstEnd + 1, FIL_PC_M_szFindName(&stFind));
-            if (!FIL_PC_M_bCopyFile(szSrc, szDst, FALSE))
+            if (!FIL_fn_bCopyFile(szSrc, szDst, FALSE))
                 return 0;
         }
         *pDstEnd = '\0';
         *pSrcEnd = '\0';
     } while (FIL_PC_M_bFindNextFile(hFind, &stFind));
-    FIL_PC_M_bFindClose(hFind);
+    (void)FIL_PC_M_bFindClose(hFind);
     return 1;
 }
 
@@ -156,7 +153,7 @@ int __cdecl GAM_PC_fn_bDeleteDirectoryTree(char *pszDir)
         pSuffix[-1] = '\0';
     strcpy(pSuffix, "\\*.*");   /* 0x0049F928 */
 
-    hFind = FIL_PC_M_hFindFirstFile(szPattern, &stFind);
+    hFind = _findfirst(szPattern, &stFind);
     if (hFind != FIL_PC_C_hInvalidFind) {
         do {
             if (!FIL_PC_M_bFindIsDirectory(&stFind)) {
@@ -170,10 +167,10 @@ int __cdecl GAM_PC_fn_bDeleteDirectoryTree(char *pszDir)
                 strcpy(pSuffix + 1, FIL_PC_M_szFindName(&stFind));
                 if (!GAM_PC_fn_bDeleteDirectoryTree(szPattern))
                     return 0;
-                FIL_PC_M_bRemoveDirectory(szPattern);
+                (void)FIL_PC_M_bRemoveDirectory(szPattern);
             }
         } while (FIL_PC_M_bFindNextFile(hFind, &stFind));
-        FIL_PC_M_bFindClose(hFind);
+        (void)FIL_PC_M_bFindClose(hFind);
     }
     return 1;
 }
@@ -189,7 +186,7 @@ ACP_tdxBool __cdecl fn_bSaveGameInSlot(unsigned long ulSlotId)
     unsigned long     i = 1;
 
     if (ulSlotId < 1 || ulSlotId > (unsigned long)GAM_PC_g_lNbSaveSlots)
-        return 0;
+        return FALSE;
 
     sprintf(szHiddenPath, "%s\\%s", FIL_PC_fn_szGetDirectoryOfSaveGame(), GAM_PC_g_a_szSlotDirName[0]);
     /* 0x4108CB */
@@ -207,22 +204,22 @@ ACP_tdxBool __cdecl fn_bSaveGameInSlot(unsigned long ulSlotId)
         lSlotId = p_stSlot->lSlotId;
 
         if (!GAM_PC_fn_bBuildSaveSlotPath(szSlotPath, lSlotId))
-            return 0;
+            return FALSE;
         if (!GAM_PC_fn_bDeleteDirectoryTree(szSlotPath))
-            return 0;
+            return FALSE;
         if (!FIL_fn_bValidatePath(szSlotPath, GAM_SS_pszEmptyPrefix))
-            return 0;
+            return FALSE;
         if (!GAM_PC_fn_bCopyDirectoryTree(szHiddenPath, szSlotPath))
-            return 0;
+            return FALSE;
         if (!GAM_PC_fn_ucUpdateSaveSlotList(szSlotPath, lSlotId))
-            return 0;
+            return FALSE;
         if (!fn_bSaveCurrentGameOptions())
-            return 0;
+            return FALSE;
 #if defined(PS4)
         PS4_fn_vLog("PS4 Save: saved slot %lu -> %s", ulSlotId, szSlotPath);
 #endif /* PS4 */
     }
-    return 1;
+    return TRUE;
 }
 
 /* 0x00410980 */
@@ -359,13 +356,9 @@ long __cdecl GAM_PC_fn_lCompareSaveSlotDates(char *pszDirA, char *pszDirB)
 char *__cdecl GAM_PC_fn_szFormatSaveSlotDate(long lSlotId)
 {
 
-#if defined(RAYMAN2_FIX_BUGS)
     /* FIX(BUGS.md#20) */
     /* the date text is returned in it: static, not on the stack */
     static char        szDir[128];
-#else /* RAYMAN2_FIX_BUGS */
-    char               szDir[128];
-#endif /* RAYMAN2_FIX_BUGS */
     char               szFile[128];
     struct _finddata_t stFind;
     intptr_t           hFind;

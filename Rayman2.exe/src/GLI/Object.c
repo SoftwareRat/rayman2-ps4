@@ -20,12 +20,10 @@
 #include "GLI/GLI_BigGlobals.h"
 #include "GEO.h"
 #include "GLI/light_st.h"
-#if defined(USE_GLI_HW) && defined(RAYMAN2_WIDE_LEVELS)
+#ifdef RAYMAN2_WIDE_LEVELS
 #include "GLI/GLI_hwdrv.h"
-#endif /* USE_GLI_HW && RAYMAN2_WIDE_LEVELS */
-#ifdef RAYMAN2_WIDESCREEN
+#endif /* RAYMAN2_WIDE_LEVELS */
 #include "GLI/GLI_ratio.h"
-#endif /* RAYMAN2_WIDESCREEN */
 
 #include "GLI.h"
 #include "GEO/GeoObj.h"
@@ -111,7 +109,7 @@ void __cdecl GLI_vDoMaterialSelection(
     p_stGlobals->lCurrentDrawMask = p_stGlobals->lHierachDrawMask & (long)p_stGlobals->hCurrentMaterial->xMaterialType;
     GLI_xRefreshAnimatedTexture(p_stGlobals->hCurrentMaterial);
     p_stGlobals->p_stCurrentTexture = p_stGlobals->hCurrentMaterial->p_stTexture;
-    (*GLI_DRV_vDoOpaqueTextureSelection_PTR)(p_stGlobals);
+    GLI_DRV_g_vDoOpaqueTextureSelection(p_stGlobals);
     if ((p_stGlobals->lCurrentDrawMask & GLI_C_lIsNotChromed) == 0)
     {
         fn_vComputeChromeEffect(p_stGlobals);
@@ -343,14 +341,14 @@ void __cdecl GLI_PC_fn_vSendTriangleElement(
                                                p_stSub->xNbPoints);
         }
     }
-#if defined(USE_GLI_HW) && defined(RAYMAN2_WIDE_LEVELS)
+#ifdef RAYMAN2_WIDE_LEVELS
     /* the hardware branch: the element's GPU twin, when the driver draws it */
     if (GLI_fn_bHwSendElement(p_stGlobals, sIndex)) {
         return;
     }
-#endif /* USE_GLI_HW && RAYMAN2_WIDE_LEVELS */
+#endif /* RAYMAN2_WIDE_LEVELS */
 
-    (*GLI_DRV_xSendElementTIToClip_TRIANGLES)(
+    GLI_DRV_g_xSendElementTIToClip_TRIANGLES(
         ((void **)p_stGlobals->p_stObj->d_stListOfElements)[sIndex],
         p_stGlobals);
 }
@@ -369,13 +367,13 @@ void __cdecl GLI_xSendObjectToViewportWithLights(
 {
     GEO_tdstGeometricObject          *p_stGeo;
     GLI_tdstSpecificAttributesFor3D  *p_stSpecific;
-    POS_tdstCompletePosition          stSavedMatrix;
+    POS_tdstCompletePosition          stSavedMatrix = { 0 };
     MTH_tdxReal                       xSavedRadius;
     float                            *p_xColor, *p_xEndColor;
     GLI_tdstAligned2DVector          *p_stPoint, *p_stEndPoint;
-#if defined(USE_GLI_HW) && defined(RAYMAN2_WIDE_LEVELS)
+#ifdef RAYMAN2_WIDE_LEVELS
     ISI_tdstColor                    *p_stHwRLI;
-#endif /* USE_GLI_HW && RAYMAN2_WIDE_LEVELS */
+#endif /* RAYMAN2_WIDE_LEVELS */
 
     p_stGeo = (GEO_tdstGeometricObject *)p_stObj;
     if ((short)p_stGeo->xNbPoints > 2500)
@@ -390,8 +388,8 @@ void __cdecl GLI_xSendObjectToViewportWithLights(
     GLI_BIG_GLOBALS->gs_st_CurrentMatrix = (POS_tdstCompletePosition *)g_p_stCurrentMatrix;
     GLI_BIG_GLOBALS->gs_st_CameraMatrix = &p_stSpecific->p_stCam->stMatrix;
     GLI_BIG_GLOBALS->p_stCurrentCamera = p_stSpecific->p_stCam;
-    (*GLI_DRV_vSetZClip_PTR)(GLI_BIG_GLOBALS->p_stCurrentCamera->xNear, GLI_BIG_GLOBALS);
-    (*GLI_DRV_vSetClipWindow_PTR)((float)p_stVpt->dwClipLeftInPix, (float)p_stVpt->dwClipRightInPix,
+    GLI_DRV_g_vSetZClip(GLI_BIG_GLOBALS->p_stCurrentCamera->xNear, GLI_BIG_GLOBALS);
+    GLI_DRV_g_vSetClipWindow((float)p_stVpt->dwClipLeftInPix, (float)p_stVpt->dwClipRightInPix,
                                   (float)p_stVpt->dwClipTopInPix, (float)p_stVpt->dwClipBottomInPix,
                                   GLI_BIG_GLOBALS);
 
@@ -429,10 +427,10 @@ void __cdecl GLI_xSendObjectToViewportWithLights(
             GLI_xNewSerialLinearProjOpNoZClip(GLI_BIG_GLOBALS);
     }
 
-#if defined(USE_GLI_HW) && defined(RAYMAN2_WIDE_LEVELS)
+#ifdef RAYMAN2_WIDE_LEVELS
     /* the list this object is lit with: the copy below resets it */
     p_stHwRLI = (lDrawModeMask & GLI_C_lIsUseRLI) ? GLI_PC_g_p_stListOfRLI : NULL;
-#endif /* USE_GLI_HW && RAYMAN2_WIDE_LEVELS */
+#endif /* RAYMAN2_WIDE_LEVELS */
     if (GLI_PC_g_p_stListOfRLI && (lDrawModeMask & GLI_C_lIsUseRLI))
     {
         GLI_vCopyRLI2ComputeBufferISI(GLI_BIG_GLOBALS, GLI_PC_g_p_stListOfRLI, 0, (short)GLI_BIG_GLOBALS->p_stObj->xNbPoints);
@@ -447,17 +445,17 @@ void __cdecl GLI_xSendObjectToViewportWithLights(
         for (; p_xColor < p_xEndColor; p_xColor++)
             *p_xColor = 0.0f;
     }
-#if defined(USE_GLI_HW) && defined(RAYMAN2_WIDE_LEVELS)
+#ifdef RAYMAN2_WIDE_LEVELS
     GLI_fn_vHwSetObjectLighting(GLI_BIG_GLOBALS, p_stHwRLI,
         p_stHwRLI != NULL
         && ((lDrawModeMask & GLI_C_lIsNotSinusEffectOnRLI) == 0 || g_cSinusEffectState == 3));
-#endif /* USE_GLI_HW && RAYMAN2_WIDE_LEVELS */
+#endif /* RAYMAN2_WIDE_LEVELS */
 
     GLI_vSendObjectToLights(gs_aDEF_p_CurrentListOfLight, GLI_BIG_GLOBALS->p_stObj,
                             GLI_BIG_GLOBALS->GLI_aDEF_stColorsRLID, GLI_BIG_GLOBALS->GLI_aDEF_stColorsRLIS,
                             &GLI_BIG_GLOBALS->GLI_aDEF_stColorsRLIA, gs_CurrentNumberOfLightInViewport,
                             GLI_BIG_GLOBALS);
-    (*GLI_DRV_vComputeFogEffect_PTR)(GLI_BIG_GLOBALS);
+    GLI_DRV_g_vComputeFogEffect(GLI_BIG_GLOBALS);
 
     if (!(GLI_BIG_GLOBALS->lHierachDrawMask & GLI_C_lNotForceZSorting))
     {
@@ -481,8 +479,6 @@ void __cdecl GLI_xSendObjectToViewportWithLights(
 
 void GLI_xComputeLightForObject(GEO_tdstGeometricObject *p_stObj, GEO_tdstColor *Tab_stColor)
 {
-    p_stObj = p_stObj;
-    Tab_stColor = Tab_stColor;
 }
 
 void GLI_vCreateObjectsReference()

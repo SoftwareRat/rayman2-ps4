@@ -81,13 +81,11 @@ ACP_tdxBool bViewingInMirror;   /* 0x005115C9 */
 
 POS_tdstCompletePosition *HIE_hRetrieveCurrentMatrix(void)
 {
-#if defined(RAYMAN2_HIGH_FRAMERATE)
     /* the culling reads the step's matrix, not the blended one drawn */
     POS_tdstCompletePosition *p_stStepMatrix = HIE_fn_p_stGetStepCameraMatrix();
 
     if (p_stStepMatrix != NULL)
         return p_stStepMatrix;
-#endif /* RAYMAN2_HIGH_FRAMERATE */
     return g_p_stCurrentInCamCoordsMatrix;
 }
 
@@ -186,9 +184,7 @@ void HIE_fn_vSendCharacterModulesToViewPort(GLD_tdxHandleToViewportAttributes _h
         PRF_fn_vStopChrono( PRF_C_ulFctDisplayCommon , PRF_C_pvSendToViewPort );
         PRF_fn_vStartChrono( PRF_C_ulFctDisplayCommon , PRF_C_pvStack );
 
-#if !defined(U64_NO_PUSH_MATRIX)
 	HIE_fn_vPushMatrix (_hSprObj);
-#endif
 	HIE_fn_vPushOnCameraMatrixStack(_hSprObj);
 
   PRF_fn_vStopChrono( PRF_C_ulFctDisplayCommon , PRF_C_pvStack );
@@ -215,9 +211,7 @@ void HIE_fn_vSendCharacterModulesToViewPort(GLD_tdxHandleToViewportAttributes _h
   PRF_fn_vStopChrono( PRF_C_ulFctDisplayCommon , PRF_C_pvLight );
   PRF_fn_vStartChrono( PRF_C_ulFctDisplayCommon , PRF_C_pvStack );
 
-#if !defined(U64_NO_PUSH_MATRIX)
 	HIE_fn_vPopMatrix ();
-#endif
 	HIE_fn_vPopOnCameraMatrixStack();
 
     PRF_fn_vStopChrono( PRF_C_ulFctDisplayCommon , PRF_C_pvStack );
@@ -240,15 +234,15 @@ void HIE_fn_vSendCharacterToViewport
 {
     ACP_tdxIndex                        i;
     HIE_tdxHandleToSuperObject			hChild;
-    GLI_tdxHandleToLight				hLight;
+    GLI_tdxHandleToLight				hLight = NULL;
     GEO_tdxHandleToBoundingSphere       hBoundingSphere = NULL;
     ACP_tdxBool                         bCanComputeLight , bDisplayed , bOnPlatform;
-    MTH_tdxReal                         xTransparencyZoneLevel,xTransparencyZoneMax,xMaxZone,xMinZone;
-    unsigned long                       ulCustomBit , ulFlags , ulDrawMask;
+    MTH_tdxReal                         xTransparencyZoneLevel = 0.0f,xTransparencyZoneMax = 0.0f,xMaxZone,xMinZone;
+    unsigned long                       ulCustomBit , ulFlags = 0 , ulDrawMask = 0;
     unsigned char                       ucIndex1, ucIndex2, ucNbRLIUse ;
     MTH_tdxReal                         xPercent ;
-    MTH3D_tdstVector                    *p_stSphereCenter;
-    MTH_tdxReal                         xSphereRadius;
+    MTH3D_tdstVector                    *p_stSphereCenter = NULL;
+    MTH_tdxReal                         xSphereRadius = 0.0f;
     HIE_tdstSuperObject                 *hFather;
 
     MTH3D_tdstVector                    stTransformedCenter;
@@ -279,15 +273,11 @@ void HIE_fn_vSendCharacterToViewport
     if( hFather && (HIE_fn_ulGetSuperObjectType(hFather) == HIE_C_ulActor) && (fn_ucStandardGameGetPlatFormType(M_GetMSHandle(hFather, StandardGame)) != 0) )
     {
         bOnPlatform = TRUE;
-#if !defined(U64_NO_PUSH_MATRIX)
         HIE_fn_vPushMatrix (hFather);
-#endif
         HIE_fn_vPushOnCameraMatrixStack(hFather);
     }
 
-#if !defined(U64_NO_PUSH_MATRIX)
     HIE_fn_vPushMatrix (_hSprObj);
-#endif
     HIE_fn_vPushOnCameraMatrixStack(_hSprObj);
     PRF_fn_vStopChrono( PRF_C_ulFctDisplayCommon , PRF_C_pvStack );
     PRF_fn_vStartChrono( PRF_C_ulFctDisplayCommon , PRF_C_pvSendToViewPort );
@@ -422,16 +412,12 @@ void HIE_fn_vSendCharacterToViewport
 
     PRF_fn_vStartChrono( PRF_C_ulFctDisplayCommon , PRF_C_pvStack );
 
-#if !defined(U64_NO_PUSH_MATRIX)
     HIE_fn_vPopMatrix();
-#endif
     HIE_fn_vPopOnCameraMatrixStack();
 
     if( bOnPlatform )
     {
-#if !defined(U64_NO_PUSH_MATRIX)
         HIE_fn_vPopMatrix ();
-#endif
         HIE_fn_vPopOnCameraMatrixStack();
     }
     PRF_fn_vStopChrono( PRF_C_ulFctDisplayCommon , PRF_C_pvStack );
@@ -447,7 +433,7 @@ void HIE_fn_hFindAllMirrorsInHierarchy(GLD_tdxHandleToViewportAttributes hVpt, H
     HIE_tdstSuperObject             *hChild;
     GEO_tdxHandleToBoundingSphere   hBoundingSphere = NULL;
     MTH3D_tdstVector                stSphereCenter;
-    MTH_tdxReal                     xSphereRadius;
+    MTH_tdxReal                     xSphereRadius = 0.0f;
     GEO_tdxHandleToParallelBox      hParallelBox = NULL;
     MTH3D_tdstVector                stMinPoint;
     MTH3D_tdstVector                stMaxPoint;
@@ -539,7 +525,7 @@ void HIE_fn_vSendSPOToFixViewport
     GEO_tdxHandleToBoundingSphere       hBoundingSphere = NULL;
     ACP_tdxBool                         bDisplayed;
     MTH3D_tdstVector                    stSphereCenter;
-    MTH_tdxReal                         xSphereRadius;
+    MTH_tdxReal                         xSphereRadius = 0.0f;
     unsigned long                       ulCustomBit;
     unsigned char                       ucIndex1, ucIndex2, ucNbRLIUse ;
     MTH_tdxReal                         xPercent ;

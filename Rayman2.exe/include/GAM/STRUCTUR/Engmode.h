@@ -1,13 +1,7 @@
 #if !defined(__ENGMODE_H__)
 #define __ENGMODE_H__
 
-#if _MSC_VER >= 1000
 #pragma once
-#endif
-
-#ifdef  __cplusplus
-extern "C" {
-#endif
 
 #include "TMR/TMR.h"
 
@@ -55,11 +49,9 @@ typedef struct tdstEngineTimerStructure_
  unsigned long ulUsefulDeltaTime;
  unsigned long ulPauseTime;
  MTH_tdxReal xFrameLength;
-#if !defined(U64) && !defined(NITRO)
  struct _stTimerCount stRealTimeCount;
  struct _stTimerCount stPauseTime;
  unsigned long ulTickPerMS;
-#endif
 } tdstEngineTimerStructure;
 
 typedef struct tdstLanguageStructure_
@@ -88,17 +80,13 @@ typedef struct tdstEngineStructure_
 
 	tdstEngineTimerStructure stEngineTimer;
 
-#if !defined(U64) && !defined(NITRO)
 	GLD_tdhDevice    hGLDDevice;
 	GLD_tdhViewport  hGLDViewport;
-#endif
 
 	GLD_tdstViewportAttributes stViewportAttr;
 	struct GLI_tdstCamera_	*p_stGameViewportCamera;
 
-#if !defined(U64) && !defined(NITRO)
 	void *           hDrawSem;
-#endif
 
 	GLD_tdhViewport  hGLDFixViewport;
 	GLD_tdstViewportAttributes stFixViewportAttr;
@@ -154,24 +142,8 @@ typedef struct tdstEngineStructure_
 #define C_CamModeNormal 0
 #define C_CamModeLook	1
 
-EXTERN CPA_EXPORT struct tdstEngineStructure_ g_stEngineStructure;	/* 0x00500380 */
+EXTERN struct tdstEngineStructure_ g_stEngineStructure;	/* 0x00500380 */
 
-#ifndef _FIRE_DEADCODE_U64_
-EXTERN CPA_EXPORT char	g_cIsLevelOk;		/* 0x00500371 */
-#endif
-
-#ifndef _FIRE_DEADCODE_U64_
-
-#endif
-#ifndef _FIRE_DEADCODE_U64_
-
-#endif
-#ifndef _FIRE_DEADCODE_U64_
-
-#endif
-
-#ifdef  __cplusplus
-}
-#endif
+EXTERN char	g_cIsLevelOk;		/* 0x00500371 */
 
 #endif

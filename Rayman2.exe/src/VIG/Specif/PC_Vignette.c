@@ -28,10 +28,8 @@
 #include "GLI/Init_Gli.h"
 #include "GAM/Specif/PC_GameITF.h"
 
-#ifdef RAYMAN2_FIX_BUGS
 /* FIX(BUGS.md#11) */
 static unsigned long gs_ulOverlayBufferCapacity = 0;
-#endif /* RAYMAN2_FIX_BUGS */
 
 /* 0x004A4024 */
 unsigned char g_ucVIGModuleId = C_ucModuleNotInitialized;
@@ -69,7 +67,6 @@ void __cdecl VIG_fn_vInitVignette(void)
                                &stViewAttrib);
 
     ulSize = stViewAttrib.dwWidth * stViewAttrib.dwHeight * 2;
-#ifdef RAYMAN2_FIX_BUGS
     /* FIX(BUGS.md#11) */
     /* The GLI memory block cannot hold the buffer above about 2 M pixels: take it from the C
        heap. Kept while it is large enough, since UI objects copy the pointer; a smaller one is
@@ -87,10 +84,6 @@ void __cdecl VIG_fn_vInitVignette(void)
         stViewAttrib.dwWidth = 0;
     }
     VIG_g_stActualVignette.lBufferSize = (long)ulSize;
-#else
-    VIG_g_stActualVignette.lBufferSize = (long)ulSize;
-    VIG_g_stActualVignette.p_vBuffer   = TMP_fnp_vMalloc(ulSize);
-#endif /* RAYMAN2_FIX_BUGS */
     VIG_g_stActualVignette.lBufferDimC = (long)stViewAttrib.dwWidth;
     VIG_g_stActualVignette.lBufferDim8 = (long)stViewAttrib.dwHeight;
 
@@ -361,11 +354,11 @@ void __cdecl VIG_fn_vRefreshBarToVignette(GLI_PC_tdstProgressUi *p_stUi,
     {
         ulWidth  = p_stUi->lBarXEnd - p_stUi->lBarXStart;
         ulHeight = p_stUi->lBarYEnd - p_stUi->lBarYStart;
-        for (ulY = p_stUi->lBarYStart + 2; ulY <= p_stUi->lBarYEnd - 2U; ulY++)
+        for (ulY = p_stUi->lBarYStart + 2; ulY <= (unsigned long)p_stUi->lBarYEnd - 2; ulY++)
         {
             ulYUp   = ulY - p_stUi->lBarYStart;
             ulYDown = p_stUi->lBarYEnd - ulY;
-            for (ulX = p_stUi->lBarXStart + old_progress + 2; ulX <= p_stUi->lBarXStart + new_progress + 1; ulX++)
+            for (ulX = p_stUi->lBarXStart + old_progress + 2; ulX <= (unsigned long)(p_stUi->lBarXStart + new_progress + 1); ulX++)
             {
                 ulXLeft  = ulX - p_stUi->lBarXStart;
                 ulXRight = p_stUi->lBarXEnd - ulX;
@@ -385,7 +378,7 @@ void __cdecl VIG_fn_vRefreshBarToVignette(GLI_PC_tdstProgressUi *p_stUi,
                             + p_stUi->a_xCornerBlend[1][3] * (float)((ulWidth - ulXRight) * (ulHeight - ulYUp)) / (float)(ulWidth * ulHeight)
                             + p_stUi->a_xCornerBlend[2][3] * (float)((ulWidth - ulXLeft) * (ulHeight - ulYDown)) / (float)(ulWidth * ulHeight)
                             + p_stUi->a_xCornerBlend[3][3] * (float)((ulWidth - ulXRight) * (ulHeight - ulYDown)) / (float)(ulWidth * ulHeight);
-                if (ulX <= p_stUi->lBarXEnd - 2U)
+                if (ulX <= (unsigned long)p_stUi->lBarXEnd - 2)
                     VIG_fn_vSetPointToMemoryBuffer(p_stUi, ulX, ulY, a_xColor);
             }
         }
@@ -406,11 +399,7 @@ void __cdecl VIG_fn_vAddToProgressBar(long lIncrement)
         &&  (VIG_g_stActualVignette.ulProgressBarCurPos - VIG_g_stActualVignette.ulProgressBarLastPos > ulSpan / 10 / 5))
         {
             VIG_fn_vRefreshBarToVignette(&VIG_g_stActualVignette, VIG_g_stActualVignette.ulProgressBarLastPos, VIG_g_stActualVignette.ulProgressBarCurPos);
-#ifdef RAYMAN2_FAST_LOADING
             GLI_fn_vRefreshProgressUiIfDue(&VIG_g_stActualVignette); /* bounded rate, the bar is in the buffer */
-#else
-            VIG_fn_vDisplayBarToVignette(&VIG_g_stActualVignette);
-#endif /* RAYMAN2_FAST_LOADING */
             VIG_g_stActualVignette.ulProgressBarLastPos = VIG_g_stActualVignette.ulProgressBarCurPos;
         }
     }

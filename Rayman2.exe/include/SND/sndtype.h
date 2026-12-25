@@ -3,21 +3,10 @@
 
 #include "SND/snddef.h"
 
-#ifdef M_SET_ALIGNMENT
-#pragma pack(push)
-#pragma pack(M_SET_ALIGNMENT)
-#endif
-
 /* a handle the sound module hands out (volume line, micro, voice, sound object): an address in
    a long on the original's 32-bit targets; pointer-wide on WIN64, where long keeps 4 bytes
    (docs/DEVIATIONS.md 75) */
-#ifndef SND_tdxHandle
-#if defined(WIN64)
-#define SND_tdxHandle __int64
-#else /* WIN64 */
-#define SND_tdxHandle long
-#endif /* WIN64 */
-#endif /* SND_tdxHandle */
+#define SND_tdxHandle intptr_t
 
 #include "SND/sndhandl.h"
 
@@ -91,11 +80,7 @@ typedef struct _tdstSndBankDescriptor	tdstSndBankDescriptor;
 typedef struct _tdstSndBankHeader tdstSndBankHeader;
 typedef struct _tdstSndBankHead tdstSndBankHead;
 
-#ifndef FILE_MODE_C_WIN95
 #define tdhSndFile				void *
-#else /* original Win32 */
-#define tdhSndFile				HANDLE
-#endif /* FILE_MODE_C_WIN95 */
 
 typedef long tdhSndFileAsync;
 
@@ -120,11 +105,7 @@ struct _MicroLink{
     SndBool bLinked;
 };
 
-#ifdef NB_MICRO_MAX
 #define NB_LINK NB_MICRO_MAX
-#else
-#define NB_LINK 8
-#endif
 
 #define C_SOUNDPARAM_NO_POSITION 1
 #define C_SOUNDPARAM_NO_DOPPLER 2
@@ -232,9 +213,5 @@ typedef enum{
 	SAMPLE_ADPCM_TO_CONVERT,
     SAMPLE_FOR_ALIGNEMENT=SND_ENUM_ALIGNEMENT
 } tdeTypeZip;
-
-#ifdef M_SET_ALIGNMENT
-#pragma pack(pop)
-#endif
 
 #endif

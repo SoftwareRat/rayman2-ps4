@@ -41,11 +41,6 @@
 #define C_ulRingBytes           131072U     /* 128 KB source PCM ring (~1.5 s at 22050 Hz S16 stereo) */
 #define C_ulRingMask            (C_ulRingBytes - 1U)
 
-/* pc_mixervol.c's globals read by sndwave.c */
-SND_PC_tdhWindow    SND_PC_hMainWindow = NULL;
-SND_PC_tdhInstance  SND_pc_hFirstProcessInstance = NULL;
-SND_PC_tdhInstance  SND_pc_hProcessInstance = NULL;
-
 typedef struct PS4_tdstAudioDevice_
 {
     int32_t         iPort;
@@ -228,7 +223,7 @@ static void *fn_p_vPlayThread(void *pvParam)
 
 /*---- output device */
 
-unsigned long SND_fn_ulOpenDevice(void **p_hDevice, unsigned long ulFreq,
+unsigned long SND_fn_ulOpenDevice(SDL_AudioStream **p_hDevice, unsigned long ulFreq,
                                   unsigned short uwNbChannels, unsigned short uwResolution)
 {
     PS4_tdstAudioDevice *p_stDev;
@@ -305,13 +300,13 @@ unsigned long SND_fn_ulOpenDevice(void **p_hDevice, unsigned long ulFreq,
     gs_p_stDevice = p_stDev;
     pthread_mutex_unlock(&gs_stDeviceLock);
 
-    *p_hDevice = p_stDev;
+    *p_hDevice = (SDL_AudioStream *)p_stDev;
     PS4_fn_vLog("PS4 AudioOut opened: %lu Hz %u-ch %u-bit -> 48000 Hz stereo S16 (port %d)",
                 ulFreq, (unsigned)uwNbChannels, (unsigned)uwResolution, (int)iPort);
     return 0;
 }
 
-unsigned long SND_fn_ulWriteDevice(void *hDevice, char *pData, unsigned long ulLength)
+unsigned long SND_fn_ulWriteDevice(SDL_AudioStream *hDevice, char *pData, unsigned long ulLength)
 {
     PS4_tdstAudioDevice *p_stDev;
     uint32_t             ulFree;
@@ -350,7 +345,7 @@ unsigned long SND_fn_ulWriteDevice(void *hDevice, char *pData, unsigned long ulL
     return 0;
 }
 
-unsigned long SND_fn_ulResetDevice(void *hDevice)
+unsigned long SND_fn_ulResetDevice(SDL_AudioStream *hDevice)
 {
     PS4_tdstAudioDevice *p_stDev;
 
@@ -373,7 +368,7 @@ unsigned long SND_fn_ulResetDevice(void *hDevice)
     return 0;
 }
 
-unsigned long SND_fn_ulCloseDevice(void *hDevice)
+unsigned long SND_fn_ulCloseDevice(SDL_AudioStream *hDevice)
 {
     PS4_tdstAudioDevice *p_stDev = NULL;
 
@@ -473,7 +468,7 @@ void SND_fn_vStopOutputThread(void)
 
 /*---- master volume (0..100) */
 
-long SND_pc_fn_lOpenMixerVolume(SND_pc_tdhDevice hWaveOut)
+long SND_pc_fn_lOpenMixerVolume(SDL_AudioStream *hWaveOut)
 {
     (void)hWaveOut;
     return 0;
@@ -509,212 +504,13 @@ long SND_pc_fn_lCloseMixerVolume(void)
     return 0;
 }
 
-/*---- locks, events, timing, callback thread, error box (WAVMWBVR + APMmxBVR) */
-#define C_ulBreakWaitMs     50000
-
-typedef struct SND_tdstEvent_
-{
-    pthread_mutex_t stLock;
-    pthread_cond_t  stCond;
-    int             bSet;
-} SND_tdstEvent;
+/*---- callback thread & error box */
 
 typedef struct SND_tdstCallbackThread_
 {
     void (*pfnProc)(void *);
     void  *pvParam;
 } SND_tdstCallbackThread;
-
-static pthread_mutex_t *fn_p_stCreateRecursiveMutex(void)
-{
-    /* OpenOrbis <bits/alltypes.h> defines pthread_mutexattr_t as 4 bytes, whereas
-       Sony Orbis libkernel expects an 8-byte pointer (struct pthread_mutex_attr *).
-       Pad to 32 bytes (8-byte aligned) so pthread_mutexattr_init never corrupts the stack. */
-    union
-    {
-        pthread_mutexattr_t stAttr;
-        void               *p_vOrbisPtr;
-        uint64_t            a_ullPad[4];
-    } uAttr;
-    pthread_mutex_t *p_stMtx = (pthread_mutex_t *)calloc(1, sizeof(pthread_mutex_t));
-
-    if ( p_stMtx == NULL )
-        return NULL;
-    memset(&uAttr, 0, sizeof(uAttr));
-    pthread_mutexattr_init(&uAttr.stAttr);
-    pthread_mutexattr_settype(&uAttr.stAttr, PTHREAD_MUTEX_RECURSIVE);
-    pthread_mutex_init(p_stMtx, &uAttr.stAttr);
-    pthread_mutexattr_destroy(&uAttr.stAttr);
-    return p_stMtx;
-}
-
-void *SND_fn_hCreateLock(int bOwned)
-{
-    pthread_mutex_t *p_stLock = fn_p_stCreateRecursiveMutex();
-
-    if ( p_stLock != NULL && bOwned )
-        pthread_mutex_lock(p_stLock);
-    return p_stLock;
-}
-
-unsigned long SND_fn_ulWaitLock(void *hLock, unsigned long ulMs)
-{
-    uint64_t ullStart;
-
-    if ( hLock == NULL )
-        return 0;
-    if ( ulMs == SND_C_ulWaitForever )
-    {
-        pthread_mutex_lock((pthread_mutex_t *)hLock);
-        return 0;
-    }
-    ullStart = PS4_fn_ullGetTicksMs();
-    while ( pthread_mutex_trylock((pthread_mutex_t *)hLock) != 0 )
-    {
-        if ( PS4_fn_ullGetTicksMs() - ullStart >= ulMs )
-            return SND_C_ulWaitTimedOut;
-        sceKernelUsleep(1000);
-    }
-    return 0;
-}
-
-int SND_fn_bReleaseLock(void *hLock)
-{
-    if ( hLock == NULL )
-        return 0;
-    pthread_mutex_unlock((pthread_mutex_t *)hLock);
-    return 1;
-}
-
-int SND_fn_bDeleteLock(void *hLock)
-{
-    if ( hLock == NULL )
-        return 0;
-    pthread_mutex_destroy((pthread_mutex_t *)hLock);
-    free(hLock);
-    return 1;
-}
-
-void *SND_fn_hCreateEvent(void)
-{
-    SND_tdstEvent *p_stEvent = (SND_tdstEvent *)calloc(1, sizeof(SND_tdstEvent));
-
-    if ( p_stEvent == NULL )
-        return NULL;
-    pthread_mutex_init(&p_stEvent->stLock, NULL);
-    pthread_cond_init(&p_stEvent->stCond, NULL);
-    return p_stEvent;
-}
-
-int SND_fn_bSetEvent(void *hEvent)
-{
-    SND_tdstEvent *p_stEvent = (SND_tdstEvent *)hEvent;
-
-    if ( p_stEvent == NULL )
-        return 0;
-    pthread_mutex_lock(&p_stEvent->stLock);
-    p_stEvent->bSet = 1;
-    pthread_cond_signal(&p_stEvent->stCond);
-    pthread_mutex_unlock(&p_stEvent->stLock);
-    return 1;
-}
-
-unsigned long SND_fn_ulWaitEventOrBreak(void *hEvent)
-{
-    SND_tdstEvent *p_stEvent = (SND_tdstEvent *)hEvent;
-    uint64_t       ullStart = PS4_fn_ullGetTicksMs();
-    uint64_t       ullElapsed;
-    unsigned long  ulResult = 0;
-
-    if ( p_stEvent == NULL )
-        return 0;
-    pthread_mutex_lock(&p_stEvent->stLock);
-    while ( !p_stEvent->bSet )
-    {
-        struct timespec stNow, stDeadline;
-        uint64_t        ullRem;
-        uint64_t        ullNs;
-
-        ullElapsed = PS4_fn_ullGetTicksMs() - ullStart;
-        if ( ullElapsed >= C_ulBreakWaitMs )
-        {
-            ulResult = SND_C_ulWaitTimedOut;
-            break;
-        }
-        ullRem = C_ulBreakWaitMs - ullElapsed;
-        if ( ullRem > 50ULL )
-            ullRem = 50ULL;
-        clock_gettime(CLOCK_REALTIME, &stNow);
-        ullNs = (uint64_t)stNow.tv_nsec + (ullRem % 1000ULL) * 1000000ULL;
-        stDeadline.tv_sec = stNow.tv_sec + (time_t)(ullRem / 1000ULL) + (time_t)(ullNs / 1000000000ULL);
-        stDeadline.tv_nsec = (long)(ullNs % 1000000000ULL);
-        {
-            int iWaitRc = pthread_cond_timedwait(&p_stEvent->stCond, &p_stEvent->stLock, &stDeadline);
-            if ( iWaitRc != 0 && iWaitRc != ETIMEDOUT )
-            {
-                pthread_mutex_unlock(&p_stEvent->stLock);
-                sceKernelUsleep(1000);
-                pthread_mutex_lock(&p_stEvent->stLock);
-            }
-        }
-    }
-    p_stEvent->bSet = 0;
-    pthread_mutex_unlock(&p_stEvent->stLock);
-    if ( ulResult == SND_C_ulWaitTimedOut )
-        SND_fn_vBreak();
-    return ulResult;
-}
-
-int SND_fn_bDeleteEvent(void *hEvent)
-{
-    SND_tdstEvent *p_stEvent = (SND_tdstEvent *)hEvent;
-
-    if ( p_stEvent == NULL )
-        return 0;
-    pthread_cond_destroy(&p_stEvent->stCond);
-    pthread_mutex_destroy(&p_stEvent->stLock);
-    free(p_stEvent);
-    return 1;
-}
-
-void SND_fn_vInitCriticalSection(void **p_hCs)
-{
-    *p_hCs = fn_p_stCreateRecursiveMutex();
-}
-
-void SND_fn_vDeleteCriticalSection(void **p_hCs)
-{
-    if ( p_hCs != NULL && *p_hCs != NULL )
-    {
-        pthread_mutex_destroy((pthread_mutex_t *)*p_hCs);
-        free(*p_hCs);
-        *p_hCs = NULL;
-    }
-}
-
-void SND_fn_vEnterCriticalSection(void **p_hCs)
-{
-    if ( p_hCs != NULL && *p_hCs != NULL )
-        pthread_mutex_lock((pthread_mutex_t *)*p_hCs);
-}
-
-void SND_fn_vLeaveCriticalSection(void **p_hCs)
-{
-    if ( p_hCs != NULL && *p_hCs != NULL )
-        pthread_mutex_unlock((pthread_mutex_t *)*p_hCs);
-}
-
-int SND_fn_bGetPerfCounter(SND_tdstPerfCounter *p_stCounter)
-{
-    p_stCounter->QuadPart = (long long)PS4_fn_ullGetPerfCounter();
-    return 1;
-}
-
-int SND_fn_bGetPerfFrequency(SND_tdstPerfCounter *p_stFrequency)
-{
-    p_stFrequency->QuadPart = (long long)PS4_fn_ullGetPerfFrequency();
-    return 1;
-}
 
 static void *fn_p_vRunCallbackThread(void *pvData)
 {
@@ -751,11 +547,6 @@ void SND_fn_vStartCallbackThread(void (*pfnProc)(void *), void *pvParam)
 void SND_fn_vErrorBox(const char *szText, const char *szCaption)
 {
     PS4_fn_vLogError("SND Driver [%s]: %s", szCaption ? szCaption : "WAVMWBVR", szText ? szText : "");
-}
-
-void SND_fn_vBreak(void)
-{
-    PS4_fn_vLogError("WAVMWBVR SND_fn_vBreak called");
 }
 
 #endif /* PS4 && USE_SDL */

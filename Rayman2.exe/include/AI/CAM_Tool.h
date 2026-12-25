@@ -4,7 +4,6 @@
 #include "acp_base.h"
 #include "HDL/HDL.h"
 #include "MTH/MTH3D.h"
-#include "cpa_expt.h"
 
 struct tdstCineinfo_;
 struct CAM_tdstUpdateCamera_;
@@ -22,14 +21,12 @@ extern ACP_tdxBool					CAM_fn_bPersoIsTurning(HIE_tdxHandleToSuperObject , MTH_t
 /* 0x00473660 */
 extern ACP_tdxBool					CAM_fn_bPersoOnFace(HIE_tdxHandleToSuperObject , MTH3D_tdstVector *);
 /* 0x004736B0 */
-extern CPA_EXPORT HIE_tdxHandleToSuperObject CAM_fn_hGetFather(HIE_tdxHandleToSuperObject );
+extern HIE_tdxHandleToSuperObject CAM_fn_hGetFather(HIE_tdxHandleToSuperObject );
 /* 0x004736F0 */
 extern void			CAM_fn_vComputeProjection(MTH3D_tdstVector *, MTH3D_tdstVector *, MTH3D_tdstVector *);
 /* 0x00473790 */
 extern MTH_tdxReal	CAM_fn_xComputeRotation(MTH3D_tdstVector *, MTH3D_tdstVector *, MTH3D_tdstVector *);
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
 extern double		CAM_fn_dComputeRotation(MTH3D_tdstVector *, MTH3D_tdstVector *, MTH3D_tdstVector *);
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 /* 0x004739D0 */
 extern ACP_tdxBool	CAM_fn_bEqualVectorWithEpsilon(MTH3D_tdstVector	*, MTH3D_tdstVector *, MTH_tdxReal);
 /* 0x00473AC0 */

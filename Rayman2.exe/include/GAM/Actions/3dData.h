@@ -1,9 +1,7 @@
 #if !defined(__3dData_H__)
 #define __3dData_H__
 
-#if _MSC_VER >= 1000
 #pragma once
-#endif
 
 struct tdstEngineObject_;
 
@@ -17,9 +15,7 @@ typedef struct tdst3dData_ * MS_tdxHandleTo3dData;
 #include "GAM/Actions/StdGame.h"
 #include "GAM/STRUCTUR/Anim_s.h"
 
-#ifdef WIN32
-#include <windows.h>
-#endif
+#include "cpa_std.h"
 #include "SPO/HieHand.h"
 #include "GAM.h"
 #include "GAM/STRUCTUR/State.h"
@@ -33,17 +29,7 @@ typedef struct tdst3dData_ * MS_tdxHandleTo3dData;
 #include "GMT/GmtStruc.h"
 #include "GMT/GmtFunct.h"
 #undef EXTERN
-#undef extern
-#if !defined(D_3dData_VariableDefine)
 #define EXTERN extern
-#else
-#define EXTERN
-#endif
-
-#if defined(__cplusplus)
-extern "C"
-{
-#endif
 
 #if !defined(GLI_TEXTURE_ST_H)
 #define GLI_TEXTURE_ST_H
@@ -53,13 +39,8 @@ typedef struct GLI_tdstTexture_ GLI_tdstTexture ;
 typedef struct tdst3dData_
 {
 
-#if !defined(PRESS_DEMO)
     tdxHandleToState            h_InitialState;
     tdxHandleToState            h_CurrentState;
-#else
-    tdxHandleToState            h_CurrentState;
-    tdxHandleToState            h_InitialState;
-#endif
 
     tdxHandleToState            h_FirstStateOfAction;
 
@@ -69,13 +50,8 @@ typedef struct tdst3dData_
 
     tdxHandleToFamilyList       h_Family;
 
-#if !defined(PRESS_DEMO)
     POS_tdstCompletePosition stGLIObjectMatrix ;
     POS_tdstCompletePosition *p_stGLIObjectAbsoluteMatrix;
-#else
-    POS_tdstCompletePosition *p_stGLIObjectAbsoluteMatrix;
-    POS_tdstCompletePosition stGLIObjectMatrix ;
-#endif
 
     unsigned short              uwCurrentFrame;
     unsigned char               ucRepeatAnimation;
@@ -111,16 +87,12 @@ typedef struct tdst3dData_
     unsigned char               bStateJustModified;
     unsigned char               bSkipCurrentFrame;
 
-#if !defined(U64) && !defined(NITRO)
 	GMT_tdxHandleToGameMaterial  p_stShadowMaterial;
 	GLI_tdstTexture              *p_stShadowTexture;
-#endif
 
 	MTH_tdxReal                  xShadowScaleX,xShadowScaleY;
 
-#if !defined(U64) && !defined(NITRO)
 	short                        xShadowQuality;
-#endif
 
 	unsigned short              uwNbEngineFrameSinceLastMechEvent;
 
@@ -129,13 +101,6 @@ typedef struct tdst3dData_
 
 	long lDrawMaskInit;
 	long lDrawMask;
-
-#ifdef D_USE_LIPSYNC
-
-	tdxHandleOfLipsSynchroTable hLipsTable;
-    unsigned short              uwStartSynchroFrame;
-    unsigned short              uwCurrentSynchroFrame;
-#endif
 
 	long lLastComputeFrame;
 
@@ -149,25 +114,12 @@ typedef struct tdst3dData_
 
     unsigned char               ucTransparency;
 
-#if !defined(U64) && !defined(NITRO)
     unsigned char               ucLightComputationFrequency;
 	char						cLightCounter;
 	MTH3D_tdstVector			stSHWDeformationVector;
 	MTH_tdxReal					xSHWHeight;
-#endif
-
-#if defined(_DEBUG) || defined(_U64_GLI_BENCH_)
-	long lZdxMask;
-#endif
 
 } tdst3dData;
-
-#if defined(U64) || defined(NITRO)
-#if defined USE_PROFILER
-short fn_wGet3dDataNumRom(struct tdstEngineObject_ * p_stEngineObject);
-void fn_wSet3dDataNumRom(struct tdstEngineObject_ * p_stEngineObject, short wNum);
-#endif
-#endif
 
 #define C_Section3dDataDescription                "3dData"
 
@@ -184,69 +136,39 @@ void fn_wSet3dDataNumRom(struct tdstEngineObject_ * p_stEngineObject, short wNum
 #define C_Entry3dDataBrainComputationFrequency		  "BrainComputationFrequency"
 #define C_Entry3dDataLightComputationFrequency		  "LightComputationFrequency"
 
-#if !defined(U64) && !defined(NITRO)
+extern void fn_v3dDataAlloc(struct tdstEngineObject_ *p_stObject);
+extern MS_tdxHandleTo3dData fn_h_3dDataRealAlloc();
+extern void fn_v3dDataFree(struct tdstEngineObject_ *p_stObject);
+extern void fn_v3dDataInit(struct tdstEngineObject_ *p_stObject,enum tdeObjectTreeInit_ eObjectInit);
+extern void fn_v3dDataDesinit(struct tdstEngineObject_ *p_stObject,enum tdeObjectTreeInit_ eObjectInit);
+extern void fn_v3dDataCopyClone(struct tdstEngineObject_ * _p_stObjectDest,struct tdstEngineObject_ * _p_stObjectSrc);
+extern void fn_v3dDataInitValueSAI(MS_tdxHandleTo3dData h_3dData);
+extern void fn_v3dDataSavedValueSAI(MS_tdxHandleTo3dData h_3dData);
+extern void fn_v3dDataFreeInitValueSAI(MS_tdxHandleTo3dData h_3dData);
 
-#endif
+extern unsigned long fn_ul3dDataSizeOf();
 
-extern CPA_EXPORT void fn_v3dDataAlloc(struct tdstEngineObject_ *p_stObject);
-extern CPA_EXPORT MS_tdxHandleTo3dData fn_h_3dDataRealAlloc();
-extern CPA_EXPORT void fn_v3dDataFree(struct tdstEngineObject_ *p_stObject);
-extern CPA_EXPORT void fn_v3dDataInit(struct tdstEngineObject_ *p_stObject,enum tdeObjectTreeInit_ eObjectInit);
-extern CPA_EXPORT void fn_v3dDataDesinit(struct tdstEngineObject_ *p_stObject,enum tdeObjectTreeInit_ eObjectInit);
-extern CPA_EXPORT void fn_v3dDataCopyClone(struct tdstEngineObject_ * _p_stObjectDest,struct tdstEngineObject_ * _p_stObjectSrc);
-extern CPA_EXPORT void fn_v3dDataInitValueSAI(MS_tdxHandleTo3dData h_3dData);
-extern CPA_EXPORT void fn_v3dDataSavedValueSAI(MS_tdxHandleTo3dData h_3dData);
-extern CPA_EXPORT void fn_v3dDataFreeInitValueSAI(MS_tdxHandleTo3dData h_3dData);
+extern void fn_v3dDataSetFrameRate(MS_tdxHandleTo3dData h_3dData,unsigned char ucFrameRate);
+extern void fn_v3dDataFactorFrameRate(MS_tdxHandleTo3dData _h3dData,unsigned long _ulFactor100);
 
-extern CPA_EXPORT unsigned long fn_ul3dDataSizeOf();
+extern BOOL fn_b3dDataGetUserEventFlag(MS_tdxHandleTo3dData h_3dData, unsigned char _ucFlagIndex, MTH3D_tdstVector *_p_stPosition  );
+extern void fn_v3dDataSetUserEventFlag( MS_tdxHandleTo3dData h_3dData,unsigned char _ucFlagIndex, BOOL _bSet, MTH3D_tdstVector *_p_stPosition );
 
-#if defined (ACTIVE_EDITOR)
-extern CPA_EXPORT MTH_tdxReal fn_v3dDataGetMatrixElement(MS_tdxHandleTo3dData h_3dData,unsigned char ucInitOrLocalOrAbsolute,unsigned char ucWhichMatrix,unsigned char ucWhichVector,unsigned char ucWhichElement);
-#endif
+extern void fn_v3dDataSetBrainComputationFrequency(MS_tdxHandleTo3dData h_3dData,unsigned char _ucFrequency);
+extern void fn_v3dDataSetLightComputationFrequency(MS_tdxHandleTo3dData h_3dData,unsigned char _ucFrequency);
 
-#if defined (ACTIVE_EDITOR)
+extern void fn_v3dDataUpdateBrainCounter(HIE_tdxHandleToSuperObject _hCharacter);
+extern ACP_tdxBool fn_b3dDataCanComputeBrain(HIE_tdxHandleToSuperObject _hCharacter);
+extern void fn_v3dDataUpdateLightCounter(HIE_tdxHandleToSuperObject _hCharacter);
+extern ACP_tdxBool fn_b3dDataCanComputeLight(HIE_tdxHandleToSuperObject _hCharacter);
 
-#endif
-
-#if defined (ACTIVE_EDITOR)
-extern CPA_EXPORT long fn_l3dDataGetDrawMaskInit(MS_tdxHandleTo3dData _h3dData);
-#endif
-
-extern CPA_EXPORT void fn_v3dDataSetFrameRate(MS_tdxHandleTo3dData h_3dData,unsigned char ucFrameRate);
-extern CPA_EXPORT void fn_v3dDataFactorFrameRate(MS_tdxHandleTo3dData _h3dData,unsigned long _ulFactor100);
-
-#if defined (ACTIVE_EDITOR)
-extern CPA_EXPORT GMT_tdxHandleToGameMaterial  fn_p_st3dDataGetShadowMaterial(MS_tdxHandleTo3dData _h3dData);
-#endif
-
-extern CPA_EXPORT BOOL fn_b3dDataGetUserEventFlag(MS_tdxHandleTo3dData h_3dData, unsigned char _ucFlagIndex, MTH3D_tdstVector *_p_stPosition  );
-extern CPA_EXPORT void fn_v3dDataSetUserEventFlag( MS_tdxHandleTo3dData h_3dData,unsigned char _ucFlagIndex, BOOL _bSet, MTH3D_tdstVector *_p_stPosition );
-
-extern CPA_EXPORT void fn_v3dDataSetBrainComputationFrequency(MS_tdxHandleTo3dData h_3dData,unsigned char _ucFrequency);
-extern CPA_EXPORT void fn_v3dDataSetLightComputationFrequency(MS_tdxHandleTo3dData h_3dData,unsigned char _ucFrequency);
-
-extern CPA_EXPORT void fn_v3dDataUpdateBrainCounter(HIE_tdxHandleToSuperObject _hCharacter);
-extern CPA_EXPORT ACP_tdxBool fn_b3dDataCanComputeBrain(HIE_tdxHandleToSuperObject _hCharacter);
-#if !defined(U64) && !defined(NITRO)
-extern CPA_EXPORT void fn_v3dDataUpdateLightCounter(HIE_tdxHandleToSuperObject _hCharacter);
-extern CPA_EXPORT ACP_tdxBool fn_b3dDataCanComputeLight(HIE_tdxHandleToSuperObject _hCharacter);
-#endif
-
-extern CPA_EXPORT void fn_vSetCharacterInvisible(HIE_tdxHandleToSuperObject _hCharacter);
-extern CPA_EXPORT void fn_vSetCharacterVisible(HIE_tdxHandleToSuperObject _hCharacter);
+extern void fn_vSetCharacterInvisible(HIE_tdxHandleToSuperObject _hCharacter);
+extern void fn_vSetCharacterVisible(HIE_tdxHandleToSuperObject _hCharacter);
 
 #define LME_INVALID	65535
 
-extern CPA_EXPORT void fn_vAllocArrayOfElts3d(MS_tdxHandleTo3dData h_3dData,unsigned short _wNumberOfElts3d);
-extern CPA_EXPORT void fn_vFreeArrayOfElts3d(MS_tdxHandleTo3dData h_3dData);
-
-#ifdef BIN_SaveBin
-extern CPA_EXPORT unsigned long TdData_fn_ulWriteBinaryBloc(unsigned long _ulStructAddress, char* _p_cDestBuffer);
-#endif
-
-#ifdef BIN_LoadBin
-extern CPA_EXPORT void TdData_fn_vReadBinaryBloc(unsigned long _ulStructAddress, char* _p_cDestBuffer);
-#endif
+extern void fn_vAllocArrayOfElts3d(MS_tdxHandleTo3dData h_3dData,unsigned short _wNumberOfElts3d);
+extern void fn_vFreeArrayOfElts3d(MS_tdxHandleTo3dData h_3dData);
 
 #include "GAM/STRUCTUR/Objects.h"
 
@@ -703,7 +625,6 @@ void fn_v3dDataSetShadowScaleY(MS_tdxHandleTo3dData _h3dData, MTH_tdxReal _xScal
 	_h3dData->xShadowScaleY=_xScaleY;
 }
 
-#if !defined(U64) && !defined(NITRO)
 static __inline
 short fn_x3dDataGetShadowQuality(MS_tdxHandleTo3dData _h3dData)
 {
@@ -714,9 +635,7 @@ void fn_v3dDataSetShadowQuality(MS_tdxHandleTo3dData _h3dData, short _xQuality)
 {
 	_h3dData->xShadowQuality=_xQuality;
 }
-#endif
 
-#if !defined(U64) && !defined(NITRO)
 static __inline
 void fn_v3dDataSetShadowTexture(MS_tdxHandleTo3dData _h3dData,GLI_tdstTexture * _p_stShadowTexture)
 {
@@ -728,7 +647,6 @@ void fn_v3dDataSetShadowMaterial(MS_tdxHandleTo3dData _h3dData,GMT_tdxHandleToGa
 {
 	_h3dData->p_stShadowMaterial = _p_stShadowMaterial;
 }
-#endif
 
 static __inline
 MTH_tdxReal fn_x3dDataGetShadowScaleXFromSO(HIE_tdxHandleToSuperObject _hSO)
@@ -752,7 +670,6 @@ void fn_v3dDataSetShadowScaleYInSO(HIE_tdxHandleToSuperObject _hSO, MTH_tdxReal 
 	M_GetMSHandle(_hSO,3dData)->xShadowScaleY=_xScaleY;
 }
 
-#if !defined(U64) && !defined(NITRO)
 static __inline
 short fn_x3dDataGetShadowQualityFromSO(HIE_tdxHandleToSuperObject _hSO)
 {
@@ -764,9 +681,7 @@ GMT_tdxHandleToGameMaterial fn_x3dDataGetShadowMaterialFromSO(HIE_tdxHandleToSup
 {
 	return M_GetMSHandle(_hSO,3dData)->p_stShadowMaterial;
 }
-#endif
 
-#if !defined(U64) && !defined(NITRO)
 static __inline
 MTH3D_tdstVector	*fn_p_st3dDataGetSHWDeformationVector(MS_tdxHandleTo3dData _h3dData)
 {
@@ -790,23 +705,6 @@ MTH_tdxReal	*fn_p_x3dDataGetSHWHeightFromSO(HIE_tdxHandleToSuperObject _hSO)
 {
 	return &(M_GetMSHandle(_hSO,3dData)->xSHWHeight);
 }
-#endif
-
-#if defined(_DEBUG) || defined(_U64_GLI_BENCH_)
-
-static __inline
-long fn_l3dDataGetZdxMask(MS_tdxHandleTo3dData _h3dData)
-{
-	return _h3dData->lZdxMask;
-}
-
-static __inline
-void fn_v3dDataSetZdxMask(MS_tdxHandleTo3dData _h3dData,long _lState)
-{
-	_h3dData->lZdxMask = _lState;
-}
-
-#endif
 
 static __inline
 void fn_v3dDataSetDrawMask(MS_tdxHandleTo3dData _h3dData,long _lDrawMask)
@@ -832,7 +730,6 @@ unsigned char fn_uc3dDataGetBrainComputationFrequencySO(HIE_tdxHandleToSuperObje
 	return(unsigned char)(_hCharacter ? fn_uc3dDataGetBrainComputationFrequency( M_GetMSHandle(_hCharacter,3dData) ) : 1);
 }
 
-#if !defined(U64) && !defined(NITRO)
 static __inline
 unsigned char fn_uc3dDataGetLightComputationFrequency(MS_tdxHandleTo3dData h_3dData)
 {
@@ -844,45 +741,6 @@ unsigned char fn_uc3dDataGetLightComputationFrequencySO(HIE_tdxHandleToSuperObje
 {
 	return(unsigned char)(_hCharacter ? fn_uc3dDataGetLightComputationFrequency( M_GetMSHandle(_hCharacter,3dData) ) : 1);
 }
-#endif
-
-#ifdef D_USE_LIPSYNC
-static __inline
-void fn_v3dDataSetLipsTable(MS_tdxHandleTo3dData h_3dData,tdxHandleOfLipsSynchroTable hLipsTable)
-{
-	h_3dData->hLipsTable=hLipsTable;
-}
-
-static __inline
-tdxHandleOfLipsSynchroTable fn_x3dDataGetLipsTable(MS_tdxHandleTo3dData h_3dData)
-{
-	return h_3dData->hLipsTable;
-}
-
-static __inline
-void fn_v3dDataSetStartSynchroFrame(MS_tdxHandleTo3dData h_3dData,unsigned short uwStartSynchroframe)
-{
-	h_3dData->uwStartSynchroFrame=uwStartSynchroframe;
-}
-
-static __inline
-unsigned short fn_uw3dDataGetStartSynchroFrame(MS_tdxHandleTo3dData h_3dData)
-{
-	return h_3dData->uwStartSynchroFrame;
-}
-
-static __inline
-void fn_v3dDataSetCurrentSynchroFrame(MS_tdxHandleTo3dData h_3dData,unsigned short uwCurrentSynchroframe)
-{
-	h_3dData->uwCurrentSynchroFrame=uwCurrentSynchroframe;
-}
-
-static __inline
-unsigned short fn_uw3dDataGetCurrentSynchroFrame(MS_tdxHandleTo3dData h_3dData)
-{
-	return h_3dData->uwCurrentSynchroFrame;
-}
-#endif
 
 static __inline
 void fn_vInitBubbleEffect()
@@ -924,9 +782,5 @@ unsigned short fn_uw3dDataGetMainBrainCounter(MS_tdxHandleTo3dData h_3dData)
 {
 	return(unsigned short)(h_3dData ? h_3dData->uwBrainMainCounter : 0);
 }
-
-#if defined(__cplusplus)
-}
-#endif
 
 #endif

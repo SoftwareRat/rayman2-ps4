@@ -3,16 +3,13 @@
 
 #include "GLD/GLD_Pub.h"
 
-/* 0x0049F084 */
-extern void *GAM_PC_g_hEngineThread;
-
 extern unsigned long GAM_g_ulQuitFlag;
 
 void                GAM_PC_fn_vInitModulesWhenInitApplication(void);  /* 0x00401000 */
 
-unsigned long       GAM_PC_fn_ulGetQuitFlag(void);
-
 void *GAM_fn_hGetWindowHandle(void);
+/* another window for the bound renderer driver, with no driver open (GAM/sdl_main.c); 0: the old one stays */
+int GAM_PC_fn_bReplaceMainWindow(void);
 
 /* 0x004011c0 */
 void __cdecl GLI_FatalExitOrSleep(void);

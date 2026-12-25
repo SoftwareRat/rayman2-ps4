@@ -3,19 +3,19 @@
 #include "GEO.h"
 
 /* 0x10008c50 */
-__declspec(dllexport) void __cdecl GLI_DRV_vComputeFogEffect(GLI_tdstInternalGlobalValuesFor3dEngine *p_stGlobaleMT)
+void __cdecl GLI_DRV_vComputeFogEffect(GLI_tdstInternalGlobalValuesFor3dEngine *p_stGlobaleMT)
 {
     GLI_tdstAligned3DVector *vertex;
     GLI_tdstAligned3DVector *end;
     DWORD *output;
     union { float f; DWORD ul; } uFog;
 
-    if (GLI_g_GliBigGlobals->xFogIsOn == 0)
+    if (GLI_BIG_GLOBALS->xFogIsOn == 0)
         return;
 
-    if (GLI_g_GliBigGlobals->p_stLastComputedFog != GLI_g_GliBigGlobals->p_stActiveFog) {
-        GLI_UpdateFogParameters((float *)GLI_g_GliBigGlobals->p_stActiveFog);
-        GLI_g_GliBigGlobals->p_stLastComputedFog = GLI_g_GliBigGlobals->p_stActiveFog;
+    if (GLI_BIG_GLOBALS->p_stLastComputedFog != GLI_BIG_GLOBALS->p_stActiveFog) {
+        GLI_UpdateFogParameters((float *)GLI_BIG_GLOBALS->p_stActiveFog);
+        GLI_BIG_GLOBALS->p_stLastComputedFog = GLI_BIG_GLOBALS->p_stActiveFog;
     }
 
     vertex = p_stGlobaleMT->GLI_TurnedScaledDisplecedPoint;

@@ -10,9 +10,7 @@
 #include "HIE/HieSpObj.h"
 #include "GAM/Actions/Specif/PC_SectInfo.h"
 #include "GAM/Specif/PC_SaveSlot.h"
-#if defined(RAYMAN2_USER_FOLDER)
 #include "GAM/GAM_userdir.h"
-#endif
 #include "ERM/CpaError.h"
 #include "TMR/TMR.h"
 #include "GLI/Camera.h"
@@ -43,9 +41,7 @@ void fn_vReinitEngineClock(void)
 #include "SAI/SAI.h"
 #include "FIL/FIL_Pub.h"
 #include "FIL/Specif/PC_File.h"
-#if defined(RAYMAN2_RUMBLE)
 #include "GAM/Specif/Rumble.h"
-#endif /* RAYMAN2_RUMBLE */
 
 /* 0x0049F394 */
 char g_cCDROM = 0;
@@ -132,10 +128,6 @@ tdeEngineMode fn_eGetEngineMode(void)
 /* 0x00404C70 */
 long __cdecl fn_lAToI(char *szString)
 {
-	if ((szString[0]<'0'&&szString[0]>'9')&&szString[0]!='+'&&szString[0]!='-')
-	{
-		M_GameFatalError(E_uwGameAToIBadEntry);
-	}
 	return (atoi(szString));
 }
 
@@ -454,8 +446,6 @@ void fn_vCreateGameViewPortCamera(void)
 	GLI_xSetViewportCamera( g_stEngineStructure.hGLDDevice,g_stEngineStructure.hGLDViewport,g_stEngineStructure.p_stGameViewportCamera);
 }
 
-unsigned char g_bChangeMapRequested=0;
-
 void fn_vInitAveragePositionDatasIfNecessary(MS_tdxHandleToCineinfo _hCineinfo);
 
 /* 0x004054D0 */
@@ -480,9 +470,7 @@ void __cdecl GAM_fn_vAskToChangeLevel(char *szNewLevelName, ACP_tdxBool _bAskFor
         fn_vReInitAllDynamicActors();
         g_bReInitAllDynamicActors = 0;
     }
-#if defined(RAYMAN2_RUMBLE)
     GAM_fn_vStopRumble();   /* the Dreamcast stops its pack at each level change request */
-#endif /* RAYMAN2_RUMBLE */
 
     strcpy(szLevelPart, szNewLevelName);
     p_szSep = strchr(szLevelPart, '$');
@@ -506,15 +494,13 @@ void __cdecl GAM_fn_vAskToChangeLevel(char *szNewLevelName, ACP_tdxBool _bAskFor
         {
 
             lSubMap = fn_lAToI(p_szSep);
-            if (lSubMap != GAM_M_GetSubMap(fn_lGetSubMapNumber()))
+            if ((unsigned long)lSubMap != GAM_M_GetSubMap(fn_lGetSubMapNumber()))
             {
                 /* 0x405598 */
                 p_stSO = g_stEngineStructure.g_hMainActor;
                 /* 0x4055AA */
                 p_szSepEntry = strchr(p_szSep + 1, '$');
-                lEntry = (long)p_szSepEntry;
-                if (lEntry != 0)
-                    lEntry = fn_lAToI(p_szSepEntry + 1);
+                lEntry = (p_szSepEntry != NULL) ? fn_lAToI(p_szSepEntry + 1) : 0;
                 p_stPosition = GAM_fn_hGetSubMapPosition(lSubMap, lEntry);
                 if (p_stPosition != NULL)
                 {
@@ -591,9 +577,6 @@ void __cdecl GAM_fn_vSetEngineInLevelMode(void)
 #include "MMG/CpaMmg.h"
 #  define GLILOAD_ERR_MSG    "Graphics Dll not found, run install"  /* 0x0049f3c8 */
 #  define GLILOAD_ERR_TITLE  "Setup problem"                        /* 0x0049f3ec */
-#define GAM_PC_M_vNop8 \
-    __asm _emit 0x90 __asm _emit 0x90 __asm _emit 0x90 __asm _emit 0x90 \
-    __asm _emit 0x90 __asm _emit 0x90 __asm _emit 0x90 __asm _emit 0x90
 void GAM_fn_vGetDataDirectoryInStartPrgIni(void);
 #include "GLI/Init_Gli.h"
 #include "GAM/Specif/PC_GameITF.h"
@@ -604,9 +587,6 @@ static char GAM_PC_c_szGliLoadErrTitle[] = GLILOAD_ERR_TITLE;   /* 0x0049F3EC */
 
 long __cdecl GLI_fnl_InitDll(void);
 
-#ifdef RAYMAN2_NO_PROTECTION
-/* Only the protection gate needs the naked body below (label addresses, room for a decrypted
-   body); without it the function is plain C. */
 void __cdecl GAM_fn_vTreatExeParameters(void)
 {
     g_cIsLevelOk = 0;
@@ -618,87 +598,23 @@ void __cdecl GAM_fn_vTreatExeParameters(void)
     }
     GAM_fn_vGetDataDirectoryInStartPrgIni();
 }
-#else
-void *GAM_PC_g_pvGliLoadResume;   /* 0x00511414 */
-void *GAM_PC_g_pvGliLoadExit;     /* 0x00511334 */
-
-__declspec(naked) void __cdecl GAM_fn_vTreatExeParameters(void)
-{
-    __asm {
-        push    ebp
-        mov     ebp, esp
-        sub     esp, 0x28
-#ifndef RAYMAN2_NO_PROTECTION   /* protection gate */
-        mov     eax, dword ptr [SNA_g_lProtectionGate]
-        test    eax, eax
-        je      L_gate
-        mov     dword ptr [GAM_PC_g_pvGliLoadResume], offset L_body
-        mov     dword ptr [GAM_PC_g_pvGliLoadExit], offset L_epi
-        mov     esp, ebp
-        pop     ebp
-        ret
-L_gate:
-#endif /* RAYMAN2_NO_PROTECTION */
-        push    edi
-        mov     byte ptr [g_cIsLevelOk], 0
-#ifndef RAYMAN2_NO_PROTECTION   /* room for a decrypted body */
-L_body:
-        GAM_PC_M_vNop8 GAM_PC_M_vNop8 GAM_PC_M_vNop8 GAM_PC_M_vNop8 GAM_PC_M_vNop8
-        GAM_PC_M_vNop8 GAM_PC_M_vNop8 GAM_PC_M_vNop8 GAM_PC_M_vNop8 GAM_PC_M_vNop8
-        GAM_PC_M_vNop8 GAM_PC_M_vNop8 GAM_PC_M_vNop8
-        __asm _emit 0x90 __asm _emit 0x90
-L_epi:
-#endif /* RAYMAN2_NO_PROTECTION */
-        push    0
-        call    SNA_fn_vSetLoadDscType
-        add     esp, 4
-        call    GLI_fnl_InitDll
-        test    eax, eax
-        jne     L_ok
-        push    (MB_ICONERROR|MB_TOPMOST)
-        push    offset GAM_PC_c_szGliLoadErrTitle
-        push    offset GAM_PC_c_szGliLoadErrMsg
-        call    Erm_fn_iMessageBox
-        add     esp, 3*4
-        call    GLI_FatalExitOrSleep
-L_ok:
-        call    GAM_fn_vGetDataDirectoryInStartPrgIni
-        pop     edi
-        mov     esp, ebp
-        pop     ebp
-        ret
-    }
-}
-#endif /* RAYMAN2_NO_PROTECTION */
 #include "FIL/Specif/PC_Ini.h"
 #  define GLI_PC_UBIINI_NAME  "\\Ubi.ini"
 
 void GAM_fn_vReadStringInUbiIniFile( char *_szKey, char *_szID, unsigned long _ulSize, char *_szBuffer )
 {
     char acPath[260];
-#if defined(RAYMAN2_USER_FOLDER)
     strcpy(acPath, GAM_fn_szGetUserFolder(GAM_C_lUserIni));
-#elif !defined(RAYMAN2_LOCAL_UBIINI)
-    GetWindowsDirectoryA(acPath, sizeof(acPath));
-#else
-    strcpy(acPath, ".");
-#endif
     strcat(acPath, GLI_PC_UBIINI_NAME);
-    FIL_PC_M_ulGetProfileString(_szKey, _szID, _szBuffer, _szBuffer, _ulSize, acPath);
+    FIL_fn_ulGetProfileString(_szKey, _szID, _szBuffer, _szBuffer, _ulSize, acPath);
 }
 
 void GAM_fn_vWriteStringInUbiIniFile( char *_szKey, char *_szID, char *_szBuffer )
 {
     char acPath[260];
-#if defined(RAYMAN2_USER_FOLDER)
     strcpy(acPath, GAM_fn_szGetUserFolder(GAM_C_lUserIni));
-#elif !defined(RAYMAN2_LOCAL_UBIINI)
-    GetWindowsDirectoryA(acPath, sizeof(acPath));
-#else
-    strcpy(acPath, ".");
-#endif
     strcat(acPath, GLI_PC_UBIINI_NAME);
-    FIL_PC_M_bWriteProfileString(_szKey, _szID, _szBuffer, acPath);
+    FIL_fn_bWriteProfileString(_szKey, _szID, _szBuffer, acPath);
 }
 #  define UBIINI_FILE        "\\Ubi.ini"        /* 0x0049f40c */
 #  define UBIINI_SEC_GLI     "Rayman2"          /* 0x0049f2f0 */
@@ -729,13 +645,9 @@ extern void GLI_fnv_SetModeByString( char *);
 
 void          __cdecl GLI_fnv_SetDllName(const char *name); /* 0x00504564 */
 
-#ifdef RAYMAN2_FIX_BUGS
 /* FIX(BUGS.md#13) */
 /* the RAYMAN2 section values are read into the 256-byte szValue: pass its size */
 #  define UBIINI_C_GameValueSize   (sizeof(szValue) - 1)
-#else
-#  define UBIINI_C_GameValueSize   MAX_PATH
-#endif /* RAYMAN2_FIX_BUGS */
 /* 0x00405a30 */
 void GAM_fn_vReadUbiIniFileForGame(void)
 {
@@ -743,30 +655,24 @@ void GAM_fn_vReadUbiIniFileForGame(void)
     char szValue[256];
     char szIniPath[260];
 
-#if defined(RAYMAN2_USER_FOLDER)
     strcpy(szIniPath, GAM_fn_szGetUserFolder(GAM_C_lUserIni));
-#elif !defined(RAYMAN2_LOCAL_UBIINI)
-    GetWindowsDirectoryA(szIniPath, MAX_PATH);
-#else
-    strcpy(szIniPath, ".");
-#endif
     strcat(szIniPath, UBIINI_FILE);                              /* 0x0049f40c */
 
     /* 0x4a6abc */
-    FIL_PC_M_ulGetProfileString(UBIINI_SEC_GLI, UBIINI_K_DLLFILE, UBIINI_EMPTY, szValue, sizeof(szValue) - 1, szIniPath);
+    FIL_fn_ulGetProfileString(UBIINI_SEC_GLI, UBIINI_K_DLLFILE, UBIINI_EMPTY, szValue, sizeof(szValue) - 1, szIniPath);
     GLI_fnv_SetDllFileName(szValue);   /* 0x00421e60 */
-    FIL_PC_M_ulGetProfileString(UBIINI_SEC_GLI, UBIINI_K_DLL, UBIINI_EMPTY, szValue, sizeof(szValue) - 1, szIniPath);
+    FIL_fn_ulGetProfileString(UBIINI_SEC_GLI, UBIINI_K_DLL, UBIINI_EMPTY, szValue, sizeof(szValue) - 1, szIniPath);
     GLI_fnv_SetDllName(szValue);   /* 0x00421e80 */
-    FIL_PC_M_ulGetProfileString(UBIINI_SEC_GLI, UBIINI_K_DRIVER, UBIINI_EMPTY, szValue, sizeof(szValue) - 1, szIniPath);
+    FIL_fn_ulGetProfileString(UBIINI_SEC_GLI, UBIINI_K_DRIVER, UBIINI_EMPTY, szValue, sizeof(szValue) - 1, szIniPath);
     GLI_fnv_SetDriverName(szValue);     /* 0x00421eb0 */
-    FIL_PC_M_ulGetProfileString(UBIINI_SEC_GLI, UBIINI_K_DEVICE, UBIINI_EMPTY, szValue, sizeof(szValue) - 1, szIniPath);
+    FIL_fn_ulGetProfileString(UBIINI_SEC_GLI, UBIINI_K_DEVICE, UBIINI_EMPTY, szValue, sizeof(szValue) - 1, szIniPath);
     GLI_fnv_SetDeviceName(szValue);     /* 0x00421ee0 */
-    FIL_PC_M_ulGetProfileString(UBIINI_SEC_GLI, UBIINI_K_MODE, UBIINI_EMPTY, szValue, sizeof(szValue) - 1, szIniPath);
+    FIL_fn_ulGetProfileString(UBIINI_SEC_GLI, UBIINI_K_MODE, UBIINI_EMPTY, szValue, sizeof(szValue) - 1, szIniPath);
     GLI_fnv_SetModeByString(szValue);           /* 0x00421f10 */
-    FIL_PC_M_ulGetProfileString(UBIINI_SEC_GLI, UBIINI_K_TEXMEM, UBIINI_D_AGP, szValue, sizeof(szValue) - 1, szIniPath);
+    FIL_fn_ulGetProfileString(UBIINI_SEC_GLI, UBIINI_K_TEXMEM, UBIINI_D_AGP, szValue, sizeof(szValue) - 1, szIniPath);
     GLI_PC_fn_vParseTexturesMemIni(szValue);    /* 0x00424ef0 */
 
-    FIL_PC_M_ulGetProfileString(UBIINI_SEC_GAME, UBIINI_K_PARTRATE, UBIINI_D_MEDIUM, szValue, UBIINI_C_GameValueSize, szIniPath);
+    FIL_fn_ulGetProfileString(UBIINI_SEC_GAME, UBIINI_K_PARTRATE, UBIINI_D_MEDIUM, szValue, UBIINI_C_GameValueSize, szIniPath);
     if (_stricmp(szValue, UBIINI_V_NULL) == 0)                   /* 0x0049f450 */
         GAM_PC_fn_vMSPrtSrcSetParticuleRate(0.0f);   /* 0x00414e70 */
     if (_stricmp(szValue, UBIINI_V_LOW) == 0)                    /* 0x0049f44c */
@@ -777,9 +683,9 @@ void GAM_fn_vReadUbiIniFileForGame(void)
         GAM_PC_fn_vMSPrtSrcSetParticuleRate(3.0f);
 
     /* 0x0049f430 */
-    FIL_PC_M_ulGetProfileString(UBIINI_SEC_GAME, UBIINI_K_SOUNDHD, UBIINI_D_ZERO, szValue, UBIINI_C_GameValueSize, szIniPath);
+    FIL_fn_ulGetProfileString(UBIINI_SEC_GAME, UBIINI_K_SOUNDHD, UBIINI_D_ZERO, szValue, UBIINI_C_GameValueSize, szIniPath);
     sscanf(szValue, "%d", (int *)&GAM_PC_g_lSoundOnHD);
-    FIL_PC_M_ulGetProfileString(UBIINI_SEC_GAME, UBIINI_K_COMPLETE, UBIINI_D_ONE, szValue, UBIINI_C_GameValueSize, szIniPath);
+    FIL_fn_ulGetProfileString(UBIINI_SEC_GAME, UBIINI_K_COMPLETE, UBIINI_D_ONE, szValue, UBIINI_C_GameValueSize, szIniPath);
     sscanf(szValue, "%d", (int *)&GAM_PC_g_lComplete);
 }
 
@@ -791,9 +697,7 @@ void fn_vSetEngineInPaused(void)
     g_stEngineStructure.bEngineIsInPaused = 1;
     g_lCurrentFrameSave = HIE_gs_lCurrentFrame;
     fn_vSaveEngineClock();
-#if defined(RAYMAN2_RUMBLE)
     GAM_fn_vStopRumble();   /* the Dreamcast stops its pack at the pause */
-#endif /* RAYMAN2_RUMBLE */
 }
 
 void fn_vResetEngineFromPaused(void)

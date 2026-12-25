@@ -12,6 +12,7 @@
 #include "ERM/CpaError.h"
 #include "GLI/Init_Gli.h"
 #include "GLI/Specif/PC_InitGli.h"
+#include "GLI/Specif/GLI_Drivers.h"
 #include "GAM/Specif/PC_GameITF.h"
 
 long g_lTextureMode = 6;   /* 0x004a077c */
@@ -144,15 +145,6 @@ void __cdecl GLI_fn_vCloseBigFileTextures(void)
     FIL_fn_vCloseConcatFile(&GLI_g_hConcatTexturesFile);  /* 0x00493590 */
 }
 
-static long gli_ftol_truncate(float xVal)
-{
-    long  lResult;
-    short uwOldCW, uwTrunCW;
-    uwOldCW = uwTrunCW = 0;
-    lResult = (long)xVal;
-    return lResult;
-}
-
 static __inline uint32_t GLI_AveragePair32(uint32_t ulA, uint32_t ulB)
 {
     return ((ulB >> 1) & GLI_HALF_SUM_MASK_32) +
@@ -201,6 +193,9 @@ static __inline uint32_t GLI_AveragePair32(uint32_t ulA, uint32_t ulB)
 long GLI_gs_lConvertBufferMipMappingSizeInBytes;
 
 #include "GLI/mater_st.h"
+#ifdef RAYMAN2_DREAMCAST_LEVELS
+#include "GLI/GLI_pvrtex.h"
+#endif /* RAYMAN2_DREAMCAST_LEVELS */
 
 void __cdecl GLI_vResetNZProperties(uint32_t *pPixels,
                               int lHeight,
@@ -523,12 +518,10 @@ void __cdecl GLI_vDivideBitmapSurfaceBy2Palette(unsigned char *pIndexBuffer,
     p_ucNext = pIndexBuffer + lStride;
     p_ucDst = pIndexBuffer;
     p_ucEnd = pIndexBuffer + lHeight * lStride;
-#ifdef RAYMAN2_FIX_BUGS
     /* FIX(BUGS.md#25) */
     /* a first pixel with no palette entry near enough keeps its own index (retail: a register's
        leftover) */
     ulBest = *pIndexBuffer;
-#endif /* RAYMAN2_FIX_BUGS */
     while (p_ucCur < p_ucEnd)
     {
         p_ucEndRow = p_ucCur + lStride;
@@ -553,7 +546,7 @@ void __cdecl GLI_vDivideBitmapSurfaceBy2Palette(unsigned char *pIndexBuffer,
 
             xMin = 10000.0f;
             ulIndex = 0;
-            for (p_xPal = &a_xPal[0][0]; p_xPal < &a_xPal[256][0]; )
+            for (p_xPal = &a_xPal[0][0]; p_xPal < &a_xPal[0][0] + 256 * 3; )
             {
                 xDiff = a_xSum[0] - *p_xPal++;
                 xDist = xDiff * xDiff;
@@ -707,18 +700,21 @@ void __cdecl GLI_xLoadTextureTGA(struct GLI_tdstTexture_ *p_stTexture, char *p_s
                     pBuffer[i] = ((uint32_t *)p_vPalette)[*p_ucSrc++];
 
                 TMP_fn_vFree(&p_vPalette);
-#ifdef RAYMAN2_FIX_BUGS
                 /* FIX(BUGS.md#26) */
                 /* the texture no longer points at the freed palette */
                 p_stTexture->p_vColorTable = NULL;
-#endif /* RAYMAN2_FIX_BUGS */
             }
         }
         else
         {
             Erm_M_UpdateLastError(GEO, C_ucErmDefaultChannel, E_uwGEOCanNotloadBitmap, C_lErmNoDebugData, C_ucErmOpenInfoWindow, C_ucAllowStopForDebug, p_szFileName);
         }
-        FIL_fn_vFreeBMP(&stGF.p_ucBitMap);
+        {
+            /* the header is packed: its pointer may lie unaligned */
+            unsigned char *p_ucBitMap = stGF.p_ucBitMap;
+
+            FIL_fn_vFreeBMP(&p_ucBitMap);
+        }
     }
 }
 
@@ -769,13 +765,9 @@ void __cdecl GLI_xLoadTextureBMP(struct GLI_tdstTexture_ *p_stTexture, char *p_s
             p_stTexture->p_vColorTable = TMP_fnp_vMalloc(256 * 4);
             memcpy(p_stTexture->p_vColorTable, p_ucBitMap, 256 * 4);
 
-#ifdef RAYMAN2_FIX_BUGS
             /* FIX(BUGS.md#27) */
             /* one byte per index (retail copied eight times as many) */
             memcpy(pBuffer, p_ucBitMap + 256 * 4, p_stTexture->uwWidth * p_stTexture->uwHeight);
-#else
-            memcpy(pBuffer, p_ucBitMap + 256 * 4, p_stTexture->uwWidth * p_stTexture->uwHeight * ucBpp);
-#endif /* RAYMAN2_FIX_BUGS */
         }
         else
         {
@@ -940,7 +932,7 @@ void __cdecl GLI_vComputeTextures(void)
 /* 0x004269A0 */
 void __cdecl GLI_vUnloadTexture(void)
 {
-    (*GLI_DRV_vUnLoadTextures)();
+    GLI_DRV_g_vUnLoadTextures();
 }
 
 /* 0x004269B0 */
@@ -949,7 +941,6 @@ void __cdecl GLI_vAllocLoadingBloc(void)
     GLI_gs_lConvertBufferMipMappingSizeInBytes = GLI_lGetBigestSizeOfTexture();
     if (GLI_gs_lConvertBufferMipMappingSizeInBytes != 0) {
         GLI_gs_p_ConvertBufferMipMapping = TMP_fnp_vMalloc(GLI_gs_lConvertBufferMipMappingSizeInBytes);
-        (*GLI_g_pfn_SetCommonData)("ConvertBufferMipMapping", GLI_gs_p_ConvertBufferMipMapping);
     }
 }
 
@@ -967,7 +958,7 @@ void __cdecl GLI_vDownLoadTexture(int bReload)
     GLI_vAllocLoadingBloc();
     FIL_fn_vInitGlobalHandleToFileInConcatFile();
     GLI_g_ulNumberOfLoadedTexture = 0;
-    (*GLI_DRV_vDownLoadTextures)(0, GLI_lGetTextureMode(), bReload);
+    GLI_DRV_g_vDownLoadTextures(0, GLI_lGetTextureMode(), bReload);
     GLI_vUnAllocLoadingBloc();
     FIL_fn_vFreeGlobalHandleToFileInConcatFile();
 }

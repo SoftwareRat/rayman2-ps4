@@ -10,8 +10,6 @@
 #ifndef _U_SCRIPT_H_
 #define _U_SCRIPT_H_
 
-#if defined(LINUX)
-
 /* the C library's declarations first: names below take the place of some */
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,6 +19,7 @@
 #include <alloca.h>
 #include <stdint.h>
 #include <time.h>
+#include <utime.h>
 
 /* path size of the shared structures (GAM/GamOpt.h); the Microsoft C
  * runtime's _MAX_PATH, so the structures keep the Windows layout */
@@ -57,6 +56,12 @@ extern int LDR_fn_iRand( void );
 extern void LDR_fn_vSeedRand( unsigned int uiSeed );
 #define rand                        LDR_fn_iRand
 #define srand                       LDR_fn_vSeedRand
+
+/* stdlib.h: elements that compare equal end in the order the Microsoft C
+ * runtime leaves them in. The camera sorts its candidate positions by rounded
+ * weights (AI/CAM_Vis.c), many of them equal, and takes the first that fits */
+extern void LDR_fn_vQuickSort( void *p_vBase, size_t ulNb, size_t ulSize, int (*pfn_iCompare)( const void *, const void * ) );
+#define qsort                       LDR_fn_vQuickSort
 
 /* stdio.h: the arguments are read before the buffer is written, so the
  * buffer may also be an argument (sprintf( p, "%s%02d", p, i ): undefined in
@@ -148,10 +153,6 @@ struct _finddata32_t
     char            name[260];
 };
 
-extern intptr_t _findfirst32( const char *szPattern, struct _finddata32_t *p_stFind );
-extern int _findnext32( intptr_t hFind, struct _finddata32_t *p_stFind );
 extern int _chmod( const char *szPath, int iMode );
-
-#endif /* LINUX */
 
 #endif /*_U_SCRIPT_H_*/

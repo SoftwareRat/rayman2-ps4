@@ -12,29 +12,9 @@
 #include "IPT/IPT_Hdl.h"
 #include "AI/GSParam.h"
 
-#if defined(__DEBUG_AI__)
-#define M_VerifyNbParamAction(p_stTree, NParam) \
-	if (fn_ucGetTreeNbParam((p_stTree)) != NParam) \
-    { \
-		M_AIFatalError(E_uwAIFatalWrongParamAction); \
-	}
-
-#define M_VerifyTypeOfParamAction(p_stParam, eType) \
-	if (M_GetSetParam_Type(p_stParam) != eType) \
-    { \
-		M_AIFatalError(E_uwAIFatalWrongTypeParamAction); \
-	}
-
-#define M_Verify2TypesOfParamAction(p_stParam, eType1, eType2) \
-	if ( (M_GetSetParam_Type(p_stParam) != eType1) && (M_GetSetParam_Type(p_stParam) != eType2) ) \
-    { \
-		M_AIFatalError(E_uwAIFatalWrongTypeParamAction); \
-	}
-#else
 #define M_VerifyNbParamAction(p_stTree, NParam)
 #define M_VerifyTypeOfParamAction(p_stParam, eType)
 #define M_Verify2TypesOfParamAction(p_stParam, eType1, eType2)
-#endif
 
 #include "AI/EnumType.h"
 
@@ -57,36 +37,17 @@ typedef struct tdstNodeInterpret_
     union tduIdInterpret_           uId;
 	union tduGetSetParamForNode_ uParam;
   }
-#if defined(U64) || defined(NITRO)
-  uDummy
-#endif
   ;
 
-#if defined(__DEBUG_AI__)
-  enum tdeTypeInterpret_     eType;
-#endif
-#if defined(OPTIMIZE_SWAP_PARAMETER)
   unsigned short             uwNodeToSkip;
-#endif
   unsigned char              ucDepth;
-#if !defined(__DEBUG_AI__)
   unsigned char eType;
-#endif
-#if defined(ACTIVE_AIDEBUG)
-	ACP_tdxBool              bBreakPoint;
-#endif
 
 } tdstNodeInterpret;
 
-#if defined(OPTIMIZE_NB_NODES)
 	#define M_GetNbNodeInterpret(p_Tree)        fn_uwGetNbNodeInterpret((p_Tree))
     #define M_SetNbNodeInterpret(p_Tree, NNode)
 	#define M_GetNodeInterpret(p_Tree)          ((p_Tree)->p_stNodeInterpret)
-#else
-	#define M_GetNbNodeInterpret(p_Tree)        ((p_Tree)->uwNbNode)
-    #define M_SetNbNodeInterpret(p_Tree, NNode) (M_GetNbNodeInterpret(p_Tree)=(NNode))
-	#define M_GetNodeInterpret(p_Tree)          ((p_Tree)->p_stNodeInterpret)
-#endif
 #define M_GetNodeInterpretN(p_Tree, NNode)  (&(M_GetNodeInterpret(p_Tree)[NNode]))
 
 #define M_GetMacroInitTree(p_stMacro)		((p_stMacro)->p_stInitTree)
@@ -125,13 +86,8 @@ typedef struct tdstNodeInterpret_
 
 #define M_DepthInterpret(p_Tree)           ((p_Tree)->ucDepth)
 
-#if defined(__DEBUG_AI__)
-#define M_GetTypeInterpret(p_Tree)         ((p_Tree)->eType)
-#define M_SetTypeInterpret(p_Tree,n)       ((p_Tree)->eType)=(enum tdeTypeInterpret_) (n)
-#else
 #define M_GetTypeInterpret(p_Tree)         (enum tdeTypeInterpret_) ((p_Tree)->eType)
 #define M_SetTypeInterpret(p_Tree,n)       ((p_Tree)->eType)=(unsigned char) (n)
-#endif
 
 #define M_NodeToSkip(p_Tree)               ((p_Tree)->uwNodeToSkip)
 
@@ -180,16 +136,10 @@ typedef struct tdstNodeInterpret_
 typedef struct tdstTreeInterpret_
 {
 	struct tdstNodeInterpret_ *p_stNodeInterpret;
-#if !defined(OPTIMIZE_NB_NODES)
-	unsigned short uwNbNode;
-#endif
 } tdstTreeInterpret;
 
 typedef struct tdstMacro_
 {
-#if defined(__DEBUG_AI__)
-	char					  szName[256];
-#endif
 	struct tdstTreeInterpret_ *p_stInitTree;
 	struct tdstTreeInterpret_ *p_stCurrentTree;
 } tdstMacro;
@@ -202,18 +152,9 @@ typedef struct tdstListOfMacro_
 
 typedef struct tdstComport_
 {
-#if defined(__DEBUG_AI__)
-	char					  szName[256];
-#endif
     struct tdstTreeInterpret_ *p_stRules;
 
 	struct tdstTreeInterpret_ *p_stSchedule;
-
-#ifndef D_THROW_CFAST_AI
-
-	long					CFast_lMyIndex;
-
-#endif
 
     unsigned char ucNbRules;
 } tdstComport;
@@ -222,12 +163,8 @@ typedef struct tdstScriptAI_
 {
   struct tdstComport_         *p_stComport;
   unsigned long               ulNbComport;
-#if defined(WIN64)
     /* an address before the first init: as wide as a pointer */
-    unsigned __int64 ulNoComportInitDefault;
-#else /* WIN64 */
-  unsigned long               ulNoComportInitDefault;
-#endif /* WIN64 */
+    uintptr_t ulNoComportInitDefault;
   unsigned char               ucActionTableNbEntry;
 } tdstScriptAI;
 
@@ -239,12 +176,8 @@ typedef struct tdstIntelligence_
 
 	struct tdstComport_       *p_stPrevComport;
 	struct tdstActionTable_   *p_stActionTable;
-#if defined(WIN64)
     /* an address before the first init: as wide as a pointer */
-    unsigned __int64 ulNoComportInit;
-#else /* WIN64 */
-    unsigned long             ulNoComportInit;
-#endif /* WIN64 */
+    uintptr_t ulNoComportInit;
 } tdstIntelligence;
 
 /* 0x00481060 */

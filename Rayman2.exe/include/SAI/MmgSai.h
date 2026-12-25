@@ -11,7 +11,6 @@
 
 
 #undef EXTERN
-#undef extern
 #if !defined(D_SAI_Input_VariableDefine)
 #define EXTERN extern
 #else
@@ -41,8 +40,6 @@ EXTERN unsigned char SAI_g_ucMemoryBlockUsed;
 
 #define M_SAIChooseMemoryBlock() Mmg_M_SetModeAlloc4Ch(SAI,(unsigned char)SAI_g_ucMemoryBlockUsed,C_ucMmgDefaultChannel)
 
-
-#if !defined(U64) && !defined(NITRO)
 #define M_SAIAlloc(Var, cast, ucSize)\
 {\
 	M_SAIChooseMemoryBlock();\
@@ -64,6 +61,5 @@ EXTERN unsigned char SAI_g_ucMemoryBlockUsed;
  Mmg_fn_vFree4Ch(p_cAdr,C_ucMmgDefaultChannel);\
  p_cAdr=NULL; \
 }
-#endif
 
 #endif

@@ -3,14 +3,9 @@
 #include "GLD/Specif/DevVpt.h"
 #include "GLI/PixFmt.h"
 #include <string.h>
-#ifdef RAYMAN2_FIX_BUGS
 #include <stdlib.h>
-#endif /* RAYMAN2_FIX_BUGS */
 
-#ifdef WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#endif
+#include "cpa_std.h"
 
 #define GLI_PC_C_lMaxDefinedPixelFormat 16
 static GLD_tdstPixelFormat GLD_g_aDEFstDefinedPixelFormats[GLI_PC_C_lMaxDefinedPixelFormat] = {
@@ -92,7 +87,7 @@ void __cdecl GLD_vCompressLineAddToDestAA(float *p_xTable, float *p_xOut,
 {
     float xStep;
     float xPos;
-    float xPrevPos;
+    float xPrevPos = 0.0f;
     float xFactor;
     float xRed, xGreen, xBlue;
     float xFrac;
@@ -201,10 +196,10 @@ ACP_tdxBool __cdecl GLD_bGetPixelFormatOfDevice(GLD_tdpstPixelFormat p_stDstPixe
 {
     (void)hVP;
     if (GLD_pGetDevice(hDev) == NULL) {
-        return 0;
+        return FALSE;
     }
     GLD_vSetDefinedPixelFormat(p_stDstPixelFormat, (ACP_tdxIndex)GLI_g_stCaps.ucPrimarySurfacePixelFormat);
-    return 1;
+    return TRUE;
 }
 void __cdecl GLD_vBitmapConvert16bPixelFormat(GLD_tdpstPixelFormat p_stDstPixelFormat,
                                               GLD_tdpstPixelFormat p_stSrcPixelFormat,
@@ -297,12 +292,10 @@ void __cdecl GLD_vBitmapConvert24bTo16bPixelFormatAndFiltre(unsigned short *p_us
     float xBlueTop, xGreenTop, xRedTop;
     float xBlueBottom, xGreenBottom, xRedBottom;
 
-#if defined(RAYMAN2_PERFORMANCE)
     /* The source column lX * lWSrc / lWDst is the same for every row: it is kept as a quotient and
        a remainder that follow the product, so a row needs no division per pixel. Same integers, the
-       float operations are unchanged (RAYMAN2_PERFORMANCE, docs/PLAN.md Performance). */
+       float operations are unchanged (docs/PLAN.md Performance). */
     long lColQuot, lColRest;
-#endif /* RAYMAN2_PERFORMANCE */
     lWSrc--;
     lHSrc--;
     xStepX = MTH_M_xDiv((float)lWSrc, (float)lWDst);
@@ -311,19 +304,13 @@ void __cdecl GLD_vBitmapConvert24bTo16bPixelFormatAndFiltre(unsigned short *p_us
     {
         lSrcY = lY * lHSrc / lHDst;
         xFracY = xPosY - (float)lSrcY;
-#if defined(RAYMAN2_PERFORMANCE)
         lColQuot = 0;
         lColRest = 0;
-#endif /* RAYMAN2_PERFORMANCE */
         for (lX = 0, xPosX = 0.0f; lX < lWDst; lX++, xPosX += xStepX)
         {
-#if defined(RAYMAN2_PERFORMANCE)
             lSrcX = lColQuot;
             for (lColRest += lWSrc; lColRest >= lWDst; lColRest -= lWDst)
                 lColQuot++;
-#else
-            lSrcX = lX * lWSrc / lWDst;
-#endif /* RAYMAN2_PERFORMANCE */
             xFracX = xPosX - (float)lSrcX;
             p_ucSrc = p_ucSrcBuffer + ((lWSrc + 1) * lSrcY + lSrcX) * 3;
             xRed1 = (float)*p_ucSrc;
@@ -358,18 +345,12 @@ void __cdecl GLD_vBitmapConvert24bTo16bPixelFormatAndFiltre(unsigned short *p_us
 void __cdecl GLD_fn_vBlitStretched16b(long lWDst, long lHDst, unsigned short *pusBufferDst, long lPitch, long lWSrc, long lHSrc, unsigned short *pusBufferSrc)
 {
     unsigned short *pusDst = pusBufferDst;
-#ifdef RAYMAN2_FIX_BUGS
     /* FIX(BUGS.md#12) */
     long           *alYMap;
     long           *alXMap;
-#else
-    long            alYMap[0x800];
-    long            alXMap[0x800];
-#endif /* RAYMAN2_FIX_BUGS */
     long            lX;
     long            lY;
 
-#ifdef RAYMAN2_FIX_BUGS
     /* FIX(BUGS.md#12) */
     /* One table entry per destination column and row, instead of 2048 of each on the stack. */
     if (lHDst <= 0)
@@ -378,7 +359,6 @@ void __cdecl GLD_fn_vBlitStretched16b(long lWDst, long lHDst, unsigned short *pu
     if (alYMap == NULL)
         return;
     alXMap = alYMap + lHDst;
-#endif /* RAYMAN2_FIX_BUGS */
     for (lX = 0; lX < lWDst; lX++)
         alXMap[lX] = (lX * lWSrc) / lWDst;
     for (lY = 0; lY < lHDst; lY++)
@@ -390,10 +370,8 @@ void __cdecl GLD_fn_vBlitStretched16b(long lWDst, long lHDst, unsigned short *pu
             *pusDst++ = pusBufferSrc[alYMap[lY] + alXMap[lX]];
         pusDst += lPitch - lWDst;
     }
-#ifdef RAYMAN2_FIX_BUGS
     /* FIX(BUGS.md#12) */
     free(alYMap);
-#endif /* RAYMAN2_FIX_BUGS */
 }
 
 unsigned char GLD_PC_g_a_ucRgbScanline[0x8000] = { 0 };        /* 0x004A72B8 */
@@ -475,7 +453,7 @@ void __cdecl GLD_vGetFrontBufferIn24BitsAA(
                 for (ulY = 0; ulY < lHeight; ulY++)
                 {
                     lIndex = (long)xPos;
-                    if (lIndex != ulPrevIndex)
+                    if ((unsigned long)lIndex != ulPrevIndex)
                     {
                         p_usSrc += lPitch;
                         ulPrevIndex = lIndex;

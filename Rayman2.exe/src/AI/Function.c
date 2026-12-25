@@ -85,7 +85,6 @@ struct WP_tdstWayPoint_;
 #include "AI/WPgraphe.h"
 
 #include "acp_opfi.h"
-#include "MMG/Specif/PC_Stub.h"
 #include "AI/AITools.h"
 
 /* 0x4B9C0C */
@@ -97,45 +96,6 @@ unsigned long g_ulCollideTimeCounter=0;
 #include "SPO/HieExt.h"
 
 void __cdecl fn_vReinitActors(HIE_tdxHandleToSuperObject hSuperObj);
-
-static void
-AI_fn_v_RayTestPersoAndStoreActorHit(HIE_tdstSuperObject *hCurrentPerso)
-{
-    HIE_tdstSuperObject *hSuperObjectHit = NULL;
-
-    if (HIE_bIntersectSegmentWithFirstSuperObject(
-            &g_stCollideParameterPoint,
-            &g_stCollideParameterVector,
-            hCurrentPerso,
-            &g_stCollideResultPoint,
-            &g_stCollideResultVector,
-            &hSuperObjectHit))
-    {
-        while (HIE_fn_bIsSuperObjectValid (hSuperObjectHit) && HIE_fn_ulGetSuperObjectType(hSuperObjectHit)!=HIE_C_ulActor)
-        {
-            hSuperObjectHit = HIE_fn_hGetSuperObjectFather(hSuperObjectHit);
-        }
-        if (hSuperObjectHit != NULL)
-            g_hSuperObjectHit = hSuperObjectHit;
-    }
-}
-
-static ACP_tdxBool
-AI_fn_b_PersoIsRayTarget(HIE_tdstSuperObject *hCurrentPerso,
-                        HIE_tdstSuperObject *hSender)
-{
-    if (hCurrentPerso == hSender)
-        return 0;
-
-    if ((fn_ulStandardGameGetCustomBitsSO(hCurrentPerso)
-         & GAM_C_CustBitRayHit) == 0)
-        return 0;
-
-    if (!fn_bf1StandardGameGetIsActive(M_GetMSHandle(hCurrentPerso, StandardGame)))
-        return 0;
-
-    return 1;
-}
 
 #include "SCT/Sector.h"
 
@@ -237,20 +197,7 @@ void fn_vInternGetZDxCenter( HIE_tdxHandleToSuperObject _hCharacter, GMT_tdxMask
 
 ACP_tdxBool __cdecl fn_vGetZoneCenter(ACP_tdxHandleOfObject _hGeoObj, MTH3D_tdstVector *_hZoneCenter);
 
-static void *AI_fr2_p_stGetMindOfSuperObj(HIE_tdstSuperObject *p_stPerso)
-{
-    return AI_M_stGetMindOfSuperObj(p_stPerso);
-}
-
 #define AI_FUNC_ulInfinitPlus   (0x7F7FFFF8u)
-
-static unsigned long AI_fn_ulQuickSqrtBits(float xSq)
-{
-    unsigned long ulBits = MTH_M_ulInterpretFloatAsLong(xSq);
-    return (unsigned long)
-        ((int)((((ulBits & 0x7f800000) + 0x3f800000) >> 1) & 0x7f800000)
-       + (int)MTH_g_a2048_fSquareRootTable[(ulBits & 0xffe000) >> 0xd]);
-}
 
 #include "AI/List.h"
 
@@ -285,7 +232,6 @@ tdstNodeInterpret *__cdecl fn_p_stEvalAlpha( HIE_tdxHandleToSuperObject p_SuperO
 #include "AI/AI_Struc.h"
 #include "AI/DsgMem.h"
 
-#ifdef RAYMAN2_NO_PROTECTION
 /* Copy protection removed. The AI functions of the original PC protection block
    (PRO_ExecuteVariable, ACT_ComputeProtectKey, MATH_Xor/.../MemoryValue, ACT_UpdateChecksum; the
    console versions of the engine have none of them) mark their calling actor as a protection
@@ -300,13 +246,6 @@ void __cdecl AI_fn_vSetProtectionActor(HIE_tdstSuperObject *p_SuperObjPerso)
             fn_ulStandardGameGetCustomBits(hStdGame) | GAM_C_CustBitProtection);
     }
 }
-#endif /* RAYMAN2_NO_PROTECTION */
-
-/* 0x0047AEB0 */
-typedef unsigned long (__cdecl *AI_tdpfnPcExecVar)(unsigned char *p_ucData, unsigned long *p_ulTable);
-
-unsigned long AI_PC_g_pvExecVarResume;   /* 0x00510E18 */
-unsigned long AI_PC_g_pvExecVarExit;     /* 0x00510C58 */
 
 tdstNodeInterpret *__cdecl fn_p_stEvalRGBA( HIE_tdxHandleToSuperObject p_SuperObjPerso, tdstNodeInterpret *p_stTree, tdstGetSetParam *p_stValue);
 
@@ -1236,35 +1175,21 @@ tdstNodeInterpret *__cdecl fn_p_stCode4TextAffiche(
                         float xScaleH = (float)g_stEngineStructure.stFixViewportAttr.dwHeight * AI_TA_xInv480;
 
                         HIE_fn_SO_vSetSuperimposedFlag(p_SuperObjPersoGenerated);
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
                         /* the retail compiler divides by the constant as a product by its
                          * inverse, the float 0.001 (MTH/MTH_def.h; docs/DEVIATIONS.md 63) */
                         xPosY = MTH_M_xMul( MTH_M_xLongToReal(lPosY), MTH_M_xConstFloatToReal(0.001f) ) ;
                         xPosZ = MTH_M_xMul( MTH_M_xLongToReal(lPosZ), MTH_M_xConstFloatToReal(0.001f) );
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-                        xPosY = MTH_M_xDiv( lPosY, MTH_M_xConstFloatToReal(1000.0f)) ;
-                        xPosZ = MTH_M_xDiv( lPosZ, MTH_M_xConstFloatToReal(1000.0f) );
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
                         if ( stStatus.cJustificationMode == 'c' )
                         {
                             xPosX = MTH_M_xDiv( MTH_M_xConstFloatToReal(500.0f), MTH_M_xConstFloatToReal(1000.0f) );
                             GLI_vGet3DVertexFromScreenPos( &g_stEngineStructure.stFixViewportAttr, &stVertex, xPosX, xPosY, xPosZ);
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
                             /* the retail compiler keeps the chain on the x87 stack (53 bits) and
                              * rounds once, at the store (MTH/MTH_def.h; docs/DEVIATIONS.md 85) */
                             stVertex.xX = (MTH_tdxReal)( ( (double)stVertex.xX - (double)stStatus.xScreenWidth * AI_TA_xHalf ) * xScaleW );
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-
-                            stVertex.xX = (stVertex.xX - stStatus.xScreenWidth * AI_TA_xHalf) * xScaleW;
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
                         }
                         else
                         {
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
                             xPosX = MTH_M_xMul( MTH_M_xLongToReal(lPosX), MTH_M_xConstFloatToReal(0.001f) ) ;
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-                            xPosX = MTH_M_xDiv( lPosX, MTH_M_xConstFloatToReal(1000.0f) ) ;
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
                             GLI_vGet3DVertexFromScreenPos( &g_stEngineStructure.stFixViewportAttr, &stVertex, xPosX, xPosY, xPosZ);
                         }
 
@@ -1546,9 +1471,7 @@ HIE_tdxHandleToSuperObject fn_hGetClosestPersoInSector(
 	SECT_tdxHandleOfElementLstCharacter hCharacterElement;
 	HIE_tdstSuperObject *hCharacterSO;
 	int j;
-#if !defined(_AI_EXCLUDE_NEVER_USED_)
   MTH_tdxReal xTmp;
-#endif
   MTH3D_tdstVector stVector;
   MS_tdxHandleToStandardGame hStdGame;
 
@@ -1569,8 +1492,6 @@ HIE_tdxHandleToSuperObject fn_hGetClosestPersoInSector(
 				POS_fn_vGetTranslationVector( HIE_fn_hGetSuperObjectGlobalMatrix( hCharacterSO ), &stVector );
 				if ( _xMask )
 					fn_vInternGetZDxCenter(hCharacterSO, _xMask, C_ucTypeZde, TRUE, &stVector);
-
-#if !defined(_AI_EXCLUDE_NEVER_USED_)
 
 				if ( _eFuncId == eFunc_PersoLePlusProche )
 		        {
@@ -1599,7 +1520,6 @@ HIE_tdxHandleToSuperObject fn_hGetClosestPersoInSector(
 					}
 				}
 				else
-#endif
 
 				{
 					MTH3D_tdstVector stTargetPosition;
@@ -1741,7 +1661,6 @@ void fn_vInternGetZDxCenter(
                     hGeoObj = PCS_fn_hGetZdeGeoObjOfPhysicalCollSet(hPhysicalCollideSet);
                     break;
 
-#if !defined(_AI_EXCLUDE_NEVER_USED_)
                 case C_ucTypeZdd:
                     hGeoObj = PCS_fn_hGetZddGeoObjOfPhysicalCollSet(hPhysicalCollideSet);
                     break;
@@ -1753,7 +1672,6 @@ void fn_vInternGetZDxCenter(
                 case C_ucTypeZdm:
                     hGeoObj = PCS_fn_hGetZdmGeoObjOfPhysicalCollSet(hPhysicalCollideSet);
                     break;
-#endif
 
                 default:
                     hGeoObj = NULL;
@@ -1852,11 +1770,9 @@ tdstNodeInterpret *__cdecl fn_p_stCode4PersoLePlusProche(
 
     ulCustomBitValue = M_ReturnParam_lValue(&stParam);
 
-#ifdef RAYMAN2_FIX_BUGS
     /* FIX(BUGS.md#23) */
     /* as the original engine structure: PersoLePlusProche passed it unset */
     p_stActorSighting = NULL;
-#endif /* RAYMAN2_FIX_BUGS */
 
     /* 0x00476960 */
     switch (eFuncId)
@@ -2511,7 +2427,6 @@ tdstNodeInterpret *__cdecl fn_p_stCloserWPInGraph(HIE_tdxHandleToSuperObject p_S
 		}
 		break;
 
-#if !defined(_AI_EXCLUDE_NEVER_USED_)
 	case eFunc_ReseauWPLePlusDansLAxe2:
 		M_EvalNextParameter( p_stValue );
 		lTypeOfWPToTest = (long)M_GetSetParam_CapsValue(p_stValue);
@@ -2593,8 +2508,6 @@ tdstNodeInterpret *__cdecl fn_p_stCloserWPInGraph(HIE_tdxHandleToSuperObject p_S
 		}
 		break;
 
-#endif
-
 	default:
 		break;
   }
@@ -2671,12 +2584,8 @@ tdstNodeInterpret *__cdecl fn_p_stTravelOnAGraph(
 			hWayPoint2 = (WP_tdhWayPoint) NULL;
 			if ( hListOfArc ) {
 
-#if defined(LINUX)
 				/* the 4-byte maximum (long has 8 bytes on x86_64 Linux: the cast below is negative there) */
 				long lBestWeight = 0x7fffffffL;
-#else /* LINUX */
-				long lBestWeight = (long) ( ((unsigned long) (1 << 31)) - 1 );
-#endif /* LINUX */
 				WP_tdHandleOfArc hElement;
 				LST2_M_DynamicForEachElementOf(&hListOfArc->m_hArc, hElement, lIndex) {
 
@@ -2903,7 +2812,8 @@ tdstNodeInterpret *__cdecl fn_p_stCapabilityFunction(
         ubf32Capabilities = 0;
     }
 
-    ubf32Capabilities = 1<<ucBitNumber;
+    /* the x86 shift counts modulo 32, the C one leaves 32 and more open */
+    ubf32Capabilities = 1UL << (ucBitNumber & 31);
 
     M_Full_GetSetParam_Caps(p_stValue, ubf32Capabilities);
 
@@ -3067,7 +2977,7 @@ tdstNodeInterpret *__cdecl fn_p_stTractionFactorFunction(
 			break;
   }
 
-  M_GetSetParam_ucValue(p_stValue) = ucTractionFactor;
+  M_GetSetParam_lValue(p_stValue) = ucTractionFactor;   /* FIX(BUGS.md#46) */
   M_GetSetParam_Type(p_stValue) = E_vt_0To255;
 
 	return(p_stTree);
@@ -3749,9 +3659,7 @@ tdstNodeInterpret *__cdecl fn_p_stGetCollidePoint(
             {
                 p_stObstacle = DNM_M_p_stReportGetGround(p_stDynamReport);
                 xMask |= fn_xMaskOfObstacle(p_stObstacle);
-#ifndef FUDGEFUDGE
 
-#endif
             }
             if ( (ulSurfState & C_WOT_ulWall) == C_WOT_ulWall )
             {
@@ -3932,7 +3840,6 @@ tdstNodeInterpret *__cdecl fn_p_stGetCollidePoint(
         return p_stTree;
         break;
 
-#ifndef _AI_EXCLUDE_NEVER_USED_
     case eFunc_GetCollideRate:
         {
             DNM_tdstObstacle *p_stObstacle = DNM_M_p_stReportGetObstacle(p_stDynamReport);
@@ -3941,7 +3848,6 @@ tdstNodeInterpret *__cdecl fn_p_stGetCollidePoint(
         }
         return (p_stTree);
         break;
-#endif
 
     default:
         break;
@@ -4108,7 +4014,6 @@ tdstNodeInterpret *__cdecl fn_p_stComputeRebondVector(
     MTH3D_tdstVector stNormalVector;
     MTH3D_tdstVector stInitVector;
     MTH_tdxReal      xCoefAbsorption;
-    MTH_tdxReal      xReactionNorm;
     MTH3D_tdstVector stReactionVector;
 
     M_EvalNextParameter(p_stValue);
@@ -4120,7 +4025,6 @@ tdstNodeInterpret *__cdecl fn_p_stComputeRebondVector(
 
     M_EvalNextParameter(p_stValue);
     xCoefAbsorption = M_ReturnParam_xValue(p_stValue);
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
     /* the retail compiler keeps the dot product and the reaction norm on the x87 stack (53 bits):
      * each component of the reaction vector is rounded once, at its store (MTH/MTH_def.h;
      * docs/DEVIATIONS.md 57) */
@@ -4133,12 +4037,6 @@ tdstNodeInterpret *__cdecl fn_p_stComputeRebondVector(
         MTH3D_M_vSetYofVector(&stReactionVector, (MTH_tdxReal)(dReactionNorm * MTH3D_M_xGetYofVector(&stNormalVector)));
         MTH3D_M_vSetZofVector(&stReactionVector, (MTH_tdxReal)(dReactionNorm * MTH3D_M_xGetZofVector(&stNormalVector)));
     }
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-
-    xReactionNorm = MTH_M_xMul(MTH_M_xConstFloatToReal(-2.0f),MTH3D_M_xDotProductVector(&stInitVector,&stNormalVector));
-
-    MTH3D_M_vMulScalarVector(&stReactionVector, xReactionNorm, &stNormalVector);
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
     MTH3D_M_vAddVector(&stReactionVector, &stReactionVector, &stInitVector);
 
@@ -4575,19 +4473,19 @@ tdstNodeInterpret *__cdecl fn_p_GetComputationFrequency(
     {
     case eFunc_GetBrainFrequency:
         ucFrequency = fn_uc3dDataGetBrainComputationFrequency( M_GetMSHandle(hPerso,3dData) );
-        M_GetSetParam_ucValue(p_stValue) = ucFrequency;
+        M_GetSetParam_lValue(p_stValue) = ucFrequency;   /* FIX(BUGS.md#46) */
         M_GetSetParam_Type	 (p_stValue) = E_vt_0To255;
         break;
 
     case eFunc_GetCollisionFrequency:
         ucFrequency = fn_ucCollSetGetCollComputeFrequency( M_GetMSHandle(hPerso,CollSet) );
-        M_GetSetParam_ucValue(p_stValue) = ucFrequency;
+        M_GetSetParam_lValue(p_stValue) = ucFrequency;   /* FIX(BUGS.md#46) */
         M_GetSetParam_Type	 (p_stValue) = E_vt_0To255;
         break;
 
     case eFunc_GetLightFrequency:
         ucFrequency = fn_uc3dDataGetLightComputationFrequency( M_GetMSHandle(hPerso,3dData) );
-        M_GetSetParam_ucValue(p_stValue) = ucFrequency;
+        M_GetSetParam_lValue(p_stValue) = ucFrequency;   /* FIX(BUGS.md#46) */
         M_GetSetParam_Type	 (p_stValue) = E_vt_0To255;
         break;
 
@@ -4614,9 +4512,7 @@ tdstNodeInterpret *__cdecl fn_p_ComputeJumpImpulsion(
 	MTH_tdxReal						xDeltaZ;
 	MTH_tdxReal						xZmax;
 	MTH_tdxReal						xG;
-	MTH_tdxReal						xDelta;
-	MTH_tdxReal						xt;
-	MTH_tdxReal						xa, xb, xc;
+	MTH_tdxReal xa, xb;
 	struct DNM_stDynamics			*p_stDynamic;
 	MS_tdxHandleToDynam				h_Dynam;
 
@@ -4667,7 +4563,6 @@ tdstNodeInterpret *__cdecl fn_p_ComputeJumpImpulsion(
 		return (p_stTree);
 	}
 
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
     /* the retail compiler keeps the product under the root, the discriminant, the time and the two
      * differences on the x87 stack (53 bits): z, x and y are rounded once at their store
      * (MTH/MTH_def.h; docs/DEVIATIONS.md 51) */
@@ -4692,25 +4587,6 @@ tdstNodeInterpret *__cdecl fn_p_ComputeJumpImpulsion(
 
         MTH3D_M_vSetYofVector(&stImpulsion, (MTH_tdxReal)(((double)MTH3D_M_xGetYofVector(&stEndPosition) - MTH3D_M_xGetYofVector(&stStartPosition)) / dTime));
     }
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-	MTH3D_M_vSetZofVector (&stImpulsion,MTH_M_xSqrt(MTH_M_xMul(MTH_M_xMul(MTH_M_xSub(xZmax,MTH3D_M_xGetZofVector(&stStartPosition)),MTH_C_2),xG)));
-
-	xa = MTH_M_xMul (xG,MTH_C_MinusInv2);
-	xb = MTH3D_M_xGetZofVector(&stImpulsion);
-	xc = MTH_M_xSub ( MTH3D_M_xGetZofVector(&stStartPosition), MTH3D_M_xGetZofVector(&stEndPosition) );
-	xDelta = MTH_M_xTrinomeDelta( xa, xb, xc);
-	if (MTH_M_bLess(xDelta,MTH_C_ZERO))
-	{
-		M_Full_GetSetParam_p_stVertex(p_stValue,&stNullVector);
-		return(p_stTree);
-	}
-
-	xt = MTH_M_xDiv ( MTH_M_xSub(MTH_M_xNeg(xb),MTH_M_xSqrt(xDelta)), MTH_M_xMul(MTH_C_2,xa) );
-
-	MTH3D_M_vSetXofVector ( &stImpulsion, MTH_M_xDiv(MTH_M_xSub(MTH3D_M_xGetXofVector(&stEndPosition),MTH3D_M_xGetXofVector(&stStartPosition)),xt) );
-
-	MTH3D_M_vSetYofVector ( &stImpulsion, MTH_M_xDiv(MTH_M_xSub(MTH3D_M_xGetYofVector(&stEndPosition),MTH3D_M_xGetYofVector(&stStartPosition)),xt) );
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
 	M_Full_GetSetParam_p_stVertex(p_stValue,&stImpulsion);
 	return(p_stTree);
@@ -5060,61 +4936,6 @@ tdstNodeInterpret *__cdecl fn_p_stGetStdGameLimit(
 #include "MMG/Specif/PC_SNAReloc.h"
 #include "AI/Specif/PC_Procedur.h"
 
-#ifndef RAYMAN2_NO_PROTECTION   /* PRO_ExecuteVariable: runs code held in a DsgVar array */
-#pragma optimize("", off)
-
-tdstNodeInterpret *__cdecl fn_p_ExecuteVariable(
-    HIE_tdstSuperObject *p_SuperObjPerso, tdstNodeInterpret *p_stTree, tdstGetSetParam *p_stValue)
-{
-
-    AI_tdstMind       *v1;
-    enum tdeFuncId_    v2;
-    unsigned long      v3 = 0;
-    unsigned long      v4;
-    unsigned long      v5[16];
-    AI_tdpfnPcExecVar  v6;
-    unsigned long      v7;
-    unsigned char     *v8;
-
-    if (SNA_g_lProtectionGate != 0)
-    {
-        __asm { mov dword ptr [AI_PC_g_pvExecVarResume], offset L_body }
-        __asm { mov dword ptr [AI_PC_g_pvExecVarExit], offset L_epi }
-        return (tdstNodeInterpret *)0;
-    }
-L_body:
-    v2 = M_eFuncIdInterpret(p_stTree-1);
-    if (v2 == eFunc_ExecuteVariable)
-    {
-        M_vEvalNextVarId(v1, v4);
-        v6 = (AI_tdpfnPcExecVar)((tdstArray *)M_GetDsgVarAddr(v1, v4))->d_ArrayElement;
-        if (*(unsigned char *)v6 != 0)
-        {
-            M_vEvalNextVarId(v1, v7);
-            v8 = (unsigned char *)((tdstArray *)M_GetDsgVarAddr(v1, v7))->d_ArrayElement;
-            MMG_PC_fn_vFillTamperApiTable(v5);
-            M_EvalNextParameter(p_stValue);
-            if (M_ReturnParam_lValue(p_stValue) != 0)
-            {
-                *v8 = (unsigned char)g_cCDROM;
-            }
-            v3 = v6(v8, v5);
-        }
-        else
-        {
-            p_stTree = fn_p_stSkipThisArgument(p_stTree);
-            p_stTree = fn_p_stSkipThisArgument(p_stTree);
-        }
-    }
-    M_Full_GetSetParam_Integer(p_stValue, v3);
-
-    __asm { mov eax, p_stTree }
-L_epi:
-    ;
-}
-
-#pragma optimize("", on)
-#else
 /* Copy protection removed: the code a DsgVar array holds is not executed. The function yields 0,
    as it does when the array holds no code. */
 tdstNodeInterpret *__cdecl fn_p_ExecuteVariable(
@@ -5133,7 +4954,6 @@ tdstNodeInterpret *__cdecl fn_p_ExecuteVariable(
     M_Full_GetSetParam_Integer(p_stValue, 0);
     return p_stTree;
 }
-#endif /* RAYMAN2_NO_PROTECTION */
 
 /* 0x0047B0E0 */
 static __inline unsigned long AI_PC_fn_ulProtectKey(unsigned long ulSeed)
@@ -5152,9 +4972,7 @@ tdstNodeInterpret *__cdecl fn_p_stComputeProtectKey(
 
     fn_vGetUltraOperatorPerso(
         fn_ucGetFunctionUltraOperator(eFuncId), p_SuperObjPerso, &hNewSuperObjPerso);
-#ifdef RAYMAN2_NO_PROTECTION
     AI_fn_vSetProtectionActor(p_SuperObjPerso);
-#endif /* RAYMAN2_NO_PROTECTION */
 
     M_EvalNextParameter(&stParam);
 
@@ -5172,22 +4990,14 @@ tdstNodeInterpret *__cdecl fn_p_stComputeXor(
     tdstGetSetParam       stParam1, stParam2;
     enum tdeFuncId_       eFuncId = M_eFuncIdInterpret(p_stTree-1);
     unsigned long         ulResult = 0;
-    unsigned long         ulModule;
     unsigned long         ulValue1;
 
-#ifndef RAYMAN2_NO_PROTECTION
-    ulModule = (unsigned long)MMG_PC_fn_hGetModuleHandleA(NULL);
-#else
     AI_fn_vSetProtectionActor(p_SuperObjPerso);
-#endif /* RAYMAN2_NO_PROTECTION */
 
     M_EvalNextParameter(&stParam1);
     ulValue1 = (unsigned long)M_GetSetParam_lValue(&stParam1);
     if (eFuncId == eFunc_GetMemoryValue)
     {
-#ifndef RAYMAN2_NO_PROTECTION   /* MATH_MemoryValue: a dword of the running code image */
-        ulResult = *(unsigned long *)(ulModule + ulValue1);
-#endif /* RAYMAN2_NO_PROTECTION */
     }
     else
     {
@@ -5215,11 +5025,7 @@ tdstNodeInterpret *__cdecl fn_p_stComputeNot(
 {
     tdstGetSetParam    stParam;
 
-#ifndef RAYMAN2_NO_PROTECTION
-    MMG_PC_fn_hGetModuleHandleA(NULL);
-#else
     AI_fn_vSetProtectionActor(p_SuperObjPerso);
-#endif /* RAYMAN2_NO_PROTECTION */
 
     M_EvalNextParameter(&stParam);
     M_GetSetParam_lValue(p_stValue) = (long)~(unsigned long)M_GetSetParam_lValue(&stParam);
@@ -5409,13 +5215,9 @@ tdstNodeInterpret *__cdecl fn_p_stDistanceFunction(
 			xAngleEnd=fn_xComputeDirectionAngle(&stVector2);
 			xAngleEnd=fn_xRealModuloAround(MTH_C_ZERO,MTH_C_2Pi,xAngleEnd);
 
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
 			/* the retail compiler multiplies the unrounded difference (x87 stack, 53 bits) and
 			 * rounds the angle once, at its store (0x47BAE1; docs/DEVIATIONS.md 87) */
 			xDeltaAngle=MTH_M_xRadToDeg(fn_dComputeBestEcartDirectionAngle(xAngleStart,xAngleEnd));
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-			xDeltaAngle=MTH_M_xRadToDeg(fn_xComputeBestEcartDirectionAngle(xAngleStart,xAngleEnd));
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
 			M_Full_GetSetParam_Float(p_stValue, xDeltaAngle);
 			return(p_stTree);
@@ -5590,7 +5392,6 @@ tdstNodeInterpret *__cdecl fn_p_stMathFunctionReal(
     {
     case eFunc_Real:
         break;
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
     /* the retail compiler keeps the angle in radians on the x87 stack (53 bits) for fsin and
      * fcos: the result is rounded once, at its store (MTH/MTH_def.h; docs/DEVIATIONS.md 59) */
     case eFunc_Sinus:
@@ -5600,16 +5401,6 @@ tdstNodeInterpret *__cdecl fn_p_stMathFunctionReal(
     case eFunc_Cosinus:
         xFirstReal = (MTH_tdxReal)cos((double)xFirstReal * MTH_C_PiBy180);
         break;
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-
-    case eFunc_Sinus:
-        xFirstReal = MTH_M_xSin(MTH_M_xDegToRad(xFirstReal));
-        break;
-
-    case eFunc_Cosinus:
-        xFirstReal = MTH_M_xCos(MTH_M_xDegToRad(xFirstReal));
-        break;
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
     case eFunc_Square:
         xFirstReal = MTH_M_xSqr(xFirstReal);
@@ -5637,12 +5428,8 @@ tdstNodeInterpret *__cdecl fn_p_stMathFunctionReal(
         break;
 
     case eFunc_Cube:
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
         /* the retail code keeps the square on the x87 stack (docs/DEVIATIONS.md 59) */
         xFirstReal = (MTH_tdxReal)( (double)xFirstReal * xFirstReal * xFirstReal );
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-        xFirstReal = MTH_M_xMul(MTH_M_xSqr(xFirstReal), xFirstReal);
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
         break;
 
     case eFunc_Modulo:
@@ -5736,7 +5523,7 @@ tdstNodeInterpret *__cdecl fn_p_stLocalToGlobal(
     fn_vGetUltraOperatorPerso(
         fn_ucGetFunctionUltraOperator(eFuncId), p_SuperObjPerso, &hNewSuperObjPerso);
 
-    p_stTree = fn_p_stEvalTree(p_SuperObjPerso, p_stTree, p_stValue);
+    M_EvalNextParameter(p_stValue);
     MTH3D_M_vMulMatrixVector(p_stVector,
         &HIE_fn_hGetSuperObjectGlobalMatrix(hNewSuperObjPerso)->stRotationMatrixPriv,
         p_stVector);
@@ -5755,7 +5542,7 @@ tdstNodeInterpret *__cdecl fn_p_stGlobalToLocal(
     fn_vGetUltraOperatorPerso(
         fn_ucGetFunctionUltraOperator(eFuncId), p_SuperObjPerso, &hNewSuperObjPerso);
 
-    p_stTree = fn_p_stEvalTree(p_SuperObjPerso, p_stTree, p_stValue);
+    M_EvalNextParameter(p_stValue);
 
     MTH3D_M_vTranspMatrixWithoutBuffer(&stTransposedMatrix,
         &HIE_fn_hGetSuperObjectGlobalMatrix(hNewSuperObjPerso)->stRotationMatrixPriv);
@@ -5787,7 +5574,6 @@ tdstNodeInterpret *__cdecl fn_p_stVectorFunction(HIE_tdxHandleToSuperObject p_Su
 
                 M_EvalNextParameter(p_stValue);
                 SAF_M_AssertWithMsg(!MTH3D_M_bIsNullVector(p_stVector), "l'axe de rotation ne peut etre indetermine!");
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
                 /* the retail compiler keeps the angle in radians and its sine on the x87 stack
                  * (53 bits); each component of the scaled axis and the cosine are rounded at
                  * their store (MTH/MTH_def.h; docs/DEVIATIONS.md 53) */
@@ -5800,12 +5586,6 @@ tdstNodeInterpret *__cdecl fn_p_stVectorFunction(HIE_tdxHandleToSuperObject p_Su
                     p_stVector->xZ = (MTH_tdxReal)( p_stVector->xZ * dSin );
                     POS_fn_vQuatToMat(&stMatrix,p_stVector->xX,p_stVector->xY,p_stVector->xZ,(MTH_tdxReal)cos(dAngle));
                 }
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-
-                xAngle = MTH_M_xMul(MTH_M_xDegToRad(xAngle),MTH_M_xNeg(MTH_C_Inv2));
-                MTH3D_M_vMulScalarVector(p_stVector,MTH_M_xSin(xAngle),p_stVector);
-                POS_fn_vQuatToMat(&stMatrix,p_stVector->xX,p_stVector->xY,p_stVector->xZ,MTH_M_xCos(xAngle));
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
                 MTH3D_M_vMulMatrixVector(p_stVector, &stMatrix, &stRotated);
             }
@@ -5896,7 +5676,6 @@ tdstNodeInterpret *__cdecl fn_p_stVectorFunction(HIE_tdxHandleToSuperObject p_Su
 
     case eFunc_VectorContribution:
         {
-            MTH_tdxReal xScalar;
 
             MTH3D_tdstVector stProjectedVector = *p_stVector;
 
@@ -5904,7 +5683,6 @@ tdstNodeInterpret *__cdecl fn_p_stVectorFunction(HIE_tdxHandleToSuperObject p_Su
 
             if ( !MTH3D_M_bIsNullVector(p_stVector) )
             {
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
                 /* the retail compiler keeps the inverse norm, z of the normalized vector and the
                  * dot product (y term first) on the x87 stack (53 bits); x and y of the normalized
                  * vector are stored, each component of the result is rounded at its store
@@ -5920,13 +5698,6 @@ tdstNodeInterpret *__cdecl fn_p_stVectorFunction(HIE_tdxHandleToSuperObject p_Su
                 p_stVector->xX = (MTH_tdxReal)( dDot * xNormX );
                 p_stVector->xY = (MTH_tdxReal)( dDot * xNormY );
                 p_stVector->xZ = (MTH_tdxReal)( dDot * dNormZ );
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-                MTH3D_M_vNormalizeVector(p_stVector, p_stVector);
-
-                xScalar = MTH3D_M_xDotProductVector(p_stVector, &stProjectedVector);
-
-                MTH3D_M_vMulScalarVector(p_stVector, xScalar, p_stVector);
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
             }
             else
@@ -6013,7 +5784,7 @@ tdstNodeInterpret *__cdecl fn_p_stRealFunction(
     HIE_tdxHandleToSuperObject p_SuperObjPerso, tdstNodeInterpret *p_stTree, tdstGetSetParam *p_stValue)
 {
 
-	MTH_tdxReal xValue1, xValue2, xCoeff, xResult, xTmp;
+	MTH_tdxReal xValue1, xValue2, xCoeff, xResult;
 	int iNbFrames;
 
 	M_EvalNextParameter(p_stValue);
@@ -6037,7 +5808,6 @@ tdstNodeInterpret *__cdecl fn_p_stRealFunction(
 		)
 	);
 
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
     /* the retail compiler keeps the power of the coefficient, the difference and the product on
      * the x87 stack (53 bits) and rounds the result once at its store (MTH/MTH_def.h;
      * docs/DEVIATIONS.md 48) */
@@ -6056,40 +5826,6 @@ tdstNodeInterpret *__cdecl fn_p_stRealFunction(
 
         xResult = (float)( ((double)xValue1 - xValue2) * dPow + xValue2 );
     }
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-	switch ( iNbFrames )
-	{
-	case 1:
-		xResult = xCoeff;
-		break;
-
-	case 2:
-		xResult = MTH_M_xMul(xCoeff, xCoeff);
-		break;
-
-	case 3:
-		xResult = MTH_M_xMul(MTH_M_xMul(xCoeff, xCoeff), xCoeff);
-		break;
-
-	case 4:
-		xTmp = MTH_M_xMul(xCoeff, xCoeff);
-		xResult = MTH_M_xMul(xTmp, xTmp);
-		break;
-
-	case 5:
-		xTmp = MTH_M_xMul(xCoeff, xCoeff);
-		xResult = MTH_M_xMul(MTH_M_xMul(xTmp, xTmp), xCoeff);
-		break;
-
-	default:
-		xTmp = MTH_M_xMul(MTH_M_xMul(xCoeff, xCoeff), xCoeff);
-		xResult = MTH_M_xMul(xTmp, xTmp);
-	}
-
-	xValue1 = MTH_M_xSub ( xValue1, xValue2 );
-	xResult = MTH_M_xMul ( xValue1,xResult );
-	xResult = MTH_M_xAdd ( xResult, xValue2 );
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 	M_Full_GetSetParam_Float ( p_stValue, xResult );
 	return p_stTree;
 }
@@ -6725,8 +6461,6 @@ tdstNodeInterpret *__cdecl fn_p_stSaveGameFunction(
         {
             long               lSlotId;
 
-            char              *pszSlotName = NULL;
-            long               lNbOfLums = 0;
 
             tdstGetSetParam stParam;
             M_EvalNextParameter(&stParam);

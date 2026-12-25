@@ -28,16 +28,10 @@
 #include <string.h>
 
 #include "GLI/Specif/PC_DllInterface.h"
-#ifdef USE_GLI_HW
-#include "GLI/GLI_hwdrv.h"
-#endif /* USE_GLI_HW */
+#include "GLI/Specif/GLI_Drivers.h"
 /* 0x00504840 */
 void (*GLI_DRV_g_xInitDriver)(void *hWnd, unsigned long ulFullScreen, unsigned long ulWidth,
     unsigned long ulHeight, unsigned long ulBpp);   /* 0x00504840 */
-
-typedef long (__cdecl *pfn_SetCommonData_t)(char const *, void *);
-
-pfn_SetCommonData_t GLI_g_pfn_SetCommonData;
 
 struct GLI_tdstInternalGlobalValuesFor3dEngine_ *GLI_BIG_GLOBALS;   /* 0x005036AC */
 
@@ -47,12 +41,10 @@ static long GLI_PC_s_bFirstInitPending = 1;   /* 0x0049FD0C */
 
 #define GLI_K_xRefreshRateMin  (40.0f)
 #define GLI_K_xRefreshRateMax  (210.0f)
-#if defined(RAYMAN2_HIGH_FRAMERATE)
 #define GLI_K_xFixedRefreshRate  (60.0f)
 static long  GLI_PC_s_lHighFrameRate = 1;         /* GLI_PC_fn_vSetHighFrameRate */
 static float GLI_PC_s_xDisplayRefreshRate = 60.0f; /* the display's rate, as the original takes it */
 static void  GLI_PC_fn_vComputeFrameLength(void);
-#endif /* RAYMAN2_HIGH_FRAMERATE */
 
 #include "GLI/GLI_BigGlobals.h"
 
@@ -65,9 +57,7 @@ static void  GLI_PC_fn_vComputeFrameLength(void);
 #include <ctype.h>
 #include <stdio.h>
 #include "FIL/Specif/PC_Ini.h"
-#if defined(RAYMAN2_USER_FOLDER)
 #include "GAM/GAM_userdir.h"
-#endif
 
 #include "acp_base.h"
 #include "HDL/HDL.h"
@@ -107,8 +97,6 @@ void __cdecl GLI_xInitGli(void)
         GLI_BIG_GLOBALS->lDisplayMenuIsDetected = 0;
         GLI_BIG_GLOBALS->xGlobalAlpha           = 0.0f;
 
-        GLI_g_pfn_SetCommonData("GliBigGlobals", GLI_BIG_GLOBALS);
-
         GLI_xCreateMaterial( &gs_hDefaultMaterial );
         GLI_vIniTextRead();
         GLI_vCreateObjectsReference();                             /* 0x403290 */
@@ -134,23 +122,12 @@ void __cdecl GLI_xInitGli(void)
         GLI_g_stCaps.ulDriverCaps = (tdeDriverCaps)lCapsFlags;
     }
 
-#if defined(RAYMAN2_HIGH_FRAMERATE)
     GLI_PC_s_xDisplayRefreshRate = GLI_g_stCaps.xRefreshRate;
     GLI_PC_fn_vComputeFrameLength();
-#else
-    {
-        __int64 i64Ticks = (__int64)(unsigned __int64)fn_ulTimerTickPerSecond(1);
-        double  dBudget  = (double)i64Ticks / (double)GLI_g_stCaps.xRefreshRate;
-        GLI_g_ulFrameLength = (long)dBudget;   /* 0x004a7218 */
-    }
-
-    fn_vInitFrameLenght();
-#endif /* RAYMAN2_HIGH_FRAMERATE */
 
     g_lGliInit = 1;
 }
 
-#if defined(RAYMAN2_HIGH_FRAMERATE)
 /* The rate the game is timed by, the tick budget and the frame length made from it */
 static void GLI_PC_fn_vComputeFrameLength(void)
 {
@@ -191,12 +168,11 @@ long __cdecl GLI_PC_fn_lGetHighFrameRate(void)
 {
     return GLI_PC_s_lHighFrameRate;
 }
-#endif /* RAYMAN2_HIGH_FRAMERATE */
 
 void __cdecl GLI_vCloseGli(void)
 {
     g_lGliInit = 0;
-    (*GLI_DRV_vCloseDriver)();
+    GLI_DRV_g_vCloseDriver();
 }
 
 long __cdecl GLI_xIsGliInit(void)

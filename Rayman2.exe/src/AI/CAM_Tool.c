@@ -34,14 +34,9 @@ extern char cNoDynChangeTheta;
 
 void CAM_memcpy(void *dest, void *src, long size)
 {
-#if defined(LINUX)
 	/* 4-byte integers (long has 8 bytes on x86_64 Linux) */
 	register int *psrc = (int*)src;
 	register int *pdest = (int*)dest;
-#else /* LINUX */
-	register long *psrc = (long*)src;
-	register long *pdest = (long*)dest;
-#endif /* LINUX */
 	register long lsize = size;
 	while(lsize >= 4)
 	{
@@ -265,7 +260,6 @@ void CAM_fn_vComputeProjection(
 	}
 }
 
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
 /* the retail compiler returns the arc cosine unrounded on the x87 stack (53 bits): the caller
  * rounds it once, at its store or in its own expression (MTH/MTH_def.h; docs/DEVIATIONS.md 68) */
 MTH_tdxReal CAM_fn_xComputeRotation(
@@ -277,43 +271,16 @@ MTH_tdxReal CAM_fn_xComputeRotation(
 }
 
 double CAM_fn_dComputeRotation(
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-MTH_tdxReal CAM_fn_xComputeRotation(
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 	MTH3D_tdstVector	*_p_stDestVector,
 	MTH3D_tdstVector	*_p_stSrcVector,
 	MTH3D_tdstVector	*_p_stAxisVector)
 {
-#if defined(USE_20_BIT_FRACTIONS)
 
     MTH_tdxReal			xCos;
 
 	if( MTH3D_M_bIsNullVector(_p_stSrcVector) || MTH3D_M_bIsNullVector(_p_stDestVector) )
 		return MTH_C_ZERO;
 
-	if(_p_stAxisVector)
-	{
-		MTH3D_M_vCrossProductVector(_p_stAxisVector, _p_stSrcVector, _p_stDestVector);
-		if (!MTH3D_M_bIsNullVector(_p_stAxisVector))
-		{
-			MTH3D_M_vNormalizeVector(_p_stAxisVector, _p_stAxisVector);
-		}
-	}
-
-	xCos = (_p_stSrcVector->xX * _p_stDestVector->xX + _p_stSrcVector->xY * _p_stDestVector->xY +
-			_p_stSrcVector->xZ * _p_stDestVector->xZ + 8) >> 4;
-	xCos = (MTH_M_xACos20(xCos) + 128) >> 8;
-
-	return xCos;
-#else
-
-    MTH_tdxReal			xCos;
-	MTH_tdxReal			xDenom, xNumer;
-
-	if( MTH3D_M_bIsNullVector(_p_stSrcVector) || MTH3D_M_bIsNullVector(_p_stDestVector) )
-		return MTH_C_ZERO;
-
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
 	/* the retail compiler keeps the dot product (y term first), both square lengths, their
 	 * product and its square root on the x87 stack (53 bits) and rounds only the cosine
 	 * (MTH/MTH_def.h; docs/DEVIATIONS.md 46) */
@@ -323,11 +290,6 @@ MTH_tdxReal CAM_fn_xComputeRotation(
 	                            + (double)_p_stSrcVector->xZ * _p_stSrcVector->xZ )
 	                          * ( (double)_p_stDestVector->xX * _p_stDestVector->xX + (double)_p_stDestVector->xY * _p_stDestVector->xY
 	                            + (double)_p_stDestVector->xZ * _p_stDestVector->xZ ) ) );
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-	xDenom = MTH_M_xMul( MTH3D_M_xSqrVector( _p_stSrcVector ), MTH3D_M_xSqrVector( _p_stDestVector ) );
-	xNumer = MTH3D_M_xDotProductVector( _p_stSrcVector, _p_stDestVector );
-	xCos   = MTH_M_xDiv( xNumer, MTH_M_xSqrt( xDenom ) );
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
 
 	if(_p_stAxisVector)
 	{
@@ -343,12 +305,7 @@ MTH_tdxReal CAM_fn_xComputeRotation(
     else if (MTH_M_bGreater(xCos,MTH_C_ONE))
         xCos =MTH_C_ONE;
 
-#if defined(OPTIMIZED_FOR_PC_FLOATS_LIKE_X87)
 	return acos((double)xCos);
-#else /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-	return (MTH_M_xACos(xCos));
-#endif /* OPTIMIZED_FOR_PC_FLOATS_LIKE_X87 */
-#endif
 }
 
 /* 0x004739D0 */

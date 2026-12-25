@@ -4,11 +4,6 @@
 #include "MTH/MTH3D.h"
 #include "GLD/GLD_Pub.h"
 
-#ifdef __cplusplus
-extern "C"
-{
-#endif
-
 #define MAX_JFFTXT	50
 
 #define JFFTXT_FADEIN	0x01
@@ -52,10 +47,6 @@ extern MTH_tdxReal g_AGO_AnimTimeScale;
 
 extern MTH_tdxReal	AGO_fGetTimeInSeconds(void);
 
-#if defined(U64) || defined(NITRO)
-void	GLI_vPrepareViewPort(void);
-#endif
-
 void AGO_vInit(void);
 void AGO_vDestroyPart(unsigned long ulPartNumber);
 
@@ -67,9 +58,5 @@ void AGO_vAddParticle(unsigned long PartType,
 					  void *hVisualMaterial,
 					  MTH_tdxReal parameter);
 void AGO_vDisplayGAUGES(GLD_tdstViewportAttributes *p_stVpt);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif

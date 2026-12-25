@@ -34,9 +34,7 @@
 #include "GLI/Init_Gli.h"
 #include "GLI/watrplan.h"
 #include "GLI/light.h"
-#if defined(RAYMAN2_RUMBLE)
 #include "GAM/Specif/Rumble.h"
-#endif /* RAYMAN2_RUMBLE */
 #include "GLI/Camera.h"
 #include "FON/fonfont.h"
 
@@ -133,36 +131,12 @@ void fn_vChooseTheGoodInit(void)
     case EM_ModeEnterGame:
 
         {
-#ifndef RAYMAN2_NO_PROTECTION   /* random relocation-table load key */
-        int           lRNGCount = g_stEngineStructure.ucNumberOfLevels;
-        int           lSeed;
-
-        if (lRNGCount != 0)
-        {
-            lSeed = MMG_g_ulLCGState;
-            MMG_PC_M_vStepLcgSeed(lSeed);
-            lRNGCount = lSeed % lRNGCount;
-        }
-        else
-        {
-            lSeed = MMG_g_ulLCGState;
-            lRNGCount = 0;
-        }
-        SNA_g_ucNextRelocationTableToLoad = (unsigned char)lRNGCount;
-        MMG_PC_M_vStepLcgSeed(lSeed);
-        SNA_PC_g_ucNextRelocationTableKind = (unsigned char)(lSeed % 3);
-        MMG_g_ulLCGState = lSeed;
-        MMG_PC_M_vStepLcg();
-        SNA_g_dwNumberOfRelocationTableLoaded = 0;
-        GAM_PC_g_ucAlwaysSpawnCounter = (unsigned char)((int)MMG_g_ulLCGState % 20);
-#else
         /* Copy protection removed: every relocation table is read from its first copy in
            LEVELS0.DAT (load key byte 2 = 0); bytes 0 and 1 are set before each load. */
         SNA_g_ucNextRelocationTableToLoad = 0;
         SNA_PC_g_ucNextRelocationTableKind = 0;
         SNA_g_dwNumberOfRelocationTableLoaded = 0;
         GAM_PC_g_ucAlwaysSpawnCounter = 0;
-#endif /* RAYMAN2_NO_PROTECTION */
 
         GAM_fn_vActualizeAllGameViewportSize();
         fn_vInitGameLoop();                      /* 0x004030c0 */
@@ -243,19 +217,17 @@ GLD_tdhDevice fn_hGetGLDDevice(unsigned long _ulValue);
 
 GLD_tdhViewport fn_hGetGLDViewport(unsigned long _ulValue);
 
-#if defined(RAYMAN2_HIGH_FRAMERATE) && defined(RAYMAN2_REGRESS)
+#if defined(RAYMAN2_REGRESS)
 #include "app/regress.h"
-#endif /* RAYMAN2_HIGH_FRAMERATE && RAYMAN2_REGRESS */
+#endif /* RAYMAN2_REGRESS */
 
 #include "PRF.h"
 
 void fn_vOneTrame(void)
 {
-#if defined(RAYMAN2_HIGH_FRAMERATE)
     static long   s_lHighFrameRate = 1;
     static unsigned char s_bReadInputDue = 0;   /* the last step's input is not read yet */
     unsigned long ulSteps;
-#endif /* RAYMAN2_HIGH_FRAMERATE */
 
     g_stEngineStructure.hGLDDevice   = (short)fn_hGetGLDDevice(0);
     g_stEngineStructure.hGLDViewport = (short)fn_hGetGLDViewport(0);
@@ -264,7 +236,6 @@ void fn_vOneTrame(void)
     p_fn_vNetEngine();
     if (fn_bEndOfGame())
         return;
-#if defined(RAYMAN2_HIGH_FRAMERATE)
     /* Fixed logic step: the steps the real time asks for (each one 60 Hz frame: logic, clock,
        input), then one draw, at the display's rate. The last step and the draw are one pass, the
        original frame; with no step due the pass only draws. The steps before the last one draw
@@ -317,7 +288,6 @@ void fn_vOneTrame(void)
     else
         REGRESS_fn_vBeforeDraw();
 #endif /* RAYMAN2_REGRESS */
-#endif /* RAYMAN2_HIGH_FRAMERATE */
     PRF_fn_vStartChrono(PRF_C_ulFctMainLoop, PRF_C_pvMisc);
     p_fn_vEngine();
     if (g_stEngineStructure.eEngineMode == EM_ModeStoppingProgram)
@@ -329,7 +299,6 @@ void fn_vOneTrame(void)
     p_fn_vDisplayAll();
     PRF_fn_vStopChrono(PRF_C_ulFctDisplay, PRF_C_pvRest);
     PRF_fn_vStartChrono(PRF_C_ulFctInput, PRF_C_pvMisc);
-#if defined(RAYMAN2_HIGH_FRAMERATE)
     if (GAM_g_ucEnginePass & GAM_C_ucEnginePassStep)
     {
         if (s_lHighFrameRate)
@@ -337,16 +306,9 @@ void fn_vOneTrame(void)
         else
             p_fn_vReadInput();
     }
-#else
-    p_fn_vReadInput();
-#endif /* RAYMAN2_HIGH_FRAMERATE */
     PRF_fn_vStopChrono(PRF_C_ulFctInput, PRF_C_pvMisc);
     PRF_fn_vStopChrono(PRF_C_ulFctMainLoop, PRF_C_pvMisc);
     PRF_fn_vComputeAllChrono();
-#if defined(RAYMAN2_HIGH_FRAMERATE)
     GAM_g_ucEnginePass = GAM_C_ucEnginePassStep | GAM_C_ucEnginePassDraw;
-#endif /* RAYMAN2_HIGH_FRAMERATE */
-#if defined(RAYMAN2_RUMBLE)
     GAM_fn_vSendRumble();   /* once per frame, as the Dreamcast's engine loop */
-#endif /* RAYMAN2_RUMBLE */
 }

@@ -1,7 +1,7 @@
 /*
  =======================================================================================
   Name        : DevLimit.c
-  Description : Frame limiter (RAYMAN2_HIGH_FRAMERATE, docs/PLAN.md Display): the flip waits
+  Description : Frame limiter (docs/PLAN.md Display): the flip waits
                 until 1/N second after the previous one, with or without the vertical sync.
                 The logic keeps its fixed step; only the display rate is bounded.
 
@@ -12,7 +12,6 @@
   (GLD_vSimulateFlipSynchroWithoutVSync).
  =======================================================================================
  */
-#if defined(RAYMAN2_HIGH_FRAMERATE)
 
 #include "GLI/GLD.h"
 #include "TMR/TMR.h"
@@ -21,9 +20,9 @@
 #endif /* RAYMAN2_REGRESS */
 #if defined(PS4)
 #include "PS4/ps4_platform.h"
-#elif defined(USE_SDL)
+#else
 #include <SDL3/SDL_timer.h>
-#endif /* PS4 / USE_SDL */
+#endif /* PS4 */
 
 static long GLD_PC_s_lFrameLimit;               /* frames per second, 0: none */
 static short GLD_PC_s_wLimitTimer;
@@ -57,7 +56,7 @@ void __cdecl GLD_PC_vWaitFrameLimit(void)
 #endif /* RAYMAN2_REGRESS */
     if (!GLD_PC_s_bLimitTimer)
     {
-        GLD_PC_s_wLimitTimer = TMR_fn_wCreateTimer(1);
+        GLD_PC_s_wLimitTimer = fn_wTimerCreate(C_wTimerFrequencyMedium);
         TMR_fn_wGetTimerFrequency(GLD_PC_s_wLimitTimer, &GLD_PC_s_ulLimitFrequency);
         GLD_PC_s_bLimitTimer = 1;
         GLD_PC_s_ulLimitCarry = 0;
@@ -68,7 +67,7 @@ void __cdecl GLD_PC_vWaitFrameLimit(void)
     ulPeriod = GLD_PC_s_ulLimitFrequency / (unsigned long)GLD_PC_s_lFrameLimit;
     for (;;)
     {
-        TMR_fn_wReadTimer(GLD_PC_s_wLimitTimer, &stCount);
+        fn_wTimerRead(GLD_PC_s_wLimitTimer, &stCount);
         if (stCount.m_ulHighPart != 0)
         {
             ulElapsed = 2 * ulPeriod;   /* far too late: start again */
@@ -80,10 +79,10 @@ void __cdecl GLD_PC_vWaitFrameLimit(void)
 #if defined(PS4)
         if (ulPeriod - ulElapsed > GLD_PC_s_ulLimitFrequency / 500)
             PS4_fn_vDelayMs(1);
-#elif defined(USE_SDL)
+#else
         if (ulPeriod - ulElapsed > GLD_PC_s_ulLimitFrequency / 500)
             SDL_Delay(1);
-#endif /* PS4 / USE_SDL */
+#endif /* PS4 */
     }
     GLD_PC_s_ulLimitCarry = ulElapsed - ulPeriod;
     if (GLD_PC_s_ulLimitCarry >= ulPeriod)
@@ -91,5 +90,3 @@ void __cdecl GLD_PC_vWaitFrameLimit(void)
     TMR_fn_wResetTimer(GLD_PC_s_wLimitTimer);
     TMR_fn_wStartTimer(GLD_PC_s_wLimitTimer);
 }
-
-#endif /* RAYMAN2_HIGH_FRAMERATE */

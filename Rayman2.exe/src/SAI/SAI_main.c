@@ -22,9 +22,6 @@ void __cdecl SAI_fn_vFirstInit(void)
     /* 0x403290 */
     Mmg_fn_cCheckAlignmentValidity();
 
-#ifdef _DEBUG
-    SAI_g_stInternalStructure . ulNumberOfEntries = 0;
-#endif
     SAI_g_stInternalStructure . p_stFirstEntry = NULL;
     SAI_g_stInternalStructure . p_stLastEntry = NULL;
 }
@@ -32,22 +29,14 @@ void __cdecl SAI_fn_vFirstInit(void)
 /* 0x00449f40 */
 void __cdecl SAI_fn_vInitFixMemory(unsigned long _ulMemSize)
 {
-#ifdef CHECK_MEMORY
-    Mmg_M_InitSpecificBlock(SAI,E_ucSAIFixMemory, SAI_M_ulMemSize(_ulMemSize), C_ulDefaultMaxNbStaticMalloc, 4, C_BlockWithFreeFlag | C_Check_AlignementFlag | C_Check_OverflowFlag);
-#else
     Mmg_M_InitSpecificBlock(SAI,E_ucSAIFixMemory, SAI_M_ulMemSize(_ulMemSize), C_ulDefaultMaxNbStaticMalloc, 4, C_BlockWithoutFreeFlag | C_Check_AlignementFlag | C_Check_OverflowFlag);
-#endif
 
 }
 
 /* 0x00449f70 */
 void __cdecl SAI_fn_vInitLevelMemory(unsigned long _ulMemSize)
 {
-#ifdef CHECK_MEMORY
-    Mmg_M_InitSpecificBlock(SAI,E_ucSAILevelMemory, SAI_M_ulMemSize(_ulMemSize), C_ulDefaultMaxNbStaticMalloc, 4, C_BlockWithFreeFlag | C_Check_AlignementFlag | C_Check_OverflowFlag);
-#else
     Mmg_M_InitSpecificBlock(SAI,E_ucSAILevelMemory, SAI_M_ulMemSize(_ulMemSize), C_ulDefaultMaxNbStaticMalloc, 4, C_BlockWithoutFreeFlag | C_Check_AlignementFlag | C_Check_OverflowFlag);
-#endif
 }
 
 /* 0x00449fa0 */

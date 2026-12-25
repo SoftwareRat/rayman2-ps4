@@ -2,10 +2,7 @@
 #include "ERM/CpaError.h"
 #include "GLI/Memory.h"
 
-#ifdef WIN32
-#include <direct.h>
-#include <io.h>
-#endif
+#include "cpa_std.h"
 #include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
@@ -139,14 +136,12 @@ void fn_vComputeTempDataPath(void)
 {
     char  *szTemp = FIL_PATH_BUFFER(10);   /* 0x004fb508 */
 
-    FIL_PC_M_ulGetTempPath(FIL_PATH_BUFFER_SIZE, szTemp);
+    FIL_fn_ulGetTempPath(FIL_PATH_BUFFER_SIZE, szTemp);
 
-#ifdef RAYMAN2_FIX_BUGS
     /* FIX(BUGS.md#5) */
     /* an empty path (GetTempPathA failed) indexed the byte before the buffer */
     if (szTemp[0] == '\0')
         return;
-#endif /* RAYMAN2_FIX_BUGS */
     if (szTemp[strlen(szTemp) - 1] == '\\' || szTemp[strlen(szTemp) - 1] == '/')
         szTemp[strlen(szTemp) - 1] = '\0';
 }
@@ -229,12 +224,9 @@ unsigned char __cdecl FIL_fn_bValidatePath(char *_p_szStartPath, char *_p_szFile
         *strchr(_p_szFileName, '/') = '\\';
     }
 
-#if defined(RAYMAN2_USER_FOLDER)
-
     if ((_p_szFileName[0] == '\\') || ((_p_szFileName[0] != '\0') && (_p_szFileName[1] == ':'))) {
         strcpy(szFullPath, _p_szFileName);
     } else
-#endif
     if ((_p_szStartPath[strlen(_p_szStartPath) - 1] == '\\') || (_p_szStartPath[0] == '\0')) {
         sprintf(szFullPath, "%s%s", _p_szStartPath, _p_szFileName);
     } else {
@@ -287,11 +279,9 @@ unsigned char __cdecl FIL_fn_bValidatePath(char *_p_szStartPath, char *_p_szFile
         } else {
 
             _chdir("\\");
-#if defined(RAYMAN2_USER_FOLDER)
 
             *pcVar = '\\';
             pcPath = pcVar + 1;
-#endif
         }
     }
 

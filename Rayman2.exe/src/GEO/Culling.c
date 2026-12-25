@@ -70,14 +70,10 @@ long GEO_lMainCullingSphere
   GLI_tdstSpecificAttributesFor3D	*p_stSpecifAttrib3D;
 	MTH3D_tdstVector				stCenter;
 	GLI_tdxHandleToCamera			hCamera;
-#ifdef RAYMAN2_FIX_BUGS
 	/* FIX(BUGS.md#2) */
 	/* only set below when the near result is not known yet, read by the far test either way;
 	   retail then reads the bits of p_stMatrix, a tiny positive float: not beyond the far plane */
 	MTH_tdxReal						xDotProduct = MTH_C_EpsilonPlus;
-#else
-	MTH_tdxReal						xDotProduct;
-#endif /* RAYMAN2_FIX_BUGS */
 
 	if (!POS_fn_ulIsNotScaledMatrix ( p_stMatrix ))
 	{
@@ -94,7 +90,7 @@ long GEO_lMainCullingSphere
 
 	if ( !(_lCullingResult & GEO_C_lCullingNear) )
 	{
-		if ( stCenter.xZ + xRadius < hCamera->xNear )
+		if (MTH_M_bLess(MTH_M_xAdd(stCenter.xZ, xRadius), hCamera->xNear ))
 		{
 			return GEO_C_lCullingOut;
 		}
@@ -144,7 +140,7 @@ long GEO_lMainCullingSphere
 	{
 		xDotProduct = MTH3D_M_xDotProductVector(&stCenter, &hCamera->stNormPlaneRight);
 		/* 0x41EFC9 */
-		if (xDotProduct > xRadius + hCamera->xDistPlaneLeft)
+		if (MTH_M_bGreater(xDotProduct, MTH_M_xAdd(xRadius, hCamera->xDistPlaneLeft)))
 		{
 			return GEO_C_lCullingOut;
 		}
@@ -157,7 +153,7 @@ long GEO_lMainCullingSphere
 	if ( !(_lCullingResult & GEO_C_lCullingRight) )
 	{
 		xDotProduct = MTH3D_M_xDotProductVector(&stCenter, &hCamera->stNormPlaneLeft);
-		if (xDotProduct > xRadius + hCamera->xDistPlaneRight)
+		if (MTH_M_bGreater(xDotProduct, MTH_M_xAdd(xRadius, hCamera->xDistPlaneRight)))
 		{
 			return GEO_C_lCullingOut;
 		}
@@ -170,7 +166,7 @@ long GEO_lMainCullingSphere
 	if ( !(_lCullingResult & GEO_C_lCullingUp) )
 	{
 		xDotProduct = MTH3D_M_xDotProductVector(&stCenter, &hCamera->stNormPlaneUp);
-		if (xDotProduct > xRadius + hCamera->xDistPlaneUp)
+		if (MTH_M_bGreater(xDotProduct, MTH_M_xAdd(xRadius, hCamera->xDistPlaneUp)))
 		{
 			return GEO_C_lCullingOut;
 		}
@@ -183,7 +179,7 @@ long GEO_lMainCullingSphere
 	if ( !(_lCullingResult & GEO_C_lCullingDown) )
 	{
 		xDotProduct = MTH3D_M_xDotProductVector(&stCenter, &hCamera->stNormPlaneDown);
-		if (xDotProduct > xRadius + hCamera->xDistPlaneDown)
+		if (MTH_M_bGreater(xDotProduct, MTH_M_xAdd(xRadius, hCamera->xDistPlaneDown)))
 		{
 			return GEO_C_lCullingOut;
 		}
@@ -204,12 +200,10 @@ void GEO_fn_vComputeCameraParametersForCulling(GLD_tdstViewportAttributes *p_stV
 
     hCamera = ((GLI_tdstSpecificAttributesFor3D *) p_stVpt->p_vSpecificToXD)->p_stCam;
 
-#if defined(RAYMAN2_HIGH_FRAMERATE)
     /* the culling sees the step's camera, not the blended one drawn (HIE/HieBlend.c) */
     if (HIE_fn_p_stGetStepViewCameraMatrix() != NULL)
         POS_fn_vInvertIsoMatrix(&stMatrixInverse, HIE_fn_p_stGetStepViewCameraMatrix());
     else
-#endif /* RAYMAN2_HIGH_FRAMERATE */
     POS_fn_vInvertIsoMatrix(&stMatrixInverse, &hCamera->stMatrix);
     p_stMatrix = &stMatrixInverse.stTransformMatrixPriv;
 
@@ -237,12 +231,10 @@ long GEO_lCullingSphere(
     long                     _lCullingresult)
 {
     POS_tdstCompletePosition stCombined;
-#if defined(RAYMAN2_HIGH_FRAMERATE)
     /* the culling sees the step's camera, not the blended one drawn (HIE/HieBlend.c) */
     if (HIE_fn_p_stGetStepViewCameraMatrix() != NULL)
         POS_fn_vMulMatrixMatrix(&stCombined, HIE_fn_p_stGetStepViewCameraMatrix(), p_stMatrix);
     else
-#endif /* RAYMAN2_HIGH_FRAMERATE */
     POS_fn_vMulMatrixMatrix(
         &stCombined,
         &((GLI_tdstSpecificAttributesFor3D *) p_stVpt->p_vSpecificToXD)->p_stCam->stMatrix,
@@ -270,7 +262,7 @@ long GEO_lCullingBox(
 {
 
 	MTH3D_tdstVector				stMinWithCamera, stMaxWithCamera;
-	MTH_tdxReal						xCompute, xValue0, xValue1, xValue2, xValue3, xValue4, xValue5;
+	MTH_tdxReal						xCompute = 0.0f, xValue0, xValue1, xValue2, xValue3, xValue4, xValue5;
 	GLI_tdxHandleToCamera			hCamera;
 	ACP_tdxBool						bComputed = FALSE;
 
@@ -363,13 +355,13 @@ long GEO_lCullingBox(
 
 		xCompute = MTH_M_xMin(xValue0, xValue3) + MTH_M_xMin(xValue1, xValue4) + MTH_M_xMin(xValue2, xValue5);
 		/* 0x41F72A */
-		if ( xCompute > hCamera->xDistPlaneLeft )
+		if (MTH_M_bGreater(xCompute, hCamera->xDistPlaneLeft ))
 		{
 			return GEO_C_lCullingOut;
 		}
 
 		xCompute = MTH_M_xMax(xValue0, xValue3) + MTH_M_xMax(xValue1, xValue4) + MTH_M_xMax(xValue2, xValue5);
-		if (xCompute < hCamera->xDistPlaneLeft)
+		if (MTH_M_bLess(xCompute, hCamera->xDistPlaneLeft ))
 		{
 			_lCullingResult |= GEO_C_lCullingLeft;
 		}
@@ -385,13 +377,13 @@ long GEO_lCullingBox(
 		xValue5 = MTH_M_xMul(stMaxWithCamera.xZ, gs_stGlobalNormPlaneRight.xZ);
 
 		xCompute = MTH_M_xMin(xValue0, xValue3) + MTH_M_xMin(xValue1, xValue4) + MTH_M_xMin(xValue2, xValue5);
-		if (xCompute > hCamera->xDistPlaneRight)
+		if (MTH_M_bGreater(xCompute, hCamera->xDistPlaneRight ))
 		{
 			return GEO_C_lCullingOut;
 		}
 
 		xCompute = MTH_M_xMax(xValue0, xValue3) + MTH_M_xMax(xValue1, xValue4) + MTH_M_xMax(xValue2, xValue5);
-		if (xCompute < hCamera->xDistPlaneRight)
+		if (MTH_M_bLess(xCompute, hCamera->xDistPlaneRight ))
 		{
 			_lCullingResult |= GEO_C_lCullingRight;
 		}
@@ -407,13 +399,13 @@ long GEO_lCullingBox(
 		xValue5 = MTH_M_xMul(stMaxWithCamera.xZ, gs_stGlobalNormPlaneUp.xZ);
 
 		xCompute = MTH_M_xMin(xValue0, xValue3) + MTH_M_xMin(xValue1, xValue4) + MTH_M_xMin(xValue2, xValue5);
-		if (xCompute > hCamera->xDistPlaneUp)
+		if (MTH_M_bGreater(xCompute, hCamera->xDistPlaneUp ))
 		{
 			return GEO_C_lCullingOut;
 		}
 
 		xCompute = MTH_M_xMax(xValue0, xValue3) + MTH_M_xMax(xValue1, xValue4) + MTH_M_xMax(xValue2, xValue5);
-		if (xCompute < hCamera->xDistPlaneUp)
+		if (MTH_M_bLess(xCompute, hCamera->xDistPlaneUp ))
 		{
 			_lCullingResult |= GEO_C_lCullingUp;
 		}
@@ -429,13 +421,13 @@ long GEO_lCullingBox(
 		xValue5 = MTH_M_xMul(stMaxWithCamera.xZ, gs_stGlobalNormPlaneDown.xZ);
 
 		xCompute = MTH_M_xMin(xValue0, xValue3) + MTH_M_xMin(xValue1, xValue4) + MTH_M_xMin(xValue2, xValue5);
-		if (xCompute > hCamera->xDistPlaneDown)
+		if (MTH_M_bGreater(xCompute, hCamera->xDistPlaneDown ))
 		{
 			return GEO_C_lCullingOut;
 		}
 
 		xCompute = MTH_M_xMax(xValue0, xValue3) + MTH_M_xMax(xValue1, xValue4) + MTH_M_xMax(xValue2, xValue5);
-		if (xCompute < hCamera->xDistPlaneDown)
+		if (MTH_M_bLess(xCompute, hCamera->xDistPlaneDown ))
 		{
 			_lCullingResult |= GEO_C_lCullingDown;
 		}

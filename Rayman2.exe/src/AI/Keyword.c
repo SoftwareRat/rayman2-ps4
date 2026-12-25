@@ -110,7 +110,6 @@ tdstNodeInterpret *__cdecl fn_p_stElseKeyWord(
 /* 0x00489190 */
 tdstNodeInterpret *__cdecl fn_p_stSkipThenElseParameter(tdstNodeInterpret *p_stTree, tdstNodeInterpret *p_stTreeInit)
 {
-#if defined(OPTIMIZE_SWAP_PARAMETER)
 	if(M_NodeToSkip(p_stTreeInit))
 	{
 		return (p_stTreeInit+M_NodeToSkip(p_stTreeInit));
@@ -120,10 +119,6 @@ tdstNodeInterpret *__cdecl fn_p_stSkipThenElseParameter(tdstNodeInterpret *p_stT
 		p_stTree = fn_p_stSwapNextParameter(p_stTree + 1);
 		M_NodeToSkip(p_stTreeInit)=(unsigned short) (p_stTree-p_stTreeInit);
 	}
-#else
-	p_stTree++;
-	p_stTree = fn_p_stSwapNextParameter(p_stTree);
-#endif
 	return p_stTree;
 }
 
@@ -136,8 +131,6 @@ tdstNodeInterpret *__cdecl fn_p_stIfDebug(
     HIE_tdxHandleToSuperObject p_SuperObjPerso, tdstNodeInterpret *p_stTree, tdstGetSetParam *p_stValue)
 {
 	enum tdeKeyWordId_	eKeyId=M_eKeyWordIdInterpret(p_stTree-1);
-	p_SuperObjPerso=p_SuperObjPerso;
-	p_stValue=p_stValue;
 	if((eKeyId == eKeyWord_IfDebug) && (gcSimulateRelease))
 	{
 		p_stTree = fn_p_stSkipThenElseParameter(p_stTree-1, p_stTree-1);
@@ -151,8 +144,6 @@ tdstNodeInterpret *__cdecl fn_p_stIfNotU64(
     HIE_tdxHandleToSuperObject p_SuperObjPerso, tdstNodeInterpret *p_stTree, tdstGetSetParam *p_stValue)
 {
 	enum tdeKeyWordId_	eKeyId=M_eKeyWordIdInterpret(p_stTree-1);
-	p_SuperObjPerso=p_SuperObjPerso;
-	p_stValue=p_stValue;
 	if((eKeyId == eKeyWord_IfNotU64) && (gcSimulateNotU64))
 	{
 		p_stTree = fn_p_stSkipThenElseParameter(p_stTree-1, p_stTree-1);

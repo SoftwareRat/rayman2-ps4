@@ -1,11 +1,10 @@
 /*
  =======================================================================================
   Name        : sdl_ino.c
-  Description : Input devices through SDL (USE_SDL)
+  Description : Input devices through SDL
 
-  The SDL counterpart of the DirectInput parts of INO/INO.c (fenced #ifndef USE_SDL
-  there; INO/sdl_ino.h sends the calls of the shared device layer here). The device
-  states are filled as the DirectInput readers fill them:
+  INO/sdl_ino.h sends the calls of the device layer (INO/INO.c) here. The device states are
+  filled as the PC's DirectInput readers fill them:
 
   Keyboard  SDL's keyboard state, by key code (DIK_, see sdl_ino.h) through a table to
             SDL scancodes. The keys of the active key list are those of the PC setup.
@@ -31,7 +30,6 @@
   does not have the keyboard focus.
  =======================================================================================
  */
-#ifdef USE_SDL
 
 #include <SDL3/SDL.h>
 
@@ -791,7 +789,6 @@ short __cdecl INO_fn_wReadJoystickSDL(INO_tdstDevice *pDevice)
     return 1;
 }
 
-#if defined(RAYMAN2_RUMBLE)
 /*
  ----------------------------------------------------------------------------------------
   Description   : Motors of every pad port's gamepad (IPT reads every pad port)
@@ -809,6 +806,3 @@ void INO_fn_vRumble(unsigned short uwLow, unsigned short uwHigh, unsigned long u
         }
     }
 }
-#endif /* RAYMAN2_RUMBLE */
-
-#endif /* USE_SDL */

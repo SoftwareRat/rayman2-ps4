@@ -461,7 +461,6 @@ tdstNodeInterpret *__cdecl CAM_fn_p_stGetCameraOfViewport(
 {
     enum tdeFuncId_      eFuncId = M_eFuncIdInterpret(p_stTree-1);
 
-    p_SuperObjPerso =p_SuperObjPerso;
     switch(eFuncId)
     {
 
@@ -501,7 +500,10 @@ tdstNodeInterpret *__cdecl CAM_fn_p_stComputeTargetWithTgtPerso(
     if (stStruct.hCineinfoCurrent->hSuperObjectTargeted == NULL)
     {
 
-        M_Full_GetSetParam_p_stVertex(p_stValue, NULL);
+        /* FIX(BUGS.md#34) */
+        /* no target: the null vector (retail copies from address 0) */
+        MTH3D_M_vNullVector(&M_GetSetParam_stVertexValue(p_stValue));
+        M_GetSetParam_Type(p_stValue) = E_vt_Vector;
         return (p_stTree);
     }
 

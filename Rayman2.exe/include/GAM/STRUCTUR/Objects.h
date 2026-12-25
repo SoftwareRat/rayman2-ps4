@@ -1,9 +1,7 @@
 #if !defined(__OBJECTS_H__)
 #define __OBJECTS_H__
 
-#if _MSC_VER >= 1000
 #pragma once
-#endif
 
 #include "GAM/Actions/StdGame.h"
 
@@ -58,27 +56,16 @@ typedef struct tdstEngineObject_
  MS_tdxHandleToSectInfo h_SectInfo;
 
  MS_tdxHandleToMicro h_Micro;
-#ifndef D_THROW_PRT
 
  MS_tdxHandleToMSPrtSrc h_MSPrtSrc;
-#endif
 
  MS_tdxHandleToMSSound h_MSSound;
-#ifndef D_THROW_ANIM_EFFECT
 
  MS_tdxHandleToAnimEffect h_AnimEffect;
-#endif
-
-#ifndef D_THROW_MGT
 
  MS_tdxHandleToMSMagnet h_MSMagnet;
-#endif
 
 } tdstEngineObject;
-
-#if !defined(U64) && !defined(NITRO)
-
-#endif
 
 typedef void (tdfn_vCopyCloneMSFunction)(struct tdstEngineObject_ * _p_stObjectDest,struct tdstEngineObject_ * _p_stObjectSrc);
 

@@ -203,7 +203,7 @@ void HIE_fn_vDestroySuperObject(HIE_tdstSuperObject *hOldSuperObject)
 
 HIE_tdxHandleToSuperObjectTab HIE_fn_p_stCreateSuperObjectTab(long lSize)
 {
-	struct HIE_tdstSuperObject_* hNewSuperObjectTab;
+	struct HIE_tdstSuperObject_* hNewSuperObjectTab = NULL;
 	struct HIE_tdstSuperObject_* hNewSuperObject;
 	long lIndex;
 
@@ -311,10 +311,8 @@ void HIE_fn_vPopMatrix(void)
 
 void HIE_fn_vPushOnCameraMatrixStack(HIE_tdxHandleToSuperObject _hSprObj)
 {
-#if defined(RAYMAN2_HIGH_FRAMERATE)
     if (HIE_fn_bPushOnBlendedCameraMatrixStack(_hSprObj))
         return;
-#endif /* RAYMAN2_HIGH_FRAMERATE */
 	HIE_fn_bPushOnCameraMatrixStack (HIE_M_xGetSuperObjectMember(_hSprObj,hLocalMatrix));
 }
 
@@ -390,24 +388,3 @@ unsigned char HIE_fn_bGetMagnetModification(HIE_tdstSuperObject *_hSprObj)
     return (_hSprObj->ulFlags & HIE_C_Flag_MagnetModification) != 0;
 }
 
-HIE_tdxHandleToSuperObject HIE_fn_hCreateSuperObject(void)
-{
-    HIE_tdstSuperObject *hNewSuperObject;
-
-    hNewSuperObject = (HIE_tdstSuperObject *)malloc(sizeof(HIE_tdstSuperObject));
-    if (hNewSuperObject == NULL)
-        return NULL;
-
-    memset(hNewSuperObject, 0, sizeof(HIE_tdstSuperObject));
-
-    HIE_fn_vSetSuperObjectObjectAndType(hNewSuperObject, NULL, HIE_C_ulSuperObject);
-    hNewSuperObject->hBoundingVolume  = NULL;
-    hNewSuperObject->lDrawModeMask    = GLI_C_lAllIsEnable;
-    hNewSuperObject->hGlobalMatrix    = GEO_fn_hCreateMatrix();
-    POS_fn_vSetIdentityMatrix((POS_tdstCompletePosition *)hNewSuperObject->hGlobalMatrix);
-    HIE_fn_vInvalidateOneGlobalMatrix(hNewSuperObject);
-    hNewSuperObject->fTransparenceLevel = 255.0f;
-    HIE_fn_vSetSuperObjectExcluLight(hNewSuperObject, 0);
-
-    return hNewSuperObject;
-}

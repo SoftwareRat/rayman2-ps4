@@ -39,7 +39,7 @@
  ----------------------------------------------------------------------------------------
  */
 #include "GliVKvf/GliVKvf.h"
-#include "GliGL3vf/GLI_HwShared.h"
+#include "GliDX6vf/GLI_HwShared.h"
 #include "GliDX6vf/GLI_DX6Constants.h"
 #include "GLI/hwdrv_st.h"
 
@@ -1392,7 +1392,7 @@ static void fn_vCreateHwData(void)
     }
 }
 
-long __cdecl GLI_fn_bInitRenderer(void)
+long __cdecl GLI_VK_fn_bInitRenderer(void)
 {
     VkDescriptorSetLayoutBinding stBinding;
     VkDescriptorSetLayoutBinding a_stHwBinding[8];
@@ -1425,10 +1425,7 @@ long __cdecl GLI_fn_bInitRenderer(void)
 
         M_VK(GetPhysicalDeviceFormatProperties)(GLI_g_hVKPhysicalDevice, gs_eColorFormat, &stFormat);
         gs_lRenderScaleLimit = ((stFormat.optimalTilingFeatures & ulBlit) == ulBlit) ? C_lRenderScaleMax : 100;
-        if ( GLI_g_SetQualityLimit != NULL )
-        {
-            GLI_g_SetQualityLimit(C_lVKQualityRenderScale, gs_lRenderScaleLimit);
-        }
+        GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityRenderScale, gs_lRenderScaleLimit);
     }
     /* anti-aliasing: the most samples both the colour and the depth attachments take */
     {
@@ -1439,10 +1436,7 @@ long __cdecl GLI_fn_bInitRenderer(void)
         {
             gs_lSamplesLimit /= 2;
         }
-        if ( GLI_g_SetQualityLimit != NULL )
-        {
-            GLI_g_SetQualityLimit(C_lVKQualityAntiAliasing, gs_lSamplesLimit);
-        }
+        GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityAntiAliasing, gs_lSamplesLimit);
     }
     /* the tone map: a floating-point target drawn into, blended, then read by the pass */
     {
@@ -1455,18 +1449,12 @@ long __cdecl GLI_fn_bInitRenderer(void)
         /* the bloom's mips made by blits */
         ulNeeds = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
         gs_lBloomLimit = (gs_lToneMapLimit && (stFormat.optimalTilingFeatures & ulNeeds) == ulNeeds) ? 1 : 0;
-        if ( GLI_g_SetQualityLimit != NULL )
-        {
-            GLI_g_SetQualityLimit(C_lVKQualityToneMap, gs_lToneMapLimit);
-            GLI_g_SetQualityLimit(C_lVKQualityBloom, gs_lBloomLimit);
-        }
+        GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityToneMap, gs_lToneMapLimit);
+        GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityBloom, gs_lBloomLimit);
     }
     gs_eTargetFormat = gs_eColorFormat;
     gs_lToneMap = 0;
-    if ( GLI_g_SetQualityLimit != NULL )
-    {
-        GLI_g_SetQualityLimit(C_lVKQualityPixelLighting, 1);
-    }
+    GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityPixelLighting, 1);
     gs_hVertexShader = fn_hCreateShader(gs_a_ulTLVertexShader, sizeof(gs_a_ulTLVertexShader));
     gs_hFragmentShader = fn_hCreateShader(gs_a_ulTLFragmentShader, sizeof(gs_a_ulTLFragmentShader));
     /* the lighting check: the shader that compares its lighting with the CPU's */
@@ -1503,13 +1491,10 @@ long __cdecl GLI_fn_bInitRenderer(void)
         SDL_Log("GliVK: the shadow map's shaders failed: no shadow map");
         fn_vDestroyShadowMap();
     }
-    if ( GLI_g_SetQualityLimit != NULL )
-    {
-        GLI_g_SetQualityLimit(C_lVKQualityShadows, (gs_hHwShadowFragmentShader != VK_NULL_HANDLE
-                                                    || gs_hShadowMapShader != VK_NULL_HANDLE) ? 1 : 0);
-        GLI_g_SetQualityLimit(C_lVKQualityAmbientOcclusion, (gs_hHwShadowFragmentShader != VK_NULL_HANDLE) ? 1 : 0);
-        GLI_g_SetQualityLimit(C_lVKQualityGlobalIllumination, (gs_hHwShadowFragmentShader != VK_NULL_HANDLE) ? 1 : 0);
-    }
+    GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityShadows, (gs_hHwShadowFragmentShader != VK_NULL_HANDLE
+                                                || gs_hShadowMapShader != VK_NULL_HANDLE) ? 1 : 0);
+    GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityAmbientOcclusion, (gs_hHwShadowFragmentShader != VK_NULL_HANDLE) ? 1 : 0);
+    GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityGlobalIllumination, (gs_hHwShadowFragmentShader != VK_NULL_HANDLE) ? 1 : 0);
     gs_hToneMapFragmentShader = fn_hCreateShader(gs_a_ulToneMapFragmentShader, sizeof(gs_a_ulToneMapFragmentShader));
     gs_hBloomFragmentShader = fn_hCreateShader(gs_a_ulBloomFragmentShader, sizeof(gs_a_ulBloomFragmentShader));
     gs_hToneMapBloomFragmentShader = fn_hCreateShader(gs_a_ulToneMapBloomFragmentShader, sizeof(gs_a_ulToneMapBloomFragmentShader));
@@ -1671,7 +1656,7 @@ long __cdecl GLI_fn_bInitRenderer(void)
     GLI_fn_vFlushTextureUploads();
     GLI_fn_hGetTextureSet(&gs_stWhite, 0);
 
-    GLI_fn_vResetRenderStates();
+    GLI_VK_fn_vResetRenderStates();
     return 1;
 }
 
@@ -1687,7 +1672,7 @@ static void fn_vDestroySwapchainImages(void)
     fn_vDestroyTarget();
 }
 
-void __cdecl GLI_fn_vCloseRenderer(void)
+void __cdecl GLI_VK_fn_vCloseRenderer(void)
 {
     long i, j;
 
@@ -2078,13 +2063,13 @@ static void fn_vCloseShadowMap(GLI_tdstVKFrame *p_stFrame, VkCommandBufferSubmit
     }
 }
 
-void __cdecl GLI_fn_vSetShadowView(const float *a16_xShadow)
+void __cdecl GLI_VK_fn_vSetShadowView(const float *a16_xShadow)
 {
     memcpy(gs_a16_xShadow, a16_xShadow, sizeof(gs_a16_xShadow));
 }
 
 /* the lights whose far radius is above the cube's near plane have a cube */
-void __cdecl GLI_fn_vSetPointShadows(const float *a_xLights, const float *a_xNear)
+void __cdecl GLI_VK_fn_vSetPointShadows(const float *a_xLights, const float *a_xNear)
 {
     long lLight;
 
@@ -2229,7 +2214,7 @@ static void fn_vSubmit(long bPresent)
 
     /* the elements made since the last submission (vk_hw.c): their copies sent and done
        before the frame that may draw them */
-    GLI_fn_vReportHwElements();
+    GLI_VK_fn_vReportHwElements();
 #if defined(WIDE_POINTERS)
     {
         /* the top-level structure of this submission's hardware draws, built before them */
@@ -2388,11 +2373,11 @@ static void fn_vBeginCommands(void)
             M_VK(UpdateDescriptorSets)(GLI_g_hVKDevice, 1, &stWrite, 0, NULL);
         }
         p_stFrame->hScene = hScene;
-        if ( hScene != VK_NULL_HANDLE && gs_bPixelLighting && GLI_g_GetQuality != NULL )
+        if ( hScene != VK_NULL_HANDLE && gs_bPixelLighting )
         {
-            gs_lHwRays = (GLI_g_GetQuality(C_lVKQualityShadows) == 1 ? C_lHwRayShadows : 0)
-                         | (GLI_g_GetQuality(C_lVKQualityAmbientOcclusion) == 1 ? C_lHwRayAmbient : 0)
-                         | (GLI_g_GetQuality(C_lVKQualityGlobalIllumination) == 1 ? C_lHwRayBounce : 0);
+            gs_lHwRays = (GLD_PC_lGetQuality(GLD_PC_C_lQualityShadows) == 1 ? C_lHwRayShadows : 0)
+                         | (GLD_PC_lGetQuality(GLD_PC_C_lQualityAmbientOcclusion) == 1 ? C_lHwRayAmbient : 0)
+                         | (GLD_PC_lGetQuality(GLD_PC_C_lQualityGlobalIllumination) == 1 ? C_lHwRayBounce : 0);
         }
         gs_bShadows = gs_lHwRays != 0;
     }
@@ -2453,11 +2438,7 @@ static long fn_lGetRenderScale(void)
 {
     long lScale;
 
-    if ( GLI_g_GetQuality == NULL )
-    {
-        return 100;
-    }
-    lScale = (long)GLI_g_GetQuality(C_lVKQualityRenderScale);
+    lScale = (long)GLD_PC_lGetQuality(GLD_PC_C_lQualityRenderScale);
     if ( lScale < 50 || gs_lRenderScaleLimit <= 100 )
     {
         return 100;
@@ -2470,11 +2451,7 @@ static long fn_lGetSamples(void)
 {
     long lSamples;
 
-    if ( GLI_g_GetQuality == NULL )
-    {
-        return 1;
-    }
-    lSamples = (long)GLI_g_GetQuality(C_lVKQualityAntiAliasing);
+    lSamples = (long)GLD_PC_lGetQuality(GLD_PC_C_lQualityAntiAliasing);
     if ( lSamples > gs_lSamplesLimit )
     {
         lSamples = gs_lSamplesLimit;
@@ -2486,11 +2463,11 @@ static long fn_lGetSamples(void)
    (C_lToneMapBloom) */
 static long fn_lGetToneMap(void)
 {
-    if ( GLI_g_GetQuality == NULL || gs_lToneMapLimit < 1 || GLI_g_GetQuality(C_lVKQualityToneMap) != 1 )
+    if ( gs_lToneMapLimit < 1 || GLD_PC_lGetQuality(GLD_PC_C_lQualityToneMap) != 1 )
     {
         return 0;
     }
-    return (gs_lBloomLimit >= 1 && GLI_g_GetQuality(C_lVKQualityBloom) == 1) ? (1 | C_lToneMapBloom) : 1;
+    return (gs_lBloomLimit >= 1 && GLD_PC_lGetQuality(GLD_PC_C_lQualityBloom) == 1) ? (1 | C_lToneMapBloom) : 1;
 }
 
 static void fn_vDestroyTarget(void)
@@ -2740,10 +2717,7 @@ static long fn_bCreateTarget(long lScale, long lSamples, long lToneMap)
             SDL_LogError(SDL_LOG_CATEGORY_RENDER, "GliVK: the bloom failed: none");
             gs_lBloomLimit = 0;
             gs_lToneMap &= ~C_lToneMapBloom;
-            if ( GLI_g_SetQualityLimit != NULL )
-            {
-                GLI_g_SetQualityLimit(C_lVKQualityBloom, 0);
-            }
+            GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityBloom, 0);
         }
     }
     return 1;
@@ -2774,7 +2748,7 @@ long __cdecl GLI_fn_bCreateSwapchain(void)
     stExtent = stCaps.currentExtent;
     if ( stExtent.width == 0xffffffffu )
     {
-        SDL_GetWindowSizeInPixels((SDL_Window *)GLI_g_p_stSDLWindow, &iW, &iH);
+        SDL_GetWindowSizeInPixels((SDL_Window *)GLI_VK_g_p_stSDLWindow, &iW, &iH);
         stExtent.width = (uint32_t)iW;
         stExtent.height = (uint32_t)iH;
         if ( stExtent.width < stCaps.minImageExtent.width ) stExtent.width = stCaps.minImageExtent.width;
@@ -2858,11 +2832,7 @@ static long fn_lGetAnisotropy(void)
 {
     long lRatio, lAnisotropy = 0;
 
-    if ( GLI_g_GetQuality == NULL )
-    {
-        return 0;
-    }
-    lRatio = (long)GLI_g_GetQuality(C_lVKQualityAnisotropy);
+    lRatio = (long)GLD_PC_lGetQuality(GLD_PC_C_lQualityAnisotropy);
     while ( lAnisotropy + 1 < GLI_g_lVKNbAnisotropies && (2L << lAnisotropy) <= lRatio )
     {
         lAnisotropy++;
@@ -2885,14 +2855,11 @@ static long fn_bBeginFrame(void)
         return 0;
     }
     p_stFrame = &gs_a_stFrame[gs_lFrame];
-    gs_bPixelLighting = GLI_g_GetQuality != NULL && GLI_g_GetQuality(C_lVKQualityPixelLighting) == 1;
-    if ( GLI_g_SetQualityLimit != NULL )
-    {
-        /* the shadows are drawn by the per-pixel lights' rays: given again every frame, as the
-           per-pixel lighting goes on and off */
-        GLI_g_SetQualityLimit(C_lVKQualityShadows, ((gs_hHwShadowFragmentShader != VK_NULL_HANDLE && gs_bPixelLighting)
-                                                    || gs_hShadowMapPipeline != VK_NULL_HANDLE) ? 1 : 0);
-    }
+    gs_bPixelLighting = GLD_PC_lGetQuality(GLD_PC_C_lQualityPixelLighting) == 1;
+    /* the shadows are drawn by the per-pixel lights' rays: given again every frame, as the
+       per-pixel lighting goes on and off */
+    GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityShadows, ((gs_hHwShadowFragmentShader != VK_NULL_HANDLE && gs_bPixelLighting)
+                                                || gs_hShadowMapPipeline != VK_NULL_HANDLE) ? 1 : 0);
     if ( gs_hSwapchain != VK_NULL_HANDLE && !gs_bSwapchainStale
          && (fn_lGetRenderScale() != gs_lRenderScale || fn_lGetSamples() != gs_lSamples
              || fn_lGetToneMap() != gs_lToneMap) )
@@ -3352,10 +3319,10 @@ void __cdecl GLI_fn_vPresentFrame(int iInterval, long bLowLatency)
 /*
  ----------------------------------------------------------------------------------------
   Description : the states a new Direct3D 6 device starts with, then the ones the driver
-                sets on it after creating it (GLI_CreateOrResetDevice of that driver)
+                sets on it after creating it (GLI_VK_CreateOrResetDevice of that driver)
  ----------------------------------------------------------------------------------------
  */
-void __cdecl GLI_fn_vResetRenderStates(void)
+void __cdecl GLI_VK_fn_vResetRenderStates(void)
 {
     memset(gs_a_ulRenderState, 0, sizeof(gs_a_ulRenderState));
     memset(gs_a_ulStageState, 0, sizeof(gs_a_ulStageState));
@@ -3385,7 +3352,7 @@ void __cdecl GLI_fn_vResetRenderStates(void)
     gs_bStatesChanged = 1;
 }
 
-void __cdecl GLI_fn_vSetViewport(long lScreenWidth, long lScreenHeight)
+void __cdecl GLI_VK_fn_vSetViewport(long lScreenWidth, long lScreenHeight)
 {
     gs_xScreenWidth = (float)(lScreenWidth > 0 ? lScreenWidth : 1);
     gs_xScreenHeight = (float)(lScreenHeight > 0 ? lScreenHeight : 1);
@@ -3397,7 +3364,7 @@ void __cdecl GLI_fn_vSetViewport(long lScreenWidth, long lScreenHeight)
   Description : the four device calls of the shared files (GLI_DRV_M_*)
  ----------------------------------------------------------------------------------------
  */
-void __cdecl GLI_fn_vSetRenderState(DWORD ulState, DWORD ulValue)
+void __cdecl GLI_VK_fn_vSetRenderState(DWORD ulState, DWORD ulValue)
 {
     if ( ulState < C_lNbRenderStates )
     {
@@ -3407,7 +3374,7 @@ void __cdecl GLI_fn_vSetRenderState(DWORD ulState, DWORD ulValue)
     }
 }
 
-void __cdecl GLI_fn_vSetTextureStageState(DWORD ulStage, DWORD ulType, DWORD ulValue)
+void __cdecl GLI_VK_fn_vSetTextureStageState(DWORD ulStage, DWORD ulType, DWORD ulValue)
 {
     if ( ulStage == 0 && ulType < C_lNbStageStates )
     {
@@ -3417,7 +3384,7 @@ void __cdecl GLI_fn_vSetTextureStageState(DWORD ulStage, DWORD ulType, DWORD ulV
     }
 }
 
-void __cdecl GLI_fn_vSetTexture(DWORD ulStage, void *p_vTexture)
+void __cdecl GLI_VK_fn_vSetTexture(DWORD ulStage, void *p_vTexture)
 {
     if ( ulStage == 0 )
     {
@@ -3560,7 +3527,7 @@ static void fn_vApplyStates(DWORD ulType, unsigned long ulKey)
              fn_eCompareOp(gs_a_ulRenderState[GLI_D3DRS_ZFUNC]), hSet, &stPush);
 }
 
-void __cdecl GLI_fn_vDrawPrimitive(DWORD ulType, DWORD ulVertexType, void *p_vVertices, DWORD ulCount, DWORD ulFlags)
+void __cdecl GLI_VK_fn_vDrawPrimitive(DWORD ulType, DWORD ulVertexType, void *p_vVertices, DWORD ulCount, DWORD ulFlags)
 {
     VkDeviceSize ulBytes = (VkDeviceSize)ulCount * C_ulVertexSize;
     VkDeviceSize ulOffset;
@@ -3666,7 +3633,7 @@ long __cdecl GLI_fn_bHwStatesOpaque(void)
            && !gs_a_ulRenderState[GLI_D3DRS_COLORKEYENABLE];
 }
 
-long __cdecl GLI_fn_bDrawHwElement(VkBuffer hBuffer, VkDeviceSize ulVertexOffset, VkDeviceSize ulIndexOffset,
+long __cdecl GLI_VK_fn_bDrawHwElement(VkBuffer hBuffer, VkDeviceSize ulVertexOffset, VkDeviceSize ulIndexOffset,
                                    VkBuffer hEndBuffer, VkDeviceSize ulEndVertexOffset,
                                    uint32_t ulNbIndices, uint32_t ulDataOffset, long lCull, const float *a4_xClipWindow)
 {
@@ -3746,7 +3713,7 @@ long __cdecl GLI_fn_bDrawHwElement(VkBuffer hBuffer, VkDeviceSize ulVertexOffset
                 rect). The colour comes as 0x00BBGGRR; Z clears to 0 (GEQUAL test).
  ----------------------------------------------------------------------------------------
  */
-void __cdecl GLI_fn_vClearBuffers(long bZBuffer, long bColor, unsigned long ulColor)
+void __cdecl GLI_VK_fn_vClearBuffers(long bZBuffer, long bColor, unsigned long ulColor)
 {
     VkClearAttachment a_stClear[2];
     VkClearRect stRect;
@@ -3872,7 +3839,7 @@ static void fn_vDrawBitmapQuad(long lLeft, long lTop, long lRight, long lBottom)
                 driver writes such bitmaps into the back buffer directly)
  ----------------------------------------------------------------------------------------
  */
-void __cdecl GLI_fn_vDrawBitmap(const unsigned int *p_ulRGBA, long lWidth, long lHeight,
+void __cdecl GLI_VK_fn_vDrawBitmap(const unsigned int *p_ulRGBA, long lWidth, long lHeight,
                                 long lLeft, long lTop, long lRight, long lBottom)
 {
     if ( !fn_bBeginFrame() )
@@ -3896,17 +3863,16 @@ void __cdecl GLI_fn_vDrawBitmap(const unsigned int *p_ulRGBA, long lWidth, long 
     }
 }
 
-#if defined(RAYMAN2_PERFORMANCE)
 /*
  ----------------------------------------------------------------------------------------
-  Description : the bitmap last drawn by GLI_fn_vDrawBitmap drawn again with the rows
+  Description : the bitmap last drawn by GLI_VK_fn_vDrawBitmap drawn again with the rows
                 lFirstRow to lFirstRow + lNbRows - 1 replaced (p_ulRows: those rows, as
-                GLI_fn_vDrawBitmap takes them; no row: the same bitmap). Returns 0 and
+                GLI_VK_fn_vDrawBitmap takes them; no row: the same bitmap). Returns 0 and
                 draws nothing when the bitmap texture does not hold a bitmap of that size:
-                then the whole bitmap goes through GLI_fn_vDrawBitmap.
+                then the whole bitmap goes through GLI_VK_fn_vDrawBitmap.
  ----------------------------------------------------------------------------------------
  */
-long __cdecl GLI_fn_bDrawBitmapRows(const unsigned int *p_ulRows, long lWidth, long lHeight,
+long __cdecl GLI_VK_fn_bDrawBitmapRows(const unsigned int *p_ulRows, long lWidth, long lHeight,
                                     long lFirstRow, long lNbRows,
                                     long lLeft, long lTop, long lRight, long lBottom)
 {
@@ -3921,4 +3887,3 @@ long __cdecl GLI_fn_bDrawBitmapRows(const unsigned int *p_ulRows, long lWidth, l
     fn_vDrawBitmapQuad(lLeft, lTop, lRight, lBottom);
     return 1;
 }
-#endif /* RAYMAN2_PERFORMANCE */

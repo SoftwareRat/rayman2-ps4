@@ -1,10 +1,9 @@
 #include "GliDX6vf/GliDX6vf.h"
 #include "GliDX6vf/GliDX6vf_State.h"
 #include "GliDX6vf/clip_staging.h"
-#include "GliDX6vf/GLI_DiagLog.h"
 #include "GLI.h"
 
-__declspec(dllexport) void __cdecl
+void __cdecl
 GLI_DRV_vSendSpriteToClipWithUV(float *param_1, float *param_2,
                                   float param_3, GLI_tdstInternalGlobalValuesFor3dEngine *p_stGlobals)
 {
@@ -12,11 +11,6 @@ GLI_DRV_vSendSpriteToClipWithUV(float *param_1, float *param_2,
     GLI_tdstTexture *tex;
     float u_off, v_off;
 
-    GLI_M_DiagCountSend();
-    if (GLI_g_ActivateGliFlag && GLI_DiagVerbose()) {
-        GLI_DiagLog("send vSendSpriteToClipWithUV #%lu p1=%p uv=%p z=0x%08x ctx=0x%x",
-                    GLI_g_DiagSendCount, (void *)param_1, (void *)param_2, *(unsigned int *)&param_3, (int)p_stGlobals);
-    }
     GLI_ResetStagingCursor();
 
     *(float *) GLI_g_pStagingCursor          = param_1[0];
@@ -47,10 +41,10 @@ GLI_DRV_vSendSpriteToClipWithUV(float *param_1, float *param_2,
         if (param_1[5]    < 0.0f) return;
         if (param_1[9]    < 0.0f) return;
         if (param_1[0xd]  < 0.0f) return;
-        if (param_1[1]    > GLI_g_GliBigGlobals->fYMaxClipping) return;
-        if (param_1[5]    > GLI_g_GliBigGlobals->fYMaxClipping) return;
-        if (param_1[9]    > GLI_g_GliBigGlobals->fYMaxClipping) return;
-        if (param_1[0xd]  > GLI_g_GliBigGlobals->fYMaxClipping) return;
+        if (param_1[1]    > GLI_BIG_GLOBALS->fYMaxClipping) return;
+        if (param_1[5]    > GLI_BIG_GLOBALS->fYMaxClipping) return;
+        if (param_1[9]    > GLI_BIG_GLOBALS->fYMaxClipping) return;
+        if (param_1[0xd]  > GLI_BIG_GLOBALS->fYMaxClipping) return;
     }
 
     if (p_stGlobals->xTextureDontAcceptFog != 0) {
@@ -65,11 +59,7 @@ GLI_DRV_vSendSpriteToClipWithUV(float *param_1, float *param_2,
 
     tex = p_stGlobals->p_stCurrentTexture;
 
-#ifdef GLI_DX6_FIXES
-    if (tex != NULL && tex->lIncrementIsEnable != 0) {
-#else
     if (tex->lIncrementIsEnable != 0) {
-#endif
         u_off = tex->xAddU;
         v_off = tex->xAddV;
         *(float *)(GLI_g_pStagingCursor + 0x58) = param_2[4] + u_off;

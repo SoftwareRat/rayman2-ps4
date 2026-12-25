@@ -110,13 +110,9 @@ ACP_tdxBool __cdecl fn_bIsInFix(struct tdstEngineObject_ *p_stObject)
     unsigned char ucIndex;
 
     for (ucIndex = 0; (unsigned long)ucIndex < SNA_g_stFixInfo.ulNbFixObject; ucIndex++)
-#if defined(WIN64)
-        if (SNA_g_stFixInfo.a_ulFixObject[ucIndex] == (unsigned __int64)p_stObject)
-#else /* WIN64 */
-        if (SNA_g_stFixInfo.a_ulFixObject[ucIndex] == (unsigned long)p_stObject)
-#endif /* WIN64 */
-            return 1;
-    return 0;
+        if (SNA_g_stFixInfo.a_ulFixObject[ucIndex] == (uintptr_t)p_stObject)
+            return TRUE;
+    return FALSE;
 }
 
 void __cdecl fn_vSectInfoInit(struct tdstEngineObject_ *p_stObject, enum tdeObjectTreeInit_ eObjectInit)
@@ -219,7 +215,7 @@ void __cdecl fn_vSectInfoInitForSingleCharacter(HIE_tdxHandleToSuperObject hChar
 
     testSO = (HIE_tdxHandleToSuperObject)SECT_fn_hResearchInWhatSectorIAm(SECT_hFatherSector,hPosition);
     hSectInfo->hCurrentSector = testSO ? testSO
-        : HIE_fn_hGetChildNumber(SECT_hFatherSector, SECT_hFatherSector->lNumberOfElementsDyn - 1);
+        : HIE_fn_hGetChildNumber(SECT_hFatherSector, HIE_fn_lGetNumberOfChildren(SECT_hFatherSector) - 1);
 
     SECT_fn_vSetCharacterPointerInCharacterList(hSectInfo->hNodeInSector, hCharacter);
 

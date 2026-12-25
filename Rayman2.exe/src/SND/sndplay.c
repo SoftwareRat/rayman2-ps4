@@ -34,6 +34,7 @@ SND_tdxHandle __cdecl pre_associe_snd(void);
 #include "SND/sndswtch.h"
 #include "SND/sndrndom.h"
 #include "SND/sndtheme.h"
+#include "SND/Specif/PC_Drivers.h"
 SndBool __cdecl SND_fn_bLoadResBinarySplit(tdstBlockResourceDisk *_pBRDisk,tdstBlockResourceMem *_pBRMem,char *pDataBloc);
 
 tduRefRes SND_RES_FANTOME = {0};
@@ -88,8 +89,6 @@ static voice_description voice_snd[NB_VOICE_MAX];   /* 0x004B8C98 */
 static int g_lCurrentGlobalPauseInstance = 1;   /* 0x004A3CC8 */
 
 static SndBool g_iInitSxd;
-static SndBool g_iInitMidi;
-static SndBool g_iInitCD;
 
 #define SND_C_NB_ZONE_MAX		10
 
@@ -329,7 +328,7 @@ int __cdecl SND_PC_fn_lMatchIndexedZones(SND_tdstIndexedRequest *pReq, struct _S
 	SNDLST2_M_DynamicForEachMovingElementOf(&pReq->anchor,pCur,pNext,i)
 	{
 		k=0;
-		while ((pCur->pZone!=aZone[k]) && (k<iNbMatch))
+		while ((k<iNbMatch) && (pCur->pZone!=aZone[k]))   /* FIX(BUGS.md#47): the index first */
 			k++;
 		if (k==iNbMatch)
 		{
@@ -360,11 +359,21 @@ int __cdecl SND_PC_fn_lMatchIndexedZones(SND_tdstIndexedRequest *pReq, struct _S
 			pNew=SND_PC_fn_p_stAddIndexedInstance((SND_tdstIndexedOwner *)pReq);
 			pNew->pZone=aZone[k];
 			SND_PC_fn_vCopyParamWithVolumeLines(aZone[k],par,&stSoundParam);
-			pNew->lVoice=SND_fn_lPlaySnd(aZone[k]->uRes,&stSoundParam,(long)pReq->pParam1,NULL,0,(SndBool *)&pNew->bParamActive);
+			pNew->lVoice=SND_fn_lPlaySnd(aZone[k]->uRes,&stSoundParam,(long)(intptr_t)pReq->pParam1,NULL,0,(SndBool *)&pNew->bParamActive);
 		}
 	}
 
 	return iNbMatch;
+}
+
+/* FIX(BUGS.md#40) */
+/* The drivers Snd_Cpa.ini switches off (Sound_ON_OFF, WAV_ON_OFF, ADPCM_ON_OFF) answer as the original's
+   missing drivers: nothing is initialised or loaded, and every play fails, so no voice of theirs exists */
+static SndBool SND_fn_bIsSampleOn(tdeTypeZip eZip)
+{
+	if (eZip == SAMPLE_ADPCM || eZip == SAMPLE_ADPCM_TO_CONVERT)
+		return SND_PC_fn_bIsWavOn() && SND_PC_fn_bIsAdpcmOn();
+	return SND_PC_fn_bIsWavOn();
 }
 
 SndBool __cdecl SND_fn_bLoadResBinarySnd(tdstBlockResourceDisk* disk,tdstBlockResourceMem* mem,char *pDataBloc)
@@ -375,21 +384,18 @@ SndBool __cdecl SND_fn_bLoadResBinarySnd(tdstBlockResourceDisk* disk,tdstBlockRe
 	switch (disk->eType)
 	{
 	case TYPE_SAMPLE:
+	        if (!SND_fn_bIsSampleOn(disk->uRes.stSample.eZip))
+	        {
+	                mem->uRes.stSample.eZip=disk->uRes.stSample.eZip;
+	                return FALSE;
+	        }
 	        return(SND_fn_bLoadResBinarySxd(disk,mem,pDataBloc));
 	        break;
 	case TYPE_MIDI:
-#ifndef DISABLE_MIDI
-	        return(SND_fn_bLoadResBinaryMidi(disk,mem,pDataBloc));
-#else
 	        return FALSE;
-#endif
 	        break;
 	case TYPE_CDAUDIO:
-#ifndef DISABLE_CD
-	        return(SND_fn_bLoadResBinaryCd(disk,mem,pDataBloc));
-#else
 	        return FALSE;
-#endif
 	        break;
 	case TYPE_SEQUENCE:
 	        return(SND_fn_bLoadResBinarySeq(disk,mem,pDataBloc));
@@ -437,12 +443,10 @@ void __cdecl SND_fn_vUnLoadResSnd(tdstBlockResourceMem *mem)
     switch (mem->eType)
     {
         case TYPE_SAMPLE:
-            SND_fn_vUnLoadResSxd(mem);
+            if (SND_fn_bIsSampleOn(mem->uRes.stSample.eZip))
+                SND_fn_vUnLoadResSxd(mem);
             break;
         case TYPE_MIDI:
-#ifndef DISABLE_MIDI
-            SND_fn_vUnLoadResMidi(mem);
-#endif
             break;
         case TYPE_THEME:
             SND_fn_vUnLoadResTheme(mem);
@@ -483,7 +487,7 @@ SND_tdxHandle SND_PC_fn_lPlaySplit(tduRefRes res,SoundParam* par,long prio,SND_t
 	SND_tdstIndexedRequest	*pReq;
 	int		iNbMatch;
 
-	pReq=(SND_tdstIndexedRequest *)SND_PC_fn_p_stAllocIndexedRequest(res.pstPtr,(void *)prio,valid);
+	pReq=(SND_tdstIndexedRequest *)SND_PC_fn_p_stAllocIndexedRequest(res.pstPtr,(void *)(intptr_t)prio,valid);
 	iNbMatch=SND_PC_fn_lMatchIndexedZones(pReq,par);
 
 	if ((iNbMatch==0) && !res.pstPtr->uRes.stSplit.bStayActive)
@@ -505,7 +509,7 @@ SndBool __stdcall SND_PC_fn_bSetParamSplit(SND_tdxHandle voie, struct _SoundPara
 		SND_PC_fn_vReleaseIndexedRequest(pReq);
 		return 0;
 	}
-	return (SndBool)pReq;
+	return 1;
 }
 
 SndBool __stdcall SND_PC_fn_bTestIsPlayingSplit(SND_tdxHandle voie)
@@ -594,22 +598,14 @@ int SND_fn_iInitSnd(SND_tdstInitStruct *pInitStruct)
 
     pre_initSnd();
 
-    g_iInitSxd = SND_fn_iInitSxd(pInitStruct);
+    g_iInitSxd = SND_PC_fn_bIsWavOn() ? SND_fn_iInitSxd(pInitStruct) : 0;
 
     SND_fn_vGetDefaultRollOff(&rolloff);
-    SND_fn_vSetDefaultRollOffSxd(&rolloff);
+    if (SND_PC_fn_bIsWavOn())
+        SND_fn_vSetDefaultRollOffSxd(&rolloff);
 
-#ifndef DISABLE_MIDI
-    g_iInitMidi = SND_fn_iInitMidi(pInitStruct);
-#endif
 
-#ifndef DISABLE_CD
-    g_iInitCD = SND_fn_iInitCD(pInitStruct);
-#endif
 
-#ifndef DISABLE_RECORD
-    SND_fn_iInitRecord(pInitStruct);
-#endif
 
     SND_fn_iInitSeq();
     SND_fn_vInitTheme();
@@ -620,7 +616,8 @@ int SND_fn_iInitSnd(SND_tdstInitStruct *pInitStruct)
 void SND_fn_vSetDopplerFactorSnd(SndReal factor)
 {
     SND_fn_vSetDopplerFactor(factor);
-    SND_fn_vSetDopplerFactorSxd(factor);
+    if (SND_PC_fn_bIsWavOn())
+        SND_fn_vSetDopplerFactorSxd(factor);
 }
 
 SND_tdxHandle SND_fn_lPlaySnd(tduRefRes res,SoundParam* par,long prio,SND_td_pfn_vSoundCallback fn_callback,SND_tdxHandle par_callback,SndBool* valid)
@@ -635,21 +632,16 @@ SND_tdxHandle SND_fn_lPlaySnd(tduRefRes res,SoundParam* par,long prio,SND_td_pfn
 	switch (res.pstPtr->eType)
 	{
 	case TYPE_SAMPLE:
-		voice_sxd = SND_fn_lPlaySxd(res, par, prio, fn_callback, par_callback);
+		if (SND_fn_bIsSampleOn(res.pstPtr->uRes.stSample.eZip))
+			voice_sxd = SND_fn_lPlaySxd(res, par, prio, fn_callback, par_callback);
+		else
+			voice_sxd = C_PLAY_FAILED;
 		break;
 	case TYPE_MIDI:
-#ifndef DISABLE_MIDI
-		voice_sxd = SND_fn_lPlayMidi(res, par, prio, fn_callback, par_callback);
-#else
 		voice_sxd = C_PLAY_FAILED;
-#endif
 		break;
 	case TYPE_CDAUDIO:
-#ifndef DISABLE_CD
-		voice_sxd = SND_PC_fn_lPlayCD(res, par, prio, fn_callback, par_callback);
-#else
 		voice_sxd = C_PLAY_FAILED;
-#endif
 		break;
 	case TYPE_SEQUENCE:
 		voice_sxd = SND_fn_lPlaySeq(res, par, prio, fn_callback, par_callback, &((voice_description*)pre_voice_snd)->bValid);
@@ -767,13 +759,14 @@ void __cdecl SND_fn_vResumeAllSnd(void)
 
 void __cdecl SND_fn_vSetStereoSnd(SndBool active)
 {
-    SND_fn_vSetStereoSxd(active);
+    if (SND_PC_fn_bIsWavOn())
+        SND_fn_vSetStereoSxd(active);
 }
 
 /* 0x00458180 */
 SndBool __cdecl SND_fn_bGetStereoSnd(void)
 {
-    return SND_fn_bGetStereoSxd();
+    return SND_PC_fn_bIsWavOn() ? SND_fn_bGetStereoSxd() : FALSE;
 }
 
 /* 0x00458190 */
@@ -786,21 +779,6 @@ void __cdecl SND_fn_vDesInitSnd(void)
 {
     SND_fn_vDesInitTheme();
     SND_fn_vDesInitSeq();
-#ifndef DISABLE_RECORD
-    SND_fn_vDesInitRecord();
-#endif
-#ifndef DISABLE_CD
-    if (g_iInitCD == C_INIT_OK)
-    {
-        SND_fn_vDesInitCD();
-    }
-#endif
-#ifndef DISABLE_MIDI
-    if (g_iInitMidi == C_INIT_OK)
-    {
-        SND_fn_vDesInitMidi();
-    }
-#endif
     if (g_iInitSxd == C_INIT_OK)
     SND_fn_vDesInitSxd();
 }
@@ -808,24 +786,27 @@ void __cdecl SND_fn_vDesInitSnd(void)
 /* 0x004581E0 */
 void __cdecl SND_fn_vSetEffectSnd(long id)
 {
-    SND_fn_vSetEffectSxd(id);
+    if (SND_PC_fn_bIsWavOn())
+        SND_fn_vSetEffectSxd(id);
 }
 
 SND_tdxHandle __cdecl SND_fn_lCreateMicroSnd(MicroParam *par)
 {
-    return SND_fn_lCreateMicroSxd(par);
+    return SND_PC_fn_bIsWavOn() ? SND_fn_lCreateMicroSxd(par) : 0;
 }
 
 /* 0x00458200 */
 void SND_fn_vDestroyMicroSnd(SND_tdxHandle sndId)
 {
-	SND_fn_vDestroyMicroSxd(sndId);
+	if (SND_PC_fn_bIsWavOn())
+		SND_fn_vDestroyMicroSxd(sndId);
 }
 
 /* 0x00458210 */
 void __cdecl SND_fn_vSetMicroParamSnd(SND_tdxHandle sndId, MicroParam *par)
 {
-    SND_fn_vSetMicroParamSxd(sndId, par);
+    if (SND_PC_fn_bIsWavOn())
+        SND_fn_vSetMicroParamSxd(sndId, par);
 }
 
 SND_tdxHandle SND_fn_lPlayTransitionSnd(tduRefRes FirstRes,tduRefRes NextRes,SND_td_pfn_vSoundCallback transition_callback,SND_tdxHandle param_callback,SoundParam* par)
@@ -840,17 +821,14 @@ SND_tdxHandle SND_fn_lPlayTransitionSnd(tduRefRes FirstRes,tduRefRes NextRes,SND
 	{
 	/* 0x00455280 */
 	case TYPE_SAMPLE:
-        voice_sxd=SND_fn_lPlayTransitionExSxd(FirstRes,NextRes,transition_callback,param_callback,par);
+        if (SND_fn_bIsSampleOn(FirstRes.pstPtr->uRes.stSample.eZip))
+            voice_sxd=SND_fn_lPlayTransitionExSxd(FirstRes,NextRes,transition_callback,param_callback,par);
+        else
+            voice_sxd=C_PLAY_FAILED;
 		break;
-#ifndef DISABLE_THEME_MIDI
 	case TYPE_MIDI:
-#ifndef DISABLE_MIDI
-        voice_sxd=SND_fn_lPlayTransitionMidi(FirstRes,NextRes,transition_callback,param_callback,par);
-#else
         voice_sxd=C_PLAY_FAILED;
-#endif
 		break;
-#endif
 	default:
         SND_M_DisplayError(E_uwSndInvalidTypeOfResource,"");
         voice_sxd=C_PLAY_FAILED;
@@ -870,15 +848,9 @@ SndBool SND_fn_bSetParamTransitionSnd(SND_tdxHandle voice,SoundParam *par)
 	case TYPE_SAMPLE:
         ret=SND_fn_bSetParamTransitionSxd(((voice_description*)voice)->voice_sxd,par);
 		break;
-#ifndef DISABLE_THEME_MIDI
 	case TYPE_MIDI:
-#ifndef DISABLE_MIDI
-        ret=SND_fn_bSetParamTransitionMidi(((voice_description*)voice)->voice_sxd,par);
-#else
         ret=FALSE;
-#endif
 		break;
-#endif
 	default:
         SND_M_DisplayError(E_uwSndInvalidTypeOfResource,"");
         ret=FALSE;
@@ -901,15 +873,9 @@ SndBool SND_fn_bSetNextTransitionSnd(SND_tdxHandle voice,tduRefRes new_res)
 	case TYPE_SAMPLE:
         ret=SND_fn_bSetNextTransitionSxd(((voice_description*)voice)->voice_sxd,new_res);
 		break;
-#ifndef DISABLE_THEME_MIDI
 	case TYPE_MIDI:
-#ifndef DISABLE_MIDI
-        ret=SND_fn_bSetNextTransitionMidi(((voice_description*)voice)->voice_sxd,new_res);
-#else
         ret=FALSE;
-#endif
 		break;
-#endif
 	default:
         SND_M_DisplayError(E_uwSndInvalidTypeOfResource,"");
         ret=FALSE;
@@ -931,15 +897,9 @@ SndBool SND_fn_bDoTransitionWithFadeSnd(SND_tdxHandle voice,tduRefRes new_res)
 	case TYPE_SAMPLE:
         ret=SND_fn_bDoTransitionWithFadeSxd(((voice_description*)voice)->voice_sxd,new_res);
 		break;
-#ifndef DISABLE_THEME_MIDI
 	case TYPE_MIDI:
-#ifndef DISABLE_MIDI
-        ret=SND_fn_bDoTransitionWithFadeMidi(((voice_description*)voice)->voice_sxd,new_res);
-#else
         ret=FALSE;
-#endif
 		break;
-#endif
 	default:
         SND_M_DisplayError(E_uwSndInvalidTypeOfResource,"");
         ret=FALSE;
@@ -961,11 +921,7 @@ SndBool SND_fn_bDoTransitionWithFadeSnd2(SND_tdxHandle voice,tduRefRes new_res,S
         ret=SND_fn_bDoTransitionWithFadeSxd2(((voice_description*)voice)->voice_sxd,new_res,rDuration);
         break;
     case TYPE_MIDI:
-#ifndef DISABLE_MIDI
-        ret=SND_fn_bDoTransitionWithFadeMidi2(((voice_description*)voice)->voice_sxd,new_res,rDuration);
-#else
         ret=FALSE;
-#endif
         break;
     default:
         SND_M_DisplayError(E_uwSndInvalidTypeOfResource,"");
@@ -986,9 +942,6 @@ void __cdecl SND_fn_vStopTransitionSnd(SND_tdxHandle voice)
                 SND_fn_vStopTransitionSxd(((voice_description*)voice)->voice_sxd);
                 break;
             case TYPE_MIDI:
-#ifndef DISABLE_MIDI
-                SND_fn_vStopTransitionMidi(((voice_description*)voice)->voice_sxd);
-#endif
                 break;
             default:
                 SND_M_DisplayError(E_uwSndInvalidTypeOfResource, "");
@@ -1008,9 +961,6 @@ void __cdecl SND_fn_vResumeTransitionSnd(SND_tdxHandle voice)
             SND_fn_vResumeTransitionSxd(((voice_description*)voice)->voice_sxd);
             break;
         case TYPE_MIDI:
-#ifndef DISABLE_MIDI
-            SND_fn_vResumeTransitionMidi(((voice_description*)voice)->voice_sxd);
-#endif
             break;
         default:
             SND_M_DisplayError(E_uwSndInvalidTypeOfResource, "");
@@ -1027,9 +977,6 @@ void __cdecl SND_fn_vPauseTransitionSnd(SND_tdxHandle voice)
             SND_fn_vPauseTransitionSxd(((voice_description*)voice)->voice_sxd);
             break;
         case TYPE_MIDI:
-#ifndef DISABLE_MIDI
-            SND_fn_vPauseTransitionMidi(((voice_description*)voice)->voice_sxd);
-#endif
             break;
         default:
             SND_M_DisplayError(E_uwSndInvalidTypeOfResource, "");
@@ -1039,24 +986,14 @@ void __cdecl SND_fn_vPauseTransitionSnd(SND_tdxHandle voice)
 
 void __cdecl SND_fn_vReleaseDriverSnd(void)
 {
-#ifndef DISABLE_CD
-    SND_fn_vReleaseDriverCD();
-#endif
-#ifndef DISABLE_MIDI
-    SND_fn_vReleaseDriverMidi();
-#endif
-    SND_fn_vReleaseDriverSxd();
+    if (SND_PC_fn_bIsWavOn())
+        SND_fn_vReleaseDriverSxd();
 }
 
 void __cdecl SND_fn_vRestoreDriverSnd(void)
 {
-    SND_fn_vRestoreDriverSxd();
-#ifndef DISABLE_MIDI
-    SND_fn_vRestoreDriverMidi();
-#endif
-#ifndef DISABLE_CD
-    SND_fn_vRestoreDriverCD();
-#endif
+    if (SND_PC_fn_bIsWavOn())
+        SND_fn_vRestoreDriverSxd();
 }
 
 SndReal SND_CALL SND_fn_rGetPosSnd(SND_tdxHandle voie)
@@ -1070,13 +1007,8 @@ SndReal SND_CALL SND_fn_rGetPosSnd(SND_tdxHandle voie)
 /* 0x00458520 */
 void __cdecl SND_fn_vSynchroSnd(void)
 {
-    SND_fn_vSynchroSxd();
-#ifndef DISABLE_CD
-    SND_fn_vSynchroCD();
-#endif
-#ifndef DISABLE_MIDI
-    SND_fn_vSynchroMidi();
-#endif
+    if (SND_PC_fn_bIsWavOn())
+        SND_fn_vSynchroSxd();
 }
 
 tduRefRes SND_fn_tduGetLowestResourceSnd(tduRefRes uHighRes, SoundParam *par, SndBool eval)
@@ -1103,42 +1035,10 @@ tduRefRes SND_fn_tduGetLowestResourceSnd(tduRefRes uHighRes, SoundParam *par, Sn
 	}
 }
 
-int __cdecl SND_PC_fn_iSetResourceVolumeByType(tdstBlockResourceMem *pRes, long lVolume)
+/* 0x00455CE0 */
+static void __stdcall SND_PC_fn_vNopStd4(SND_tdxHandle a)
 {
-    unsigned char ucVolume;
-
-    ucVolume = (unsigned char)lVolume;
-    if (pRes != NULL)
-    {
-        switch (pRes->eType)
-        {
-        case TYPE_SAMPLE:
-            return SND_fn_bSetResourceStaticVolumeSxd((SND_tdxHandle)pRes, lVolume);
-        case TYPE_MIDI:
-#ifndef DISABLE_MIDI
-            return SND_fn_bSetResourceStaticVolumeMidi((long)pRes, lVolume);
-#else
-            return FALSE;
-#endif
-        case TYPE_CDAUDIO:
-#ifndef DISABLE_CD
-            return SND_fn_bSetResourceStaticVolumeCD((long)pRes, lVolume);
-#else
-            return FALSE;
-#endif
-        case TYPE_SEQUENCE:
-            return SND_PC_fn_iSetSequenceNodeByte(pRes, ucVolume);
-        case TYPE_SWITCH:
-            return SND_PC_fn_iSetSwitchNodeByte(pRes, ucVolume);
-        case TYPE_SPLIT:
-            return SND_PC_fn_iSetSplitNodeByte(pRes, ucVolume);
-        case TYPE_RANDOM:
-            return SND_PC_fn_iSetNodeByteStd(pRes, ucVolume);
-        case TYPE_THEME:
-            return SND_PC_fn_iSetThemeNodeByte(pRes, ucVolume);
-        }
-    }
-    return FALSE;
+    (void)a;
 }
 
 static td_st_Func a_fnFunc[NB_TYPES_RESOURCES] =
@@ -1148,19 +1048,9 @@ static td_st_Func a_fnFunc[NB_TYPES_RESOURCES] =
     { SND_fn_vPauseSxd, SND_fn_vResumeSxd, SND_fn_bSetParamSxd, SND_fn_vStopSxd,
       SND_fn_rGetPosSxd, SND_fn_bTestIsPlayingSxd },
 
-#ifndef DISABLE_MIDI
-    { SND_fn_vPauseMidi, SND_fn_vResumeMidi, SND_fn_bSetParamMidi, SND_fn_vStopMidi,
-      SND_fn_rGetPosMidi, SND_fn_bTestIsPlayingMidi },
-#else
     { NULL, NULL, NULL, NULL, NULL, NULL },
-#endif
 
-#ifndef DISABLE_CD
-    { SND_fn_vPauseCD, SND_fn_vResumeCD, SND_fn_bSetParamCD, SND_fn_vStopCD,
-      SND_fn_rGetPosCD, SND_fn_bTestIsPlayingCD },
-#else
     { NULL, NULL, NULL, NULL, NULL, NULL },
-#endif
 
     { SND_fn_vPauseSeq, SND_fn_vResumeSeq, SND_fn_bSetParamSeq, SND_fn_vStopSeq,
       SND_fn_rGetPosSeq, SND_fn_bTestIsPlayingSeq },

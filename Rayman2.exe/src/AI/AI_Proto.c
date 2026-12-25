@@ -169,9 +169,7 @@ void __cdecl fn_vInitAILevelMemory(unsigned long ulSize)
 
 void fn_vFreeAILevelMemory(void)
 {
-#ifdef MODE_STATIC_MEM_FOR_AI
 	Mmg_M_FreeBlock(AI, E_ucAIBlockLevel);
-#endif
 }
 
 
@@ -179,9 +177,7 @@ void fn_vFreeAILevelMemory(void)
 
 void fn_vDeleteAILevelMemory(void)
 {
-#ifdef MODE_STATIC_MEM_FOR_AI
 	Mmg_M_DeleteBlock(AI, E_ucAIBlockLevel);
-#endif
 }
 
 
@@ -236,21 +232,6 @@ void AI_fn_vTrueFree(void *p_vPointer)
 
 void fn_vInitAI(ACP_tdxBool _bLoadSnapShot)
 {
-
-#if !defined(OPTIMIZED_COMMAND)
-	fn_vInitFieldEntries();
- 	fn_vInitOperatorEntries();
-	fn_vInitMetaActionEntries();
-	fn_vInitProcedureEntries();
-	fn_vInitConditionEntries();
-	fn_vInitFunctionEntries();
-	fn_vInitKeyWordEntries();
-#endif
-
-#ifdef ACTIVE_AIDEBUG
-	AIDebug_fnv_InitMain();
-#endif
-
 
 	g_ucNewActionReturn = C_ACTION_ENGINE_NOTDEFINED;
 	g_ucUseDefaultActionReturn = TRUE;
@@ -591,7 +572,6 @@ void __cdecl fn_vReinitAI(AI_tdxHandleToMind p_stMind)
 
 void __cdecl fn_vReinitAIComportWithFlags(AI_tdxHandleToMind p_stMind, tdeObjectTreeInit eObjIniType)
 {
-    eObjIniType = eObjIniType;
     fn_vReinitAIComport(p_stMind);
 }
 

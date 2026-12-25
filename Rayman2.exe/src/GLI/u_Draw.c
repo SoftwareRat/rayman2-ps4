@@ -32,7 +32,6 @@ unsigned char g_GLI_ForcedAAAColor[3];	/* 0x00503748 */
 
 #include "GLI/GLI_BigGlobals.h"
 
-#pragma intrinsic(memcpy)
 
 #include "GLI/VisuS_st.h"
 
@@ -42,9 +41,7 @@ unsigned char g_GLI_ForcedAAAColor[3];	/* 0x00503748 */
 #include "GLI/mater_st.h"
 #include "GLI/u_Draw.h"
 #include "GLD/GLD_Pub.h"
-#ifdef RAYMAN2_WIDESCREEN
 #include "GLI/GLI_ratio.h"
-#endif /* RAYMAN2_WIDESCREEN */
 
 #include "GLI/Material.h"
 #include "GEO/color.h"
@@ -137,14 +134,12 @@ void __cdecl GLI_vDrawLensFlare(struct GLD_tdstViewportAttributes_ *p_stVpt,
     long lSavedDrawMode;
     char cIndex;
     ACP_tdxBool bIntersect;
-#if defined(RAYMAN2_HIGH_FRAMERATE)
     ACP_tdxBool bNewTrame;
-#endif /* RAYMAN2_HIGH_FRAMERATE */
 
     cIndex = (char)GLI_lLensFlareExist(gp_vLensFlareRef);
     ulTrame = fn_ulGetTrameNumber();
 
-    if ((ulTrame & 1) != (cIndex & 1))
+    if ((ulTrame & 1) != (unsigned long)(cIndex & 1))
     {
         bIntersect = HIE_fn_bIsSegmentIntersectedInCameraSector(p_stGlobaleMT->gs_st_CameraMatrix, p_stGlobaleMT->gs_st_CurrentMatrix);
         if (cIndex >= 0)
@@ -173,9 +168,9 @@ void __cdecl GLI_vDrawLensFlare(struct GLD_tdstViewportAttributes_ *p_stVpt,
     if (bIntersect)
     {
 
-        ulTrame -= g_stLensFlare.lApparitionTrame[cIndex];
         if (cIndex < 0)
             return;
+        ulTrame -= g_stLensFlare.lApparitionTrame[cIndex];
         if (ulTrame < GLI_C_lMaxTimeForLensFlare)
             xScale = (float)(GLI_C_lMaxTimeForLensFlare - ulTrame) / 8.0f;
         else
@@ -187,18 +182,19 @@ void __cdecl GLI_vDrawLensFlare(struct GLD_tdstViewportAttributes_ *p_stVpt,
     else
     {
         cIndex = GLI_cRegisterLensFlare(gp_vLensFlareRef);
-#if defined(RAYMAN2_HIGH_FRAMERATE)
+        /* FIX(BUGS.md#33) */
+        /* the table is full: no entry to write, the flare keeps its full size (as retail draws it) */
+        if (cIndex >= 0)
+        {
         /* the fade in counts engine frames, as the fade out: not the draws between two steps */
         bNewTrame = (g_stLensFlare.lApparitionTrame[cIndex] != (long)ulTrame);
-#endif /* RAYMAN2_HIGH_FRAMERATE */
         g_stLensFlare.lApparitionTrame[cIndex] = ulTrame;
         if (g_stLensFlare.lCounter[cIndex] < 4)
         {
             xScale = (float)g_stLensFlare.lCounter[cIndex] / 8.0f;
-#if defined(RAYMAN2_HIGH_FRAMERATE)
             if (bNewTrame)
-#endif /* RAYMAN2_HIGH_FRAMERATE */
             g_stLensFlare.lCounter[cIndex]++;
+        }
         }
     }
 
@@ -234,7 +230,7 @@ void __cdecl GLI_vDrawLensFlare(struct GLD_tdstViewportAttributes_ *p_stVpt,
     p_stGlobaleMT->lHierachDrawMask = lSavedDrawMode & ~GLI_C_lIsTestingBackface;
     p_stGlobaleMT->ulSpecularColorForSprite = ((unsigned long *)p_stGlobaleMT->GLI_aDEF_stColorsRLIS)[p_stISpr->xCenterPoint];
     GLI_vDoMaterialSelection(p_stGlobaleMT);
-    (*GLI_DRV_vSendSpriteToClip_)(a4_st2DVertex, 1.0f, p_stGlobaleMT);
+    GLI_DRV_g_vSendSpriteToClip(a4_st2DVertex, 1.0f, p_stGlobaleMT);
     gp_vLensFlareRef = NULL;
     p_stGlobaleMT->lHierachDrawMask = lSavedDrawMode;
 }
@@ -306,7 +302,7 @@ void GLI_vDrawIndexedSprite(struct GLD_tdstViewportAttributes_ *p_stVpt,
         p_stGlobaleMT->lHierachDrawMask = lSavedDrawMode & ~GLI_C_lIsTestingBackface;
         p_stGlobaleMT->ulSpecularColorForSprite = ((unsigned long *)p_stGlobaleMT->GLI_aDEF_stColorsRLIS)[p_stISpr->xCenterPoint];
         GLI_vDoMaterialSelection(p_stGlobaleMT);
-        (*GLI_DRV_vSendSpriteToClip_)(a4_st2DVertex, p_stGlobaleMT->GLI_ScreenPoint[p_stISpr->xCenterPoint].xOoZ, p_stGlobaleMT);
+        GLI_DRV_g_vSendSpriteToClip(a4_st2DVertex, p_stGlobaleMT->GLI_ScreenPoint[p_stISpr->xCenterPoint].xOoZ, p_stGlobaleMT);
         p_stGlobaleMT->lHierachDrawMask = lSavedDrawMode;
     }
 }
@@ -328,7 +324,6 @@ void GLI_vDraw2DSprite(struct GLD_tdstViewportAttributes_ *p_stVpt,
     stLocalColor.xG = stLocalColor.xB = stLocalColor.xR = MTH_C_ZERO;
     GLI_xSetMaterialSpecularCoef(hMaterial, 0, &stLocalColor);
 
-#ifdef RAYMAN2_WIDESCREEN
     /* in the 4:3 band, except full-width sprites */
     {
         MTH_tdxReal xWidth = MTH_M_xLongToReal(p_stVpt->dwWidth);
@@ -339,7 +334,6 @@ void GLI_vDraw2DSprite(struct GLD_tdstViewportAttributes_ *p_stVpt,
             xXPointB = GLI_fn_xToSafeArea(xXPointB, xWidth);
         }
     }
-#endif /* RAYMAN2_WIDESCREEN */
 
     a4_st2DVertex[0].xX = (float)(long)xXPointA;
     a4_st2DVertex[0].xY = (float)(long)xYPointA;
@@ -375,11 +369,7 @@ void __cdecl GLI_vDraw2DSpriteWithPercent(
     ACP_tdxHandleOfMaterial hMaterial)
 {
     GLI_tdstAligned2DVector a4_st2DVertex[4];
-#if defined(LINUX)
     unsigned int a4_ulColor[4];     /* the driver reads 4-byte colours; long has 8 bytes on x86_64 Linux */
-#else /* LINUX */
-    unsigned long a4_ulColor[4];
-#endif /* LINUX */
     unsigned long ulAlpha;
     unsigned long ulColor;
     MTH_tdxReal xLeft, xRight, xTop, xBottom;
@@ -389,7 +379,6 @@ void __cdecl GLI_vDraw2DSpriteWithPercent(
     xTop = MTH_M_xMul(MTH_M_xMul(YMin, 0.01f), MTH_M_xLongToReal(p_stViewport->dwHeight));
     xBottom = MTH_M_xMul(MTH_M_xMul(YMax, 0.01f), MTH_M_xLongToReal(p_stViewport->dwHeight));
 
-#ifdef RAYMAN2_WIDESCREEN
     /* in the 4:3 band, except full-width sprites (backgrounds, fades) */
     if ( GLI_g_xSafeAreaRatio < MTH_C_ONE
       && !( XMin <= MTH_C_ZERO && XMax >= MTH_M_xConstFloatToReal(100.0f) ) )
@@ -397,7 +386,6 @@ void __cdecl GLI_vDraw2DSpriteWithPercent(
         xLeft = GLI_fn_xToSafeArea(xLeft, MTH_M_xLongToReal(p_stViewport->dwWidth));
         xRight = GLI_fn_xToSafeArea(xRight, MTH_M_xLongToReal(p_stViewport->dwWidth));
     }
-#endif /* RAYMAN2_WIDESCREEN */
 
     a4_st2DVertex[0].xX = xRight;
     a4_st2DVertex[0].xY = xTop;
@@ -426,10 +414,10 @@ void __cdecl GLI_vDraw2DSpriteWithPercent(
         ulColor = ulAlpha | (g_GLI_ForcedAAAColor[0] << 16) | (g_GLI_ForcedAAAColor[1] << 8) | g_GLI_ForcedAAAColor[2];
         a4_ulColor[0] = a4_ulColor[1] = ulAlpha | 0x00ffffff;
         a4_ulColor[2] = a4_ulColor[3] = ulColor;
-        (*GLI_DRV_vSendSpriteToClipWithColors_)(a4_st2DVertex, a4_ulColor, GLI_g_fZValueForSprite, GLI_BIG_GLOBALS);
+        GLI_DRV_g_vSendSpriteToClipWithColors(a4_st2DVertex, a4_ulColor, GLI_g_fZValueForSprite, GLI_BIG_GLOBALS);
     }
     else
-        (*GLI_DRV_vSendSpriteToClip_)(a4_st2DVertex, GLI_g_fZValueForSprite, GLI_BIG_GLOBALS);
+        GLI_DRV_g_vSendSpriteToClip(a4_st2DVertex, GLI_g_fZValueForSprite, GLI_BIG_GLOBALS);
 }
 
 #include "GAM/Actions/3dData.h"
@@ -525,7 +513,7 @@ int __cdecl GLI_vDrawWorldSprite(
     GLI_BIG_GLOBALS->xTextureDontAcceptFog = 1;
     GLI_BIG_GLOBALS->xWaterPlaneDistance = 0;
     if ((st2DDest.xOoZ > 0.0f) && (st2DDest.xOoZ <= 4.0f))
-        (*GLI_DRV_vSendSpriteToClip_)(a4_st2DVertex, st2DDest.xOoZ, GLI_BIG_GLOBALS);
+        GLI_DRV_g_vSendSpriteToClip(a4_st2DVertex, st2DDest.xOoZ, GLI_BIG_GLOBALS);
     GLI_BIG_GLOBALS->lHierachDrawMask = lSavedDrawMode;
 
     g_bTakeCareOfAnimationCoordination = 0;
@@ -736,14 +724,14 @@ unsigned char __cdecl fn_bDisplaySky(void *hCamSector, void *hCamera, void *p_st
         (GLI_BIG_GLOBALS->ulColorInitForSprite & 0xffffffUL)
         | ((unsigned long)hSectorObject->FogIntensity << 24);
 
-    (*GLI_DRV_vSetClipWindow_PTR)(
+    GLI_DRV_g_vSetClipWindow(
         (float)p_stVptAttr->dwClipLeftInPix,
         (float)p_stVptAttr->dwClipRightInPix,
         (float)p_stVptAttr->dwClipTopInPix,
         (float)p_stVptAttr->dwClipBottomInPix,
         GLI_BIG_GLOBALS);
 
-    (*GLI_DRV_vSendSpriteToClipWithUV_)(
+    GLI_DRV_g_vSendSpriteToClipWithUV(
         a4_st2DVertex,
         (MTH_tdxReal *)a4_stUV,
         0.00006103515625f,

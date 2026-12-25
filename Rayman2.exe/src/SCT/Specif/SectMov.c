@@ -1,7 +1,7 @@
 /*
  =======================================================================================
   Name        : SectMov.c
-  Description : the moving lights (RAYMAN2_ADVANCED_SETTINGS, docs/PLAN.md "Lights" L1)
+  Description : the moving lights (docs/PLAN.md "Lights" L1)
 
   What the player sees as a light source (the lums, fireballs, flames, the fairy, the shots)
   carries no light of its own in the levels' data (PLAN L0): the few actors that carry one
@@ -19,7 +19,6 @@
   the textures' average colours, measured), kept per actor for the frames after.
  =======================================================================================
  */
-#if defined(RAYMAN2_ADVANCED_SETTINGS)
 
 #include <string.h>
 #include "GLI/light.h"
@@ -105,7 +104,7 @@ typedef struct SECT_tdstActorColour_
 	unsigned char		ucColour;
 } SECT_tdstActorColour;
 static SECT_tdstActorColour gs_a_stActorColour[C_lNbActorColours];
-#define M_lActorColourSlot(hActor)	((long)(((unsigned long)(hActor) >> 4) & (C_lNbActorColours - 1)))
+#define M_lActorColourSlot(hActor)	((long)(((uintptr_t)(hActor) >> 4) & (C_lNbActorColours - 1)))
 
 /* per family type of the level: its entry in the table + 1, 0 none; made again at a level */
 static unsigned char gs_a_ucFamilyEntry[C_lMaxFamilies];
@@ -283,7 +282,6 @@ long __cdecl SECT_fn_lMovingLightIndex(struct GLI_tdstLight_ *hLight)
    camera: the nearest the camera, with shadows on (GLI_fn_vHwSetPointShadows) */
 static void SECT_fn_vSendPointShadows(long _lNbLights)
 {
-#if defined(USE_GLI_HW)
 	MTH_tdxReal	a_a4_xLight[GLI_C_lHwNbPointShadows][4], a_xNear[GLI_C_lHwNbPointShadows];
 	long		lLight;
 
@@ -300,9 +298,6 @@ static void SECT_fn_vSendPointShadows(long _lNbLights)
 		a_xNear[lLight] = gs_a_stMovingLight[lLight].xNear;
 	}
 	GLI_fn_vHwSetPointShadows(_lNbLights, &a_a4_xLight[0][0], a_xNear);
-#else /* USE_GLI_HW */
-	(void)_lNbLights;
-#endif /* USE_GLI_HW */
 }
 
 /* Before an actor's send: the texture selected so far */
@@ -334,5 +329,3 @@ void __cdecl SECT_fn_vNoteMovingLightTexture(HIE_tdstSuperObject *_hActor)
 		}
 	}
 }
-
-#endif /* RAYMAN2_ADVANCED_SETTINGS */

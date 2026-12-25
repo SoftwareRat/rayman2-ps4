@@ -19,11 +19,16 @@
  *     before the frames that follow; tools/regress.py skips '#' lines;
  *   - R2_REGRESS_PRESENT=N: the driver presents every Nth frame only (0: never), so the run is
  *     not held to the display's refresh (fn_vFlip);
- *   - with RAYMAN2_HIGH_FRAMERATE a frame is one logic step; R2_REGRESS_DRAWS=N draws N times per
+ *   - a frame is one logic step; R2_REGRESS_DRAWS=N draws N times per
  *     step (REGRESS_fn_lStepsToDo), which must leave every line unchanged; R2_REGRESS_BLEND=t
  *     draws t of the way from the previous step (default 1, REGRESS_fn_bGetBlendFactor);
  *     R2_REGRESS_STEPS=N runs N steps in every display frame (as a display slower than the
  *     step), which must leave every line unchanged as well;
+ *   - R2_REGRESS_MODE="FRAME:SLOT[,FRAME:SLOT...]" asks for the display mode SLOT (0: 640 x 480,
+ *     1: 800 x 600, 2: 1024 x 768) at that frame of every level, as the options menu's script does
+ *     (GLI_fn_lRequestNewDisplayMode): the driver is closed and opened again;
+ *   - R2_REGRESS_DRIVER="FRAME:NAME[,FRAME:NAME...]" changes to the renderer driver NAME (ubi.ini's
+ *     GLI_DllFile: GliGL3, GliVK) at that frame of every level (GLI_fn_lRequestNewDriver);
  *
  * Output (R2_REGRESS_OUT): one line per frame, "frame hash field=value ...", the state the previous
  * frame left: engine structure fields (no pointers, handles or real-time counts), main actor
@@ -39,11 +44,8 @@
  * first frame the level plays), KEY a DirectInput scan code (0x1E) or a name from s_a_stKeyName.
  * '#' starts a comment.
  */
-#ifdef RAYMAN2_REGRESS
 
-#ifdef WIN32
-#include <windows.h>
-#endif /* WIN32 */
+#include "cpa_std.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -61,6 +63,8 @@
 #include "TMR/Timer.h"
 #include "INO/INO.h"
 #include "GLI/Specif/PC_Globals.h"
+#include "GLI/Specif/InitRast.h"
+#include "GLI/Specif/GLI_Drivers.h"
 #include "AI.h"
 #include "AI/AI_Struc.h"
 #include "AI/DsgMem.h"
@@ -79,6 +83,7 @@ extern long __cdecl GAM_PC_fn_lGetSaveSlotId(long lSlotId);           /* GAM/Gam
 #define REGRESS_C_lMaxPath         260   /* a path from the environment (MAX_PATH on Windows) */
 #define REGRESS_C_lMaxLevels       128   /* names in a sweep's R2_REGRESS_LEVEL */
 #define REGRESS_C_lMaxLevelList    (REGRESS_C_lMaxLevels * _MAX_NAME_LEVEL)
+#define REGRESS_C_lMaxModes        16    /* display modes in R2_REGRESS_MODE */
 #define REGRESS_C_lStartTimeout    3600  /* frames from a request to the level's first frame */
 
 typedef struct REGRESS_tdstScriptLine_
@@ -98,12 +103,10 @@ static int            gs_iNbLevel;
 static int            gs_iLevel;                  /* index of gs_szLevel in gs_a_szLevel */
 static unsigned long  gs_ulRequestFrame;          /* gs_ulFrame of the last request */
 static unsigned long  gs_ulPresentEvery = 1;      /* R2_REGRESS_PRESENT (fn_vFlip) */
-#ifdef RAYMAN2_HIGH_FRAMERATE
 static unsigned long  gs_ulDrawsPerStep = 1;      /* R2_REGRESS_DRAWS (REGRESS_fn_lStepsToDo) */
 static unsigned long  gs_ulStepsPerDraw = 1;      /* R2_REGRESS_STEPS (REGRESS_fn_lStepsToDo) */
 static float          gs_xBlendFactor = 1.0f;     /* R2_REGRESS_BLEND (REGRESS_fn_bGetBlendFactor) */
 static unsigned long  gs_ulDraw;                  /* display frames started so far */
-#endif /* RAYMAN2_HIGH_FRAMERATE */
 static unsigned long  gs_ulSlot;   /* R2_REGRESS_SLOT: save folder loaded before the level (0 = none) */
 static long           gs_lFrames = 1800;
 static unsigned long  gs_ulFrame;                 /* frames started so far (virtual clock) */
@@ -112,6 +115,10 @@ static int            gs_bRequested;
 static long           gs_lLevelStart = -1;        /* gs_ulFrame of the level's first frame */
 static REGRESS_tdstScriptLine gs_a_stScript[REGRESS_C_ulMaxScriptLines];
 static int            gs_iNbScript;
+static struct { long lFrame; long lSlot; } gs_a_stMode[REGRESS_C_lMaxModes];   /* R2_REGRESS_MODE */
+static int            gs_iNbMode;
+static struct { long lFrame; char szName[16]; } gs_a_stDriver[REGRESS_C_lMaxModes];  /* R2_REGRESS_DRIVER */
+static int            gs_iNbDriver;
 static INO_fn_wMethod gs_a_pfnRealRead[INO_C_wNbMaxDevice];
 
 static const struct { const char *szName; unsigned char ucCode; } s_a_stKeyName[] = {
@@ -124,15 +131,12 @@ static const struct { const char *szName; unsigned char ucCode; } s_a_stKeyName[
 
 static int fn_bEnv(const char *szName, char *szOut, unsigned long ulSize)
 {
-#ifdef WIN32
-    DWORD ulLen = GetEnvironmentVariableA(szName, szOut, ulSize);
-#else
     const char   *szValue = getenv(szName);
     unsigned long ulLen   = szValue != NULL ? (unsigned long)strlen(szValue) : 0;
     if (ulLen != 0 && ulLen < ulSize) {
         memcpy(szOut, szValue, ulLen + 1);
     }
-#endif /* WIN32 */
+
     return ulLen != 0 && ulLen < ulSize;
 }
 
@@ -210,6 +214,37 @@ static void fn_vReadLevels(void)
     }
 }
 
+/* R2_REGRESS_MODE: FRAME:SLOT pairs separated by commas. */
+static void fn_vReadModes(void)
+{
+    char  szList[REGRESS_C_lMaxPath];
+    char *szTok;
+    if (!fn_bEnv("R2_REGRESS_MODE", szList, sizeof(szList))) {
+        return;
+    }
+    for (szTok = strtok(szList, ","); szTok != NULL && gs_iNbMode < REGRESS_C_lMaxModes; szTok = strtok(NULL, ",")) {
+        if (sscanf(szTok, "%ld:%ld", &gs_a_stMode[gs_iNbMode].lFrame, &gs_a_stMode[gs_iNbMode].lSlot) == 2
+            && gs_a_stMode[gs_iNbMode].lSlot >= 0 && gs_a_stMode[gs_iNbMode].lSlot <= 2) {
+            gs_iNbMode++;
+        }
+    }
+}
+
+/* R2_REGRESS_DRIVER: FRAME:NAME pairs separated by commas. */
+static void fn_vReadDrivers(void)
+{
+    char  szList[REGRESS_C_lMaxPath];
+    char *szTok;
+    if (!fn_bEnv("R2_REGRESS_DRIVER", szList, sizeof(szList))) {
+        return;
+    }
+    for (szTok = strtok(szList, ","); szTok != NULL && gs_iNbDriver < REGRESS_C_lMaxModes; szTok = strtok(NULL, ",")) {
+        if (sscanf(szTok, "%ld:%15s", &gs_a_stDriver[gs_iNbDriver].lFrame, gs_a_stDriver[gs_iNbDriver].szName) == 2) {
+            gs_iNbDriver++;
+        }
+    }
+}
+
 int __cdecl REGRESS_fn_bActive(void)
 {
     char szBuf[REGRESS_C_lMaxPath];
@@ -225,6 +260,8 @@ int __cdecl REGRESS_fn_bActive(void)
         return 0;
     }
     fn_vReadLevels();
+    fn_vReadModes();
+    fn_vReadDrivers();
     if (fn_bEnv("R2_REGRESS_SLOT", szBuf, sizeof(szBuf))) {
         gs_ulSlot = (unsigned long)atol(szBuf);
     }
@@ -234,7 +271,6 @@ int __cdecl REGRESS_fn_bActive(void)
     if (fn_bEnv("R2_REGRESS_PRESENT", szBuf, sizeof(szBuf))) {
         gs_ulPresentEvery = (unsigned long)atol(szBuf);
     }
-#ifdef RAYMAN2_HIGH_FRAMERATE
     if (fn_bEnv("R2_REGRESS_DRAWS", szBuf, sizeof(szBuf)) && atol(szBuf) > 0) {
         gs_ulDrawsPerStep = (unsigned long)atol(szBuf);
     }
@@ -244,7 +280,6 @@ int __cdecl REGRESS_fn_bActive(void)
     if (fn_bEnv("R2_REGRESS_BLEND", szBuf, sizeof(szBuf))) {
         gs_xBlendFactor = (float)atof(szBuf);
     }
-#endif /* RAYMAN2_HIGH_FRAMERATE */
     if (fn_bEnv("R2_REGRESS_RECORD", szBuf, sizeof(szBuf))) {
         gs_p_stRecord = fopen(szBuf, "wt");
     } else if (fn_bEnv("R2_REGRESS_INPUT", szBuf, sizeof(szBuf))) {
@@ -396,16 +431,12 @@ static void fn_vHookDevices(void)
    draw that follows it (further draws of the same step are not counted: REGRESS_fn_vBeforeDraw) */
 static unsigned long gs_ulCountSend = 1;
 static unsigned long gs_ulNbSendElement;   /* 3D elements: GLI_DRV_g_xSendElementTIToClip_TRIANGLES calls */
-static void (__cdecl *gs_pfnRealSendElement)(void *, void *);
+static void (*gs_pfnRealSendElement)(void *, struct GLI_tdstInternalGlobalValuesFor3dEngine_ *);
 
 static unsigned long gs_a_ulNbSend[REGRESS_C_lNbSend];
 
 /* the driver's sprite colours: 4 bytes (GLI/GLI_globals.h) */
-#if defined(LINUX)
 typedef unsigned int REGRESS_tdxSpriteColor;
-#else /* LINUX */
-typedef unsigned long REGRESS_tdxSpriteColor;
-#endif /* LINUX */
 
 static void (*gs_pfnRealSendSprite)(struct GLI_tdstAligned2DVector_ *, MTH_tdxReal,
                                     struct GLI_tdstInternalGlobalValuesFor3dEngine_ *);
@@ -460,7 +491,7 @@ static void fn_vSendLine(struct GLD_tdstViewportAttributes_ *p_stVpt, struct GLI
 }
 
 /* Both callers pass two arguments (the element or a count, the globals): passed on as they come. */
-static void __cdecl fn_vSendElement(void *p_vElement, void *p_vGlobals)
+static void fn_vSendElement(void *p_vElement, struct GLI_tdstInternalGlobalValuesFor3dEngine_ *p_vGlobals)
 {
     gs_ulNbSendElement += gs_ulCountSend;
     gs_pfnRealSendElement(p_vElement, p_vGlobals);
@@ -493,11 +524,10 @@ static void fn_vHookDriver(void)
     if (gs_ulPresentEvery != 1) {
         REGRESS_M_HookSend(GLI_DRV_g_vFlipDeviceWithSyncro, gs_pfnRealFlip, fn_vFlip);
     }
-    /* declared void *, as the original keeps the pointers it only calls through a cast */
     if (GLI_DRV_g_xSendElementTIToClip_TRIANGLES != NULL
-        && GLI_DRV_g_xSendElementTIToClip_TRIANGLES != (void *)fn_vSendElement) {
-        gs_pfnRealSendElement = (void (__cdecl *)(void *, void *))GLI_DRV_g_xSendElementTIToClip_TRIANGLES;
-        GLI_DRV_g_xSendElementTIToClip_TRIANGLES = (void *)fn_vSendElement;
+        && GLI_DRV_g_xSendElementTIToClip_TRIANGLES != fn_vSendElement) {
+        gs_pfnRealSendElement = GLI_DRV_g_xSendElementTIToClip_TRIANGLES;
+        GLI_DRV_g_xSendElementTIToClip_TRIANGLES = fn_vSendElement;
     }
 }
 
@@ -791,12 +821,7 @@ static void fn_vFinish(void)
     if (gs_p_stRecord != NULL) {
         fclose(gs_p_stRecord);
     }
-#ifdef WIN32
-    ExitProcess(0);
-#else
-    /* the engine registers no atexit handler: as ExitProcess, plus a stream flush */
     exit(0);
-#endif /* WIN32 */
 }
 
 /* The request GAM_fn_vAskToChangeLevel makes, for gs_szLevel. */
@@ -868,6 +893,22 @@ static void fn_vScenario(void)
     }
 }
 
+/* The display modes and drivers of R2_REGRESS_MODE and R2_REGRESS_DRIVER due at this frame of the level */
+static void fn_vRequestMode(void)
+{
+    int i;
+    for (i = 0; gs_lLevelStart >= 0 && i < gs_iNbMode; i++) {
+        if ((long)gs_ulFrame - gs_lLevelStart == gs_a_stMode[i].lFrame) {
+            GLI_fn_lRequestNewDisplayMode(gs_a_stMode[i].lSlot);
+        }
+    }
+    for (i = 0; gs_lLevelStart >= 0 && i < gs_iNbDriver; i++) {
+        if ((long)gs_ulFrame - gs_lLevelStart == gs_a_stDriver[i].lFrame) {
+            GLI_fn_lRequestNewDriver(GLI_fn_p_stFindDriver(gs_a_stDriver[i].szName, ""));
+        }
+    }
+}
+
 void __cdecl REGRESS_fn_vBeforeFrame(void)
 {
     if (!REGRESS_fn_bActive()) {
@@ -887,13 +928,13 @@ void __cdecl REGRESS_fn_vBeforeFrame(void)
         }
     }
     fn_vScenario();
+    fn_vRequestMode();
     fn_vHookDevices();
     fn_vHookDriver();
     gs_ulFrame++;
     gs_ulCountSend = 1;
 }
 
-#ifdef RAYMAN2_HIGH_FRAMERATE
 /* With the fixed step a frame of the run is a logic step: the virtual clock, the hash line and the
  * input script advance per step (REGRESS_fn_vBeforeFrame before each one). R2_REGRESS_DRAWS=N
  * draws N times per step (default 1): one display frame with the step, N-1 without. The draw path
@@ -930,6 +971,3 @@ int __cdecl REGRESS_fn_bGetBlendFactor(float *p_xFactor)
     *p_xFactor = gs_xBlendFactor;
     return 1;
 }
-#endif /* RAYMAN2_HIGH_FRAMERATE */
-
-#endif /* RAYMAN2_REGRESS */

@@ -4,16 +4,10 @@
 #include "SAI/SAI_Enum.h"
 
 #undef EXTERN
-#undef extern
 #if !defined(D_SAI_Input_VariableDefine)
 #define EXTERN extern
 #else
 #define EXTERN
-#endif
-
-#if defined(__cplusplus)
-extern "C"
-{
 #endif
 
 typedef __int64 tdLong64;
@@ -67,19 +61,12 @@ typedef SAI_tdstListEntry *SAI_tdxHandleToListEntry;
 
 typedef struct SAI_tdstInternalStructure_
 {
-#ifdef _DEBUG
- unsigned long ulNumberOfEntries;
-#endif
  struct SAI_tdstListEntry_ * p_stFirstEntry;
  struct SAI_tdstListEntry_ * p_stLastEntry;
 
 } SAI_tdstInternalStructure;
 
 EXTERN struct SAI_tdstInternalStructure_ SAI_g_stInternalStructure;
-
-#if defined(__cplusplus)
-}
-#endif
 
 #undef EXTERN
 

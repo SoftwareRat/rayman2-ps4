@@ -17,9 +17,7 @@
 
 #include "GLI/GLD.h"
 #include "SHW/ShwConst.h"
-#if defined(RAYMAN2_ADVANCED_SETTINGS)
 #include "SHW/ShwLevel.h"
-#endif /* RAYMAN2_ADVANCED_SETTINGS */
 
 /* 0x005115CC */
 GLD_tdstDeviceAttributes    g_stDevAttrib;
@@ -101,9 +99,7 @@ void SHW_fn_vInitShadow(GLD_tdhDevice _hGLDDevice)
 void SHW_fn_vInitShadowCounter(void)
 {
 	g_xIndexOfShadow=0;
-#if defined(RAYMAN2_ADVANCED_SETTINGS)
 	SHW_fn_vInitShadowView();	/* the drawn actors' shadow map (SHW/ShwLevel.h) */
-#endif /* RAYMAN2_ADVANCED_SETTINGS */
 }
 
 /* 0x0044C450 */
@@ -115,7 +111,7 @@ void __cdecl SHW_fn_vSentToViewPort(struct GLD_tdstViewportAttributes_ *_p_stVpt
 {
 	register long							lAdditionnalDrawMask = 0;
 	register ACP_tdxBool					bTransparenceSetting = FALSE;
-	register MTH_tdxReal					fGlobalAlphaTemp;
+	register MTH_tdxReal					fGlobalAlphaTemp = 0.0f;
     MTH_tdxReal xTransparence;
 
     g_hShadowPolygonGameMaterial = fn_x3dDataGetShadowMaterialFromSO(_hHandleOfCharacter);
@@ -171,13 +167,13 @@ void SHW_fn_vDrawShadow (	struct GLD_tdstViewportAttributes_ *_p_stVpt,
 							HIE_tdxHandleToSuperObject			_hSprObjSector,
 							long								_lSectorDrawmask)
 {
-	MTH3D_tdstVector                stGlobalNormalOfPickedFace,stStartPicking,stVertexAB,stPickedPoint;
+	MTH3D_tdstVector                stGlobalNormalOfPickedFace = { 0 },stStartPicking,stVertexAB,stPickedPoint = { 0 };
 	GEO_tdxHandleToMatrix           hGlobalMatrixOfCharacter;
 	MTH_tdxReal                     xCoefAltitude;
 	MTH_tdxReal                     xScaleX;
 	MTH_tdxReal                     xScaleY;
 	ACP_tdxHandleOfObject			hHandleOfGeometricShadowObject = NULL;
-	HIE_tdxHandleToSuperObject		hTest;
+	HIE_tdxHandleToSuperObject		hTest = NULL;
 
 	if (fn_x3dDataGetShadowMaterialFromSO(_hHandleOfCharacter) == 0)
 		return;
@@ -201,13 +197,11 @@ void SHW_fn_vDrawShadow (	struct GLD_tdstViewportAttributes_ *_p_stVpt,
 		SECT_tdxHandleOfElementLstActivityInteraction	hInteractionElement;
 		long											i,j;
 		BOOL											bFound = FALSE;
-#if defined(RAYMAN2_HIGH_FRAMERATE)
 		POS_tdstCompletePosition						stBlendedMatrix;
 
 		/* under the body drawn, between two steps (HIE/HieBlend.c) */
 		hGlobalMatrixOfCharacter=HIE_fn_p_stGetBlendedCharacterMatrix(_hHandleOfCharacter, &stBlendedMatrix);
 		if (hGlobalMatrixOfCharacter == NULL)
-#endif /* RAYMAN2_HIGH_FRAMERATE */
 		hGlobalMatrixOfCharacter=HIE_fn_hGetSuperObjectGlobalMatrix(_hHandleOfCharacter);
 		POS_fn_vGetTranslationVector(hGlobalMatrixOfCharacter, &stStartPicking ) ;
 		hHandleOfGeometricShadowObject = p_hHandleOfGeometricShadowObject[g_xIndexOfShadow];

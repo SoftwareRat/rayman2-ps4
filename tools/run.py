@@ -5,7 +5,7 @@ The sandbox (build/run) borrows the game data of your install (the folder of the
 local.json) without ever writing into it: DLL/, Data/World/Sound and every Data/World/Levels/<map>
 are junctions, the other data files hardlinks (the game only reads them), and Data/Options,
 Data/SaveGame and ubi.ini are fresh copies before every run. portable.txt in the sandbox keeps
-ubi.ini, options and saves there (builds with RAYMAN2_USER_FOLDER use the user's folders without it). The exe is copied into the sandbox
+ubi.ini, options and saves there (SDL builds use the user's folders without it). The exe is copied into the sandbox
 and started there (it expects the game folder as its own folder and working directory).
 
   python tools/run.py EXE                       alive + visible window after --seconds?
@@ -14,7 +14,7 @@ and started there (it expects the game folder as its own folder and working dire
   python tools/run.py EXE --shot 10,20          screen captures at those seconds (build/run/shots)
   python tools/run.py EXE --mode 1440x1080      display mode written into the sandbox's ubi.ini
   python tools/run.py EXE --keys 12:esc,13:down key presses at those seconds (DirectInput scancodes)
-  python tools/run.py EXE --ini GLI_DllFile=GliDX6  a key of the sandbox's ubi.ini set (repeatable)
+  python tools/run.py EXE --ini GLI_DllFile=GliVK   a key of the sandbox's ubi.ini set (repeatable)
 
 The direct level load writes the level-change request into the engine structure, as the engine's
 own level change does (GAM_fn_vAskToChangeLevel): szNextLevelName, the mode-6 save flag, then
@@ -56,7 +56,7 @@ if WINDOWS:
 def game_dir():
     cfg = json.load(open(os.path.join(ROOT, "local.json")))
     if not cfg.get("gog"):
-        sys.exit("local.json has no gog entry (run tools/build.py --gog EXE once)")
+        sys.exit('local.json needs {"gog": "path of the exe in your game folder"}')
     path = cfg["gog"]
     if not WINDOWS and len(path) > 2 and path[1] == ":":     # C:\... under WSL
         path = "/mnt/%s/%s" % (path[0].lower(), path[3:].replace("\\", "/"))

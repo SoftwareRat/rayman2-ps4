@@ -11,8 +11,6 @@
 #include <math.h>
 
 /* 0x0049CD04 */
-static const unsigned long AI_OPER_xDivEpsilon_bits = 0x00800005u;
-static const unsigned long AI_OPER_xOne_bits        = 0x3F800000u;
 #define AI_OPER_xDivEpsilon  (*(const float *)&AI_OPER_xDivEpsilon_bits)
 #define AI_OPER_xOne         (*(const float *)&AI_OPER_xOne_bits)
 
@@ -42,7 +40,6 @@ extern void __cdecl fn_vSetVectorComponentForAffectOperator(unsigned char ucXYZf
 extern void __cdecl fn_vBuildVectorForAffectOperator(unsigned char ucXYZflag, tdstGetSetParam *p_stParam, MTH_tdxReal xReal);
 
 /* 0x0049CD0C */
-static const unsigned long AI_OPER_xZero_bits = 0x00000000u;
 #define AI_OPER_xZero        (*(const float *)&AI_OPER_xZero_bits)
 
 #include <stddef.h>
@@ -56,17 +53,11 @@ static const unsigned long AI_OPER_xZero_bits = 0x00000000u;
 #include "AI/AI_Erm.h"
 #include "HIE/HieSpObj.h"
 
-#if defined(LINUX)
 /* long is 64-bit on LP64 (x86_64): the AI's integers wrap at 32 bits as on the original's
    targets (level scripts rely on it, e.g. the generated checksum objects' sums of squares) */
 #define AI_MTH_M_lAdd(A,B) ( (long)(int)((unsigned int)(A)+(unsigned int)(B)) )
 #define AI_MTH_M_lSub(A,B) ( (long)(int)((unsigned int)(A)-(unsigned int)(B)) )
 #define AI_MTH_M_lMul(A,B) ( (long)(int)((unsigned int)(A)*(unsigned int)(B)) )
-#else
-#define AI_MTH_M_lAdd(A,B) ( (A)+(B) )
-#define AI_MTH_M_lSub(A,B) ( (A)-(B) )
-#define AI_MTH_M_lMul(A,B) ( (A)*(B) )
-#endif /* LINUX */
 #define AI_MTH_M_lDiv(A,B) ( (A)/(B) )
 #define AI_MTH_M_xAdd(A,B) MTH_M_xAdd(A,B)
 #define AI_MTH_M_xSub(A,B) MTH_M_xSub(A,B)
@@ -233,13 +224,9 @@ tdstNodeInterpret *__cdecl fn_p_stOperatorGetPerso(HIE_tdxHandleToSuperObject p_
   tdstGetSetParam stValue;
 	M_EvalNextParameter(&stValue);
 
-#ifdef RAYMAN2_FIX_BUGS
 	/* FIX(BUGS.md#21) */
 	/* no perso (Nobody): NULL, as the original's debug build reads it, instead of a read through NULL */
   hSuperObjPerso = M_GetSetParam_p_stEngineObjValue(&stValue) ? M_GetSetParam_p_stSupObjValue(&stValue) : NULL;
-#else
-  hSuperObjPerso = M_GetSetParam_p_stSupObjValue(&stValue);
-#endif /* RAYMAN2_FIX_BUGS */
 
 	*hSuperObjPersoFound=hSuperObjPerso;
 
@@ -795,7 +782,6 @@ tdstNodeInterpret *__cdecl fn_p_stUltraOperator(HIE_tdxHandleToSuperObject hCurr
 
 	p_stTree=fn_p_stOperatorGetPerso(hCurrentSuperObjPerso,p_stTree,&hNewCurrentSuperObjPerso);
 
-#ifdef RAYMAN2_FIX_BUGS
 	/* FIX(BUGS.md#21) */
 	/* an operator on no perso does nothing: its argument is skipped and gives 0 */
 	if (hNewCurrentSuperObjPerso == NULL)
@@ -803,7 +789,6 @@ tdstNodeInterpret *__cdecl fn_p_stUltraOperator(HIE_tdxHandleToSuperObject hCurr
 		M_Full_GetSetParam_Integer(p_stValue, 0);
 		return fn_p_stSkipThisArgument(p_stTree);
 	}
-#endif /* RAYMAN2_FIX_BUGS */
 	fn_vSetUltraOperatorPerso(hCurrentSuperObjPerso,hNewCurrentSuperObjPerso);
 	M_EvalOneParameter(hCurrentSuperObjPerso,p_stTree,p_stTree,p_stValue);
 	return(p_stTree);

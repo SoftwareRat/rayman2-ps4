@@ -44,9 +44,7 @@
 
 /* 0x0049F81C */
 char gc_EraseBackground=1;
-#ifdef WIN32
-#include <windows.h>
-#endif /* WIN32 */
+#include "cpa_std.h"
 #include "GAM/Specif/PC_DrawLock.h"
 
 #include "SHW/ShwFunct.h"
@@ -70,7 +68,7 @@ void __cdecl fn_vTreatCharactersInSector(HIE_tdxHandleToSuperObject hCharacter)
     ACP_tdxBool      bSectorChange = TRUE;
     unsigned long    ulTrameNow = g_stEngineStructure.stEngineTimer.ulTrameNumber;
 
-    M_GetMSHandle(hCharacter, StandardGame)->ulLastTrame = ulTrameNow;
+    fn_vStandardGameSetLastTrame(M_GetMSHandle(hCharacter,StandardGame), ulTrameNow);
     POS_fn_vGetTranslationVector(HIE_fn_hGetSuperObjectGlobalMatrix(hCharacter), &stOldV);
 
     if ((hCharacter != g_stEngineStructure.g_hMainActor) || !g_ucIsEdInGhostMode)
@@ -186,7 +184,7 @@ void fn_vTreatDynamicHierarchy(HIE_tdxHandleToSuperObject hSuperObj,
                                    HIE_tdxHandleToSuperObject hMainChar,
                                    MTH3D_tdstVector *p_stMainCharTranslation)
 {
-    HIE_tdstSuperObject      *hChild, *hNextChild;
+    HIE_tdxHandleToSuperObject hChild,hNextChild,hPrevChild;
     tdstEngineObject * p_stObj;
 	long i;
     unsigned long             ulCustomBits;
@@ -257,15 +255,11 @@ void fn_vTreatDynamicHierarchy(HIE_tdxHandleToSuperObject hSuperObj,
         else
         {
 
-            hChild     = hSuperObj->hLastElementDyn;
-            hNextChild = HIE_fn_hForceGetSuperObjectPrevBrother(hChild);
-            while (hChild != NULL)
+            HIE_M_InvForEachMovingChildOf(hSuperObj,hChild,hPrevChild,i)
             {
                 if ((HIE_fn_ulGetSuperObjectType(hChild) == HIE_C_ulActor)
                     && !CAM_fn_bSuperObjectIsACamera(hSuperObj))
                     fn_vTreatDynamicHierarchy(hChild, hMainChar, p_stMainCharTranslation);
-                hChild     = hNextChild;
-                hNextChild = HIE_fn_hForceGetSuperObjectPrevBrother(hChild);
             }
         }
     }
@@ -466,7 +460,6 @@ void fn_vUpdateDynamicHierarchy(void);
 void __cdecl GEO_fn_vMorphAddInMainLoop(void);
 
 extern ACP_tdxBool g_bInGameMenu;
-#if defined(RAYMAN2_HIGH_FRAMERATE)
 /* What this pass of the engine does (GAM_types.h; fn_vOneTrame sets it). As the original engine
    structure's step mode (M_IfCanDoFullStep: a pass that draws without stepping), with a pass that
    steps without drawing beside it. The step: sound, logic, clock, the effects and morphs that
@@ -478,11 +471,6 @@ unsigned char GAM_g_ucEnginePass = GAM_C_ucEnginePassStep | GAM_C_ucEnginePassDr
 /* The flip shows what the last draw made: not after a hidden draw (GAM_C_ucEnginePassHidden) */
 static unsigned char GAM_gs_bLastDrawShown = 1;
 #define M_IfCanShowLastDraw()   if ( GAM_gs_bLastDrawShown )
-#else
-#define M_IfCanDoFullStep()     if ( 1 )
-#define M_IfCanDoDraw()         if ( 1 )
-#define M_IfCannotDoDraw()      if ( 0 )
-#endif /* RAYMAN2_HIGH_FRAMERATE */
 
 void fn_vEngine(void)
 {
@@ -490,14 +478,10 @@ void fn_vEngine(void)
     /* 0x00429F70 */
     GLD_tdhDevice mhDisplayDevice3D = g_stEngineStructure.hGLDDevice;
     GLD_tdhViewport mhDisplayViewport3D = g_stEngineStructure.hGLDViewport;
-#if defined(RAYMAN2_FIX_BUGS) || defined(RAYMAN2_HIGH_FRAMERATE)
     /* FIX(BUGS.md#1) */
     /* read by the magnet test below before GLD_bRequestWriteToViewport sets it; on PC that call
        only ever stores 1. A step without a draw never calls it. */
     int bEnabledWrite = 1;
-#else
-    BOOL bEnabledWrite ;
-#endif /* RAYMAN2_FIX_BUGS || RAYMAN2_HIGH_FRAMERATE */
 
     PRF_fn_vStartChrono(PRF_C_ulFctSound, PRF_C_pvMisc);
     M_IfCanDoFullStep()
@@ -506,14 +490,12 @@ void fn_vEngine(void)
     M_IfCanDoDraw()           /* counts per draw (SCT/Sector.c) */
     SHW_fn_vInitShadowCounter();
 
-#if defined(RAYMAN2_HIGH_FRAMERATE)
     if (GLI_PC_fn_lGetHighFrameRate() && HIE_fn_bIsBlendOn())
     M_IfCanDoFullStep()       /* the positions the draws after this step blend from */
     {
         HIE_fn_vSnapshotLocalMatrices(gp_stDynamicWorld, &g_stEngineStructure.stViewportAttr);
         PLA_fn_vKeepStepTime();
     }
-#endif /* RAYMAN2_HIGH_FRAMERATE */
 
     M_IfCanDoFullStep()
     if (!fn_bIsEngineInPause())
@@ -554,39 +536,38 @@ void fn_vEngine(void)
 
     PRF_fn_vStartChrono(PRF_C_ulFctFlip, PRF_C_pvMisc);
     M_IfCanDoDraw()
-    GAM_PC_M_ulWaitDrawSemaphore(g_stEngineStructure.hDrawSem);
+    {
+        GAM_PC_M_ulWaitDrawSemaphore(g_stEngineStructure.hDrawSem);
 
-#if defined(RAYMAN2_HIGH_FRAMERATE)
-    M_IfCanDoDraw()
-    M_IfCanShowLastDraw()
-#else
-    M_IfCanDoDraw()
-#endif /* RAYMAN2_HIGH_FRAMERATE */
-    if (!GLD_bFlipDeviceWithSynchro(g_stEngineStructure.hGLDDevice, C_DefaultSynchro))
-        M_GameFatalError(E_uwGameCantFlipDevice);
+        M_IfCanShowLastDraw()
+        {
+            if (!GLD_bFlipDeviceWithSynchro(g_stEngineStructure.hGLDDevice, C_DefaultSynchro))
+                M_GameFatalError(E_uwGameCantFlipDevice);
+        }
+    }
     PRF_fn_vStopChrono(PRF_C_ulFctFlip, PRF_C_pvMisc);
-#if defined(RAYMAN2_HIGH_FRAMERATE)
     M_IfCanDoDraw()
     {
         M_IfCanShowLastDraw()     /* the display's time, right after the synchro */
         GAM_fn_vSampleFrameTime();
         GAM_gs_bLastDrawShown = (unsigned char)!(GAM_g_ucEnginePass & GAM_C_ucEnginePassHidden);
     }
-#endif /* RAYMAN2_HIGH_FRAMERATE */
 
     M_IfCanDoFullStep()
     fn_vActualizeEngineClock();
 
     M_IfCanDoDraw()
-    if (gc_EraseBackground)
     {
-        if (!GLD_bClearViewportWithChoice(g_stEngineStructure.hGLDDevice, g_stEngineStructure.hGLDFixViewport, GLD_C_CLEAR_BACKBUF | GLD_C_CLEAR_ZBUF))
-            M_GameFatalError(E_uwGameCantClearViewPort);
-    }
-    else
-    {
-        if (!GLD_bClearViewportWithChoice(g_stEngineStructure.hGLDDevice, g_stEngineStructure.hGLDFixViewport, GLD_C_CLEAR_ZBUF))
-            M_GameFatalError(E_uwGameCantClearViewPort);
+        if (gc_EraseBackground)
+        {
+            if (!GLD_bClearViewportWithChoice(g_stEngineStructure.hGLDDevice, g_stEngineStructure.hGLDFixViewport, GLD_C_CLEAR_BACKBUF | GLD_C_CLEAR_ZBUF))
+                M_GameFatalError(E_uwGameCantClearViewPort);
+        }
+        else
+        {
+            if (!GLD_bClearViewportWithChoice(g_stEngineStructure.hGLDDevice, g_stEngineStructure.hGLDFixViewport, GLD_C_CLEAR_ZBUF))
+                M_GameFatalError(E_uwGameCantClearViewPort);
+        }
     }
 
     M_IfCanDoDraw()
@@ -619,7 +600,6 @@ void fn_vEngine(void)
         fn_vSendBackGroundColor(hCamCurrentSector);
 
         PRF_fn_vStartChrono(PRF_C_ulFctSendSector, PRF_C_pvSendSector);
-#if defined(RAYMAN2_HIGH_FRAMERATE)
         /* the main view is drawn between the last two steps, the animations between two frames */
         {
             MTH_tdxReal xBlendFactor = (GAM_g_ucEnginePass & GAM_C_ucEnginePassHidden) ? MTH_C_ONE : GAM_fn_xGetBlendFactor();
@@ -632,13 +612,10 @@ void fn_vEngine(void)
                 PRF_fn_vStopChrono(PRF_C_ulFctBlendAnim, PRF_C_pvMisc);
             }
         }
-#endif /* RAYMAN2_HIGH_FRAMERATE */
         SCT_fn_vSendSectorWhereIAmToViewportWithMirror(
             &stAbsolutePositionOfCamera, g_stEngineStructure.hGLDDevice, g_stEngineStructure.hGLDViewport, &g_stEngineStructure.stViewportAttr,
             hCamCurrentSector, g_stEngineStructure.ulDisplayMode);
-#if defined(RAYMAN2_HIGH_FRAMERATE)
         HIE_fn_vEndBlend();
-#endif /* RAYMAN2_HIGH_FRAMERATE */
         PRF_fn_vStopChrono(PRF_C_ulFctSendSector, PRF_C_pvSendSector);
 
         if (g_bInGameMenu)
@@ -758,8 +735,7 @@ long __cdecl GAM_fn_lGetNbPersoActive(void)
     SECT_tdxHandleOfElementLstActivityInteraction hActivityList;
     int                  i;
 
-    hActiveSector = (HIE_tdstSuperObject *)fn_h_SectInfoGetCurrentSector(
-        ((struct tdstEngineObject_ *)HIE_fn_hGetSuperObjectObject(g_stEngineStructure.g_hMainActor))->h_SectInfo);
+    hActiveSector = fn_h_SectInfoGetCurrentSector(M_GetMSHandle(g_stEngineStructure.g_hMainActor,SectInfo));
 
     lNbPerso = GAM_fn_lGetNbPersoActivableInSector(hActiveSector);
 
@@ -809,12 +785,12 @@ void fn_vClearDynamicHierarchy(HIE_tdxHandleToSuperObject _hSOCurrentSector)
     {
         cCounter = (char)g_stEngineStructure.stEngineTimer.ulTrameNumber;
 
-        ((SECT_tdxHandleOfSectorObject)HIE_fn_hGetSuperObjectObject(_hSOCurrentSector))->cCounter = cCounter;
+        SECT_vSetCounterInSector( _hSOCurrentSector , cCounter );
 
 		SECT_M_ForEachActivityNodeInActivityInteractionList(_hSOCurrentSector,hActivityList,i)
 		{
 			hChildSector = SECT_GetSectorInActivityList(hActivityList);
-			((SECT_tdxHandleOfSectorObject)HIE_fn_hGetSuperObjectObject(hChildSector))->cCounter = cCounter;
+			SECT_vSetCounterInSector( hChildSector , cCounter );
 		}
     }
 }
@@ -947,7 +923,7 @@ void fn_vFillDynamicHierarchy(HIE_tdxHandleToSuperObject _hSOCurrentSector, ACP_
         }
     }
 
-    xIndexMax = g_xFixIndex;
+    xIndexMax = HIE_fn_xGetNumberOfElementInFixViewport () ;
     for ( xIndex=0 ; xIndex<xIndexMax ; xIndex++)
     {
         HIE_tdxHandleToSuperObject hFixSPO ;

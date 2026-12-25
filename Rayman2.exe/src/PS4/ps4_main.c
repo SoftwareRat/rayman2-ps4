@@ -401,18 +401,18 @@ static void fn_vConfigurePS4Ini(const char *szIniPath)
 {
     char szMode[64];
 
-    FIL_PC_M_bWriteProfileString("Rayman2", "GLI_DllFile", "GliGL3", szIniPath);
-    FIL_PC_M_bWriteProfileString("Rayman2", "GLI_Dll", "OpenGL3", szIniPath);
-    FIL_PC_M_bWriteProfileString("Rayman2", "GLI_Driver", "display", szIniPath);
-    FIL_PC_M_bWriteProfileString("Rayman2", "GLI_Device", "PS4 Piglet GLES", szIniPath);
+    FIL_fn_bWriteProfileString("Rayman2", "GLI_DllFile", "GliGL3", szIniPath);
+    FIL_fn_bWriteProfileString("Rayman2", "GLI_Dll", "OpenGL3", szIniPath);
+    FIL_fn_bWriteProfileString("Rayman2", "GLI_Driver", "display", szIniPath);
+    FIL_fn_bWriteProfileString("Rayman2", "GLI_Device", "PS4 Piglet GLES", szIniPath);
 
     szMode[0] = '\0';
-    FIL_PC_M_ulGetProfileString("Rayman2", "GLI_Mode", "", szMode, sizeof(szMode), szIniPath);
+    FIL_fn_ulGetProfileString("Rayman2", "GLI_Mode", "", szMode, sizeof(szMode), szIniPath);
     if ( szMode[0] == '\0' || strstr(szMode, "x 32") != NULL )
     {
         /* 1920x1080 16-bit display mode entry (required by Rayman 2's 2D vignette buffer;
            3D rendering in GliGL3 is always full 32-bit RGBA8 + 24-bit depth) */
-        FIL_PC_M_bWriteProfileString("Rayman2", "GLI_Mode", "1 - 1920 x 1080 x 16", szIniPath);
+        FIL_fn_bWriteProfileString("Rayman2", "GLI_Mode", "1 - 1920 x 1080 x 16", szIniPath);
     }
 }
 
@@ -622,7 +622,6 @@ int __stdcall GAM_PC_fn_WinMain(HINSTANCE hInstance,
         GAM_PC_fn_vClearAndFlipDevice();
         fn_uiEngineMainLoop();
         GAM_PC_fn_ulStopEngineAndReleaseDisplay();
-        GAM_PC_fn_vFreeMmgTableAndHelperDll();
         iResult = 0;
     }
     else
@@ -632,6 +631,23 @@ int __stdcall GAM_PC_fn_WinMain(HINSTANCE hInstance,
 
     fn_vExitToHomeScreen(iResult);
     return 0;
+}
+
+int GAM_PC_fn_bReplaceMainWindow(void)
+{
+    return 1;
+}
+
+void GAM_fn_vShellExecute(const char *szFile)
+{
+    (void)szFile;
+}
+
+int main(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    return GAM_PC_fn_WinMain(NULL, NULL, "", 1);
 }
 
 #endif /* PS4 */

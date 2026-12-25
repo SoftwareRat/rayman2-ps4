@@ -26,20 +26,12 @@ typedef struct FIL_tdstFileNameList_
 typedef struct FIL_tdstConcatFileElement_
 {
     char *p_szFileName;
-#if defined(LINUX)
     /* the file's 4-byte values (long has 8 bytes on x86_64 Linux) */
     int lPathNumber;
     int lOffset;
     unsigned int ulFileLength;
     unsigned int ulXorCode;
     unsigned int ulCheckSum;
-#else /* LINUX */
-    long lPathNumber;
-    long lOffset;
-    unsigned long ulFileLength;
-    unsigned long ulXorCode;
-    unsigned long ulCheckSum;
-#endif /* LINUX */
 } FIL_tdstConcatFileElement;
 
 typedef struct FIL_tdstConcatFile_
@@ -66,22 +58,13 @@ typedef struct FIL_tdstFileInConcatFile_
 
     unsigned long ulFileActualSeek;
     unsigned long ulFileEndSeek;
-#if defined(LINUX)
     /* the file's 4-byte values (long has 8 bytes on x86_64 Linux) */
     unsigned int ulFileXorCode;
     unsigned int ulFileCheckSum;
-#else /* LINUX */
-    unsigned long ulFileXorCode;
-    unsigned long ulFileCheckSum;
-#endif /* LINUX */
 
     unsigned long ulCacheSeek;
     unsigned long ulCacheSize;
-#if defined(LINUX)
     unsigned int ulCacheCheckSum;
-#else /* LINUX */
-    unsigned long ulCacheCheckSum;
-#endif /* LINUX */
     unsigned char *p_ucCache;
 } FIL_tdstFileInConcatFile;
 
@@ -102,22 +85,14 @@ typedef struct FIL_tdstFileHeader_
     unsigned char	ucVersion;
 } FIL_tdstFileHeader;
 
-#if !defined(U64) && !defined(NITRO)
 	#pragma pack(push,1)
-#endif
 
 typedef struct FIL_tdstRealGFFileHeader_
 {
-#if defined(LINUX)
     /* the file's 4-byte values (long has 8 bytes on x86_64 Linux) */
     unsigned int  ulFormat;
     unsigned int  ulWidth;
     unsigned int  ulHeight;
-#else /* LINUX */
-    unsigned long ulFormat;
-    unsigned long ulWidth;
-    unsigned long ulHeight;
-#endif /* LINUX */
     unsigned char ucBpp;
     unsigned char ucRLECode;
 } FIL_tdstRealGFFileHeader;
@@ -129,9 +104,7 @@ typedef struct FIL_tdstGF_
  unsigned char					*p_ucPalette;
 } FIL_tdstGF;
 
-#if !defined(U64) && !defined(NITRO)
 	#pragma pack(pop)
-#endif
 
 /* 0x004928D0 */
 void FIL_fn_vFirstInit(void);

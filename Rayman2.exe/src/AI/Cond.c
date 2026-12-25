@@ -239,7 +239,6 @@ tdstNodeInterpret *__cdecl fn_p_stBooleanCondition(
 	case eCond_Et :
         if (*p_lValue==FALSE)
         {
-#if defined(OPTIMIZE_SWAP_PARAMETER)
 			if(M_NodeToSkip(p_stTree))
 			{
 				p_stTree+=M_NodeToSkip(p_stTree);
@@ -250,9 +249,6 @@ tdstNodeInterpret *__cdecl fn_p_stBooleanCondition(
 				p_stTree = fn_p_stSwapNextParameter(p_stTree);
 				M_NodeToSkip(p_stTreeInit)=(unsigned short) (p_stTree-p_stTreeInit);
 			}
-#else
-            p_stTree = fn_p_stSwapNextParameter(p_stTree);
-#endif
         }
         else
         {
@@ -267,7 +263,6 @@ tdstNodeInterpret *__cdecl fn_p_stBooleanCondition(
         if (*p_lValue!=FALSE)
         {
 
-#if defined(OPTIMIZE_SWAP_PARAMETER)
 			if(M_NodeToSkip(p_stTree))
 			{
 				p_stTree+=M_NodeToSkip(p_stTree);
@@ -278,9 +273,6 @@ tdstNodeInterpret *__cdecl fn_p_stBooleanCondition(
 				p_stTree = fn_p_stSwapNextParameter(p_stTree);
 				M_NodeToSkip(p_stTreeInit)=(unsigned short) (p_stTree-p_stTreeInit);
 			}
-#else
-            p_stTree = fn_p_stSwapNextParameter(p_stTree);
-#endif
         }
         else
         {
@@ -296,7 +288,6 @@ tdstNodeInterpret *__cdecl fn_p_stBooleanCondition(
         return(p_stTree);
 		break;
 
-#if !defined(_AI_EXCLUDE_NEVER_USED_)
 	case eCond_XOr:
 		{
 			long l1 = *p_lValue;
@@ -305,7 +296,6 @@ tdstNodeInterpret *__cdecl fn_p_stBooleanCondition(
 			return(p_stTree);
 		}
 		break;
-#endif
 
 	default:
 		break;
@@ -376,10 +366,8 @@ tdstNodeInterpret *__cdecl fn_p_stZDDCondition(
 	{
 	case eCond_CollidePersoZDDNoWithPerso:
 
-#if !defined(_AI_EXCLUDE_NEVER_USED_)
 	case eCond_CollideModuleZDDNoWithPerso:
 
-#endif
 		{
 			unsigned char ucModuleOrCharacter=(eCondId==eCond_CollidePersoZDDNoWithPerso)?AI_ZDX_CHARACTER:AI_ZDX_MODULE;
 			unsigned char ucChannelNumber=(unsigned char) M_GetSetParam_lModuleValue(&stParam);
@@ -407,8 +395,6 @@ tdstNodeInterpret *__cdecl fn_p_stZDDCondition(
 		return(p_stTree);
 		break;
 
-#if !defined(_AI_EXCLUDE_NEVER_USED_)
-
 	case eCond_CollidePersoZDDWithAnyPerso:
 
 	case eCond_CollideModuleZDDWithAnyPerso:
@@ -425,7 +411,6 @@ tdstNodeInterpret *__cdecl fn_p_stZDDCondition(
 		}
 		return(p_stTree);
 		break;
-#endif
 
 	default:
 		break;
@@ -759,7 +744,6 @@ tdstNodeInterpret *__cdecl fn_p_stReportOnZDMSurfaceCondition(
         return p_stTree;
         break;
 
-#if !defined(_AI_EXCLUDE_NEVER_USED_)
     case eCond_ZDMCollideWithWall:
         if ((ulSurfState & C_WOT_ulWall) == C_WOT_ulWall)
             *p_lValue = (long)fn_bTestTypeOfGameMaterial(DNM_M_hObstacleGetMyMaterial(DNM_M_p_stReportGetWall(p_stDynamReport)), xTestMask);
@@ -793,7 +777,6 @@ tdstNodeInterpret *__cdecl fn_p_stReportOnZDMSurfaceCondition(
             *p_lValue = (long)FALSE;
         return p_stTree;
         break;
-#endif
 
     default:
         break;
@@ -947,14 +930,7 @@ tdstNodeInterpret *__cdecl fn_p_stMiscCondition(
 			M_EvalNextParameter(&stParam);
 			xBits = (GMT_tdxMask) M_GetSetParam_xMaskValue(&stParam);
 
-#ifndef FUDGEFUDGE
-
-#endif
 			*p_lValue = (long) (( xTestedMask & xBits ) ? TRUE : FALSE);
-
-#ifndef FUDGEFUDGE
-
-#endif
 
 		}
 		return p_stTree;
@@ -970,7 +946,6 @@ tdstNodeInterpret *__cdecl fn_p_stMiscCondition(
 		return p_stTree;
 		break;
 
-#if !defined(_AI_EXCLUDE_NEVER_USED_)
 	case eCond_IsTypeOfGMTCollide:
 		{
 			GMT_tdxMask xTestMask;
@@ -998,7 +973,6 @@ tdstNodeInterpret *__cdecl fn_p_stMiscCondition(
 		}
 		return(p_stTree);
 		break;
-#endif
 
 	case eCond_IsInReflexComport:
 	case eCond_IsInComport:
@@ -1029,14 +1003,10 @@ tdstNodeInterpret *__cdecl fn_p_stMiscCondition(
 		return(p_stTree);
 		break;
 
-#if !defined(_AI_EXCLUDE_NEVER_USED_)
 	case eCond_IsThereMechEvent:
 		{
 			unsigned char ucVarId;
 			unsigned short uwNbFrame;
-#if defined(__DEBUG_AI__)
-			M_AI_DEBUG_ASSERT((M_GetTypeInterpret(p_stTree) == E_ti_DsgVarRef), E_uwAIBadLeftInAffectation);
-#endif
 			ucVarId = (unsigned char) M_ucVarIdInterpret(p_stTree);
 			p_stTree++;
 			uwNbFrame = fn_uwGetNbEngineFrameSinceLastMechEvent(p_SuperObjPerso);
@@ -1056,7 +1026,6 @@ tdstNodeInterpret *__cdecl fn_p_stMiscCondition(
 		}
 		return(p_stTree);
 		break;
-#endif
 
 	default:
 		break;
@@ -1765,18 +1734,12 @@ tdstNodeInterpret *__cdecl fn_p_stIsOf(
 	return(p_stTree);
 }
 
-#if !defined(_AI_EXCLUDE_NEVER_USED_)
 tdstNodeInterpret *__cdecl fn_p_stAJoypadIsConnected(
     HIE_tdxHandleToSuperObject p_SuperObjPerso, tdstNodeInterpret *p_stTree, long *p_lValue)
 {
-#ifdef USE_IPT_DX5
-	*p_lValue= IPT_fn_bIsJoystickControlAvailable();
-#else
 	*p_lValue= IPT_fn_bAJoypadConnected();
-#endif
 	return(p_stTree);
 }
-#endif
 
 /* 0x0048BB30 */
 tdstNodeInterpret *__cdecl fn_p_stAKeyJustPressed(

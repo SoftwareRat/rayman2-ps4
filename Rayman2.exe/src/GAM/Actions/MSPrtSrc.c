@@ -62,7 +62,7 @@ ACP_tdxBool __cdecl fn_bIsGeneratorPointInCorrectEnvironment(HIE_tdxHandleToSupe
     (void)_p_stAbsolutePoint;
     (void)_lEnvironmentMask;
     (void)_p_xDepthCorrection;
-    return 0;
+    return FALSE;
 }
 
 #include "PRT/PrtMeca.h"
@@ -268,7 +268,7 @@ void __cdecl fn_vMSPrtSrcUpdateLinkedEnvironment(HIE_tdxHandleToSuperObject _hCh
 {
 	MTH3D_tdstVector stMinPoint,stMaxPoint;
 	tdstParticleGenerator * p_stPrtGen;
-	MTH_tdxReal xDepth;
+	MTH_tdxReal xDepth = MTH_C_ZERO;	/* no correction: fn_bIsGeneratorPointInCorrectEnvironment sets none */
 
 	p_stPrtGen = h_MSPrtSrc->p_stParticleGenerator;
 	h_MSPrtSrc->ucCanGenerate = 1;

@@ -3,25 +3,15 @@
 #include "AI/EnumProc.h"
 
 #include "AI/ProtProc.h"
-#if defined(RAYMAN2_ADVANCED_SETTINGS)
 #include "GAM/GAM_advset.h"
-#endif
 #if defined(RAYMAN2_DREAMCAST_LEVELS)
 #include "GAM/Specif/DCScript.h"
 #endif /* RAYMAN2_DREAMCAST_LEVELS */
-#if defined(RAYMAN2_RUMBLE)
 #include "GAM/Specif/Rumble.h"
-#endif /* RAYMAN2_RUMBLE */
 
 #define AI_M_PR(f, u)  { (tdp_fn_p_stProcedureFunctionPtr)(f), (u) }
 
-#if defined(RAYMAN2_RUMBLE)            /* + the vibration request (GAM/Specif/Rumble.h) */
 tdstProcedureEntry a_stProcedureTable[GAM_C_uwProcedureRumble + 1] =
-#elif defined(RAYMAN2_DREAMCAST_LEVELS) /* Dreamcast mode: + the console rows the PC lacks */
-tdstProcedureEntry a_stProcedureTable[eNbProcedure + 1] =
-#else
-tdstProcedureEntry a_stProcedureTable[eNbProcedure] =   /* 0x004A43E0 */
-#endif /* RAYMAN2_DREAMCAST_LEVELS */
 {
       AI_M_PR(fn_p_stHitPointsProcedure, 0), AI_M_PR(fn_p_stHitPointsProcedure, 0), AI_M_PR(fn_p_stHitPointsProcedure, 0),
       AI_M_PR(fn_p_stHitPointsProcedure, 0), AI_M_PR(fn_p_stHitPointsProcedure, 0), AI_M_PR(fn_p_stHitPointsProcedure, 0),
@@ -146,17 +136,8 @@ tdstProcedureEntry a_stProcedureTable[eNbProcedure] =   /* 0x004A43E0 */
       AI_M_PR(fn_p_stSelectDriver, 0), AI_M_PR(fn_p_stSelectDriver, 0), AI_M_PR(fn_p_stSetInStereoMode, 0),
       AI_M_PR(AI_fn_p_stPcSetSoundGlobal, 0), AI_M_PR(fn_p_stSetaturationAndBackgroundDistance, 1), AI_M_PR(fn_p_stSaveCurrentSoundRequest, 0),
       AI_M_PR(fn_p_stSaveCurrentSoundRequest, 0), AI_M_PR(fn_p_stNoneProcedure, 0), AI_M_PR(fn_p_stMiscProtectProcedure, 1),
-#if defined(RAYMAN2_ADVANCED_SETTINGS)
 
       AI_M_PR(fn_p_stAdvancedSettingsProcedure, 0),
-#else
-#if defined(LINUX) || defined(OSX) || defined(PSP) || defined(WIIU)
-
-      AI_M_PR(fn_p_stNoneProcedure, 0),
-#else
-      AI_M_PR(fn_p_stShellExecuteProcedure, 0),
-#endif
-#endif
       AI_M_PR(fn_p_stCode4MagicPointsProcedures, 0), AI_M_PR(fn_p_stCode4MagicPointsProcedures, 0),
       AI_M_PR(fn_p_stCode4MagicPointsProcedures, 0), AI_M_PR(fn_p_stCode4MagicPointsProcedures, 0), AI_M_PR(fn_p_stCode4MagicPointsProcedures, 0),
       AI_M_PR(fn_p_stCode4MagicPointsProcedures, 0), AI_M_PR(fn_p_stCode4MagicPointsProcedures, 0), AI_M_PR(fn_p_stCode4MagicPointsProcedures, 0),
@@ -209,9 +190,7 @@ tdstProcedureEntry a_stProcedureTable[eNbProcedure] =   /* 0x004A43E0 */
 #if defined(RAYMAN2_DREAMCAST_LEVELS)
     , AI_M_PR(fn_p_stDummy, 0)
 #endif /* RAYMAN2_DREAMCAST_LEVELS */
-#if defined(RAYMAN2_RUMBLE)
     , AI_M_PR(fn_p_stRumbleProcedure, 0)
-#endif /* RAYMAN2_RUMBLE */
 };
 typedef char AI_PC_ac_CheckNbProcedure[(eNbProcedure == 514) ? 1 : -1];
 

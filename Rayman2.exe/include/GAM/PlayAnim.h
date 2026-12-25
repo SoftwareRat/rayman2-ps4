@@ -8,10 +8,6 @@
 #include "GAM/ChanList.h"
 #include "GAM/ObjsTbls.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #include "GAM/Actions/3dData.h"
 
 #include "GAM/ia_dnm.h"
@@ -55,17 +51,11 @@ void __cdecl PLA_fn_vCreateAndInitHeaps(void);  /* 0x0040F110 */
 /* 0x0040FE50 */
 unsigned short __cdecl PLA_fn_uwGetNbFrameInCurrAnim(HIE_tdxHandleToSuperObject p_stSuperObject);
 
-#if defined(RAYMAN2_HIGH_FRAMERATE)
 /* PlaBlend.c: the animations drawn between two frames */
 void PLA_fn_vKeepStepTime(void);
 void PLA_fn_vBlendAnimations(HIE_tdstSuperObject *_hDynamicWorld, MTH_tdxReal _xFactor);
-#endif /* RAYMAN2_HIGH_FRAMERATE */
 
 /* 0x0040F840 */
 struct tdstEngineObject_;
 void __cdecl PLA_fn_vDesInitAllChildOfCharacter(HIE_tdxHandleToSuperObject p_stSuperObject,
                                                 struct tdstEngineObject_ *p_stObject);
-
-#ifdef __cplusplus
-}
-#endif
