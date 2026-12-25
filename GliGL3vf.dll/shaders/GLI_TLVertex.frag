@@ -15,6 +15,9 @@
 in vec4 v_Color;
 in vec2 v_UV;
 in float v_Fog;
+#if defined(GLI_GLES3) && defined(GLI_HW_CLIP)
+in float v_ClipDist;
+#endif
 #ifdef GLI_HW_SHADOW_MAP
 in vec3 v_Shadow;                   /* the point in the shadow map's view */
 #endif
@@ -31,6 +34,9 @@ uniform vec4 u_FogColor;
 out vec4 o_Color;
 void main()
 {
+#if defined(GLI_GLES3) && defined(GLI_HW_CLIP)
+    if (v_ClipDist < 0.0) discard;
+#endif
     vec4 t;
     vec4 c = v_Color;
     if (u_HasTexture != 0) {

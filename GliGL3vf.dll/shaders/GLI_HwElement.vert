@@ -32,6 +32,9 @@ uniform vec2 u_ScreenSize;
 out vec4 v_Color;
 out vec2 v_UV;
 out float v_Fog;
+#ifdef GLI_GLES3
+out float v_ClipDist;
+#endif
 #ifdef GLI_HW_SHADOW_MAP
 out vec3 v_Shadow;                  /* the point in the shadow map's view (GLI_HwShadow.glsl) */
 #endif
@@ -59,7 +62,11 @@ void main()
     vec2 xy = vec2((clip.x + 0.5 * clip.w) / u_ScreenSize.x * 2.0 - clip.w,
                    clip.w - (clip.y + 0.5 * clip.w) / u_ScreenSize.y * 2.0);
     gl_Position = vec4(xy * k, 2.0 - clip.w * k, clip.w * k);
+#ifdef GLI_GLES3
+    v_ClipDist = cam.z - d.v_Params.y;
+#else
     gl_ClipDistance[0] = cam.z - d.v_Params.y;
+#endif
     uint ulColor = GLI_fn_ulPointWord(4u * a_Point);
     uint ulFog = GLI_fn_ulPointWord(4u * a_Point + 1u) >> 24;
     /* a draw whose lights the shader computes takes its own colour and fog; a draw marked lit

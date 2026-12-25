@@ -43,14 +43,18 @@ add_custom_command(OUTPUT ${R2_GL3_SHADER_H}
   COMMENT "GliGL3vf: shaders"
   VERBATIM)
 
-add_library(GliGL3vf SHARED ${R2_GL3_SOURCES} ${R2_GL3_SHADER_H})
-# DLL/ beside the exe (a shared library is a LIBRARY output on Linux, a RUNTIME one on Windows);
-# no "lib" prefix: the engine loads it by its driver name (GliGL3vf.so, GLI/GLI_linkdrv.c)
-set_target_properties(GliGL3vf PROPERTIES
-  PREFIX ""
-  MSVC_RUNTIME_LIBRARY MultiThreadedDLL
-  RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/$<CONFIG>/DLL
-  LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/$<CONFIG>/DLL)
+if(R2_PS4)
+  add_library(GliGL3vf STATIC ${R2_GL3_SOURCES} ${R2_GL3_SHADER_H})
+else()
+  add_library(GliGL3vf SHARED ${R2_GL3_SOURCES} ${R2_GL3_SHADER_H})
+  # DLL/ beside the exe (a shared library is a LIBRARY output on Linux, a RUNTIME one on Windows);
+  # no "lib" prefix: the engine loads it by its driver name (GliGL3vf.so, GLI/GLI_linkdrv.c)
+  set_target_properties(GliGL3vf PROPERTIES
+    PREFIX ""
+    MSVC_RUNTIME_LIBRARY MultiThreadedDLL
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/$<CONFIG>/DLL
+    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/$<CONFIG>/DLL)
+endif()
 target_include_directories(GliGL3vf PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/include
   ${CMAKE_CURRENT_BINARY_DIR}/gen
@@ -78,11 +82,15 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   # u_files.h): the module's own copy
   target_sources(GliGL3vf PRIVATE ${CMAKE_SOURCE_DIR}/Rayman2.exe/src/LDR/Specif/U_script.c
     ${CMAKE_SOURCE_DIR}/Rayman2.exe/src/LDR/Specif/U_files.c)
+elseif(R2_PS4)
+  target_compile_definitions(GliGL3vf PRIVATE LINUX PS4 USE_GLI_GL3_STATIC)
 endif()
 # the parent's compiler forms and target prefix (CMakeLists.txt)
 target_compile_options(GliGL3vf PRIVATE $<$<NOT:$<CONFIG:Debug>>:${R2_OPT_FLAGS}> ${R2_LAX_FLAGS}
   ${R2_TARGET_PREFIX})
-target_link_libraries(GliGL3vf PRIVATE SDL3::SDL3-shared)
+if(NOT R2_PS4)
+  target_link_libraries(GliGL3vf PRIVATE SDL3::SDL3-shared)
+endif()
 if(R2_FIX_BUGS)
   # the shared files' driver fixes (docs/BUGS.md)
   target_compile_definitions(GliGL3vf PRIVATE RAYMAN2_FIX_BUGS)

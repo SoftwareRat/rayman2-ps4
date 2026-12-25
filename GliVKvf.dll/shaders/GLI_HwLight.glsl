@@ -46,6 +46,22 @@ layout(std140) uniform GLI_tdstHwDrawData
 /* per point: packed colour, fog, start colour (4 x 16 bits); then the object's lights. The
    same words also four at a time (u_Points4: the ring as 16-byte texels; the points' first
    word and the lights' are multiples of 4), so that a light takes 5 fetches, not 20 */
+#if defined(GLI_GLES3)
+uniform highp usampler2D u_Points4;
+uint GLI_fn_ulPointWord(uint ulWord)
+{
+    uint ulW = d.v_Lights.z + ulWord;
+    uint ulTexel = ulW >> 2u;
+    uvec4 v = texelFetch(u_Points4, ivec2(int(ulTexel & 1023u), int(ulTexel >> 10u)), 0);
+    uint ulLane = ulW & 3u;
+    return ulLane == 0u ? v.x : (ulLane == 1u ? v.y : (ulLane == 2u ? v.z : v.w));
+}
+uvec4 GLI_fn_v4PointWords(uint ulWord)
+{
+    uint ulTexel = (d.v_Lights.z + ulWord) >> 2u;
+    return texelFetch(u_Points4, ivec2(int(ulTexel & 1023u), int(ulTexel >> 10u)), 0);
+}
+#else
 uniform usamplerBuffer u_Points;
 uniform usamplerBuffer u_Points4;
 uint GLI_fn_ulPointWord(uint ulWord)
@@ -56,6 +72,7 @@ uvec4 GLI_fn_v4PointWords(uint ulWord)
 {
     return texelFetch(u_Points4, int((d.v_Lights.z + ulWord) >> 2));
 }
+#endif /* GLI_GLES3 */
 #else
 layout(set = 1, binding = 0, std430) readonly buffer GLI_tdstHwDrawData
 {
@@ -237,8 +254,13 @@ bool GLI_fn_bLightFactor(GLI_tdstHwLightData stData, vec3 stPosition, vec3 stNor
    distance to the light over its far radius, nearest of what it lights, in a cube about it;
    u_PointShadow world position and far radius (0: no map) */
 #if defined(GLI_GL)
+#if defined(GLI_GLES3)
+uniform highp samplerCubeShadow u_PointShadowMap0;
+uniform highp samplerCubeShadow u_PointShadowMap1;
+#else
 uniform samplerCubeShadow u_PointShadowMap0;
 uniform samplerCubeShadow u_PointShadowMap1;
+#endif /* GLI_GLES3 */
 uniform vec4 u_PointShadow[2];
 #else
 /* the cubes, and the lights in the frame's per-draw data, written at the submission (vk_draw.c) */

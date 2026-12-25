@@ -160,12 +160,41 @@ void __cdecl VIG_fn_vDisplayVignette(struct GLI_PC_stProgressUi *p_stUiObject)
     }
     GAM_PC_M_ulWaitDrawSemaphore((HANDLE)GLI_PC_g_hOverlaySemaphore);
     GLD_bGetViewportAttributes(VIG_g_hGLDDevice, VIG_g_hGLDViewport, &stViewAttrib);
+#if defined(PS4)
+    {
+        static int s_bLoggedVig = 0;
+        if (!s_bLoggedVig) {
+            extern void PS4_fn_vLog(const char *szFmt, ...);
+            PS4_fn_vLog("VIG: write bitmap %ldx%ld clip=(%ld,%ld)-(%ld,%ld) dev=%d vp=%d",
+                        p_stUiObject->lBufferDimC, p_stUiObject->lBufferDim8,
+                        (long)stViewAttrib.dwLeftInPixForClip, (long)stViewAttrib.dwTopInPixForClip,
+                        (long)stViewAttrib.dwRightInPixForClip, (long)stViewAttrib.dwBottomInPixForClip,
+                        (int)VIG_g_hGLDDevice, (int)VIG_g_hGLDViewport);
+        }
+        GLI_vWrite16bBitmapToBackBuffer(p_stUiObject->p_vBuffer,
+                                              p_stUiObject->lBufferDimC,
+                                              p_stUiObject->lBufferDim8,
+                                              stViewAttrib.dwLeftInPixForClip, stViewAttrib.dwTopInPixForClip,
+                                              stViewAttrib.dwRightInPixForClip, stViewAttrib.dwBottomInPixForClip);
+        if (!s_bLoggedVig) {
+            extern void PS4_fn_vLog(const char *szFmt, ...);
+            PS4_fn_vLog("VIG: bitmap written, calling GLD_bFlipDeviceWithSynchro...");
+        }
+        GLD_bFlipDeviceWithSynchro(VIG_g_hGLDDevice, C_NoSynchro);
+        if (!s_bLoggedVig) {
+            extern void PS4_fn_vLog(const char *szFmt, ...);
+            PS4_fn_vLog("VIG: flip returned!");
+            s_bLoggedVig = 1;
+        }
+    }
+#else
     GLI_vWrite16bBitmapToBackBuffer(p_stUiObject->p_vBuffer,
                                           p_stUiObject->lBufferDimC,
                                           p_stUiObject->lBufferDim8,
                                           stViewAttrib.dwLeftInPixForClip, stViewAttrib.dwTopInPixForClip,
                                           stViewAttrib.dwRightInPixForClip, stViewAttrib.dwBottomInPixForClip);
     GLD_bFlipDeviceWithSynchro(VIG_g_hGLDDevice, C_NoSynchro);
+#endif
     GAM_PC_M_bReleaseDrawSemaphore((HANDLE)GLI_PC_g_hOverlaySemaphore);
 }
 

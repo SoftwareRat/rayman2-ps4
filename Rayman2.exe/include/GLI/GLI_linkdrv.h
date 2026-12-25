@@ -14,11 +14,15 @@
 #include <windows.h>
 #define GLI_tdhDriver           HMODULE
 #define GLI_tdpfnDriverProc     FARPROC
+#elif defined(PS4)
+typedef void (*GLI_tdpfnPS4DriverProc)(void);
+#define GLI_tdhDriver           void *
+#define GLI_tdpfnDriverProc     GLI_tdpfnPS4DriverProc
 #elif defined(LINUX)
 #include <SDL3/SDL_loadso.h>
 #define GLI_tdhDriver           SDL_SharedObject *
 #define GLI_tdpfnDriverProc     SDL_FunctionPointer
-#endif /* WIN32 */
+#endif /* WIN32 / PS4 / LINUX */
 
 /**********************************************************************************************/
 /* Name: GLI_fn_hLoadDriver */

@@ -129,10 +129,21 @@ static const tdstPadBind gs_a_stPadBind[IPT_C_lNbPadBind] =
 
 /* Button names of pad actions IPT_E_PadButton0 + n (INO/sdl_ino.c's button order through
    IPT_g_ulPadAndJoyButtonFlag) */
+#if defined(PS4)
+static char *gs_a_szPadButtonName[] =
+{
+    "Cross", "Circle", "Touchpad", "Options", "L1", "R1", "Square", "Triangle", "L3", "R3", "L2", "R2"
+};
+static const char *gs_a_szPadButtonAlias[] =
+{
+    "A", "B", "Back", "Start", "LB", "RB", "X", "Y", "LS", "RS", "LT", "RT"
+};
+#else
 static char *gs_a_szPadButtonName[] =
 {
     "A", "B", "Back", "Start", "LB", "RB", "X", "Y", "LS", "RS", "LT", "RT"
 };
+#endif /* PS4 */
 #define C_lNbPadButtonName  ((long)(sizeof(gs_a_szPadButtonName) / sizeof(gs_a_szPadButtonName[0])))
 
 /* the button each bindable action has now */
@@ -368,7 +379,11 @@ static short fn_swFindPadButton(char *szName)
 
     for ( lN = 0; lN < C_lNbPadButtonName; lN++ )
     {
-        if ( _stricmp(szName, gs_a_szPadButtonName[lN]) == 0 )
+        if ( _stricmp(szName, gs_a_szPadButtonName[lN]) == 0
+#if defined(PS4)
+             || _stricmp(szName, gs_a_szPadButtonAlias[lN]) == 0
+#endif /* PS4 */
+           )
         {
             return (short)(IPT_E_PadButton0 + lN);
         }

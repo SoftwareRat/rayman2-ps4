@@ -78,6 +78,14 @@ GLI_DRV_vDownLoadTextures(LONG bRestore, LONG lTextureMode, LONG bReloading)
         memset(p_stGLTexture, 0, sizeof(*p_stGLTexture));
         p_stGLTexture->bAlphaFormat = stFormat.ulAMask != 0;
         p_stGLTexture->bColorKey = (M_TexUL(p_ucTexture, C_lTexCaps) & C_ulTexNZTexture) != 0;
+        p_stGLTexture->bNPOT = ((lWidth & (lWidth - 1)) != 0 || (lHeight & (lHeight - 1)) != 0) ? 1 : 0;
+#if defined(PS4)
+        /* OpenGL ES 2.0 forbids mipmaps on non-power-of-two textures */
+        if ( GLI_g_bPS4ES2Mode && p_stGLTexture->bNPOT )
+        {
+            lLevels = 0;
+        }
+#endif /* PS4 */
         p_stGLTexture->bMipMaps = lLevels != 0;
         p_stGLTexture->lAddressMode = -1;
 
@@ -86,12 +94,29 @@ GLI_DRV_vDownLoadTextures(LONG bRestore, LONG lTextureMode, LONG bReloading)
         GLI_g_stGL.p_fn_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         GLI_g_stGL.p_fn_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
                                       lLevels != 0 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+#if defined(PS4)
+        if ( !GLI_g_bPS4ES2Mode )
+        {
+            GLI_g_stGL.p_fn_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, lLevels);
+        }
+        else if ( p_stGLTexture->bNPOT )
+        {
+            GLI_g_stGL.p_fn_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            GLI_g_stGL.p_fn_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        }
+#else
         GLI_g_stGL.p_fn_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, lLevels);
+#endif /* PS4 */
 
         GLI_fn_vConvertTextureLevel(*(unsigned int **)(p_ucTexture + C_lTexBitmap), d_ulPixels, lWidth,
                                     lHeight, &stFormat, p_ucTexture);
+#if defined(PS4)
+        GLI_g_stGL.p_fn_TexImage2D(GL_TEXTURE_2D, 0, GLI_g_bPS4ES2Mode ? GL_RGBA : GL_RGBA8,
+                                   lWidth, lHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, d_ulPixels);
+#else
         GLI_g_stGL.p_fn_TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, lWidth, lHeight, 0, GL_RGBA,
                                    GL_UNSIGNED_BYTE, d_ulPixels);
+#endif /* PS4 */
 
         /* mip levels: the engine halves its conversion buffer in place, level by level */
         for ( lLevel = 1 ; lLevel <= lLevels ; lLevel++ )
@@ -114,9 +139,51 @@ GLI_DRV_vDownLoadTextures(LONG bRestore, LONG lTextureMode, LONG bReloading)
             lHeight = lHeight > 1 ? lHeight >> 1 : 1;
             GLI_fn_vConvertTextureLevel((const unsigned int *)GLI_g_ConvertBufferMipMapping, d_ulPixels,
                                         lWidth, lHeight, &stFormat, p_ucTexture);
+#if defined(PS4)
+            GLI_g_stGL.p_fn_TexImage2D(GL_TEXTURE_2D, lLevel, GLI_g_bPS4ES2Mode ? GL_RGBA : GL_RGBA8,
+                                       lWidth, lHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, d_ulPixels);
+#else
             GLI_g_stGL.p_fn_TexImage2D(GL_TEXTURE_2D, lLevel, GL_RGBA8, lWidth, lHeight, 0, GL_RGBA,
                                        GL_UNSIGNED_BYTE, d_ulPixels);
+#endif /* PS4 */
         }
+#if defined(PS4)
+        /* OpenGL ES 2.0 has no GL_TEXTURE_MAX_LEVEL: a mipmapped texture must provide every
+           level down to 1x1 or ES 2.0 treats it as incomplete (solid black). */
+        if ( GLI_g_bPS4ES2Mode && lLevels > 0 )
+        {
+            while ( lWidth > 1 || lHeight > 1 )
+            {
+                long lNextW = (lWidth > 1) ? (lWidth >> 1) : 1;
+                long lNextH = (lHeight > 1) ? (lHeight >> 1) : 1;
+                long lX, lY;
+
+                for ( lY = 0 ; lY < lNextH ; lY++ )
+                {
+                    long lSy0 = lY * (lHeight > 1 ? 2 : 1);
+                    long lSy1 = (lHeight > 1) ? (lSy0 + 1) : lSy0;
+                    for ( lX = 0 ; lX < lNextW ; lX++ )
+                    {
+                        long lSx0 = lX * (lWidth > 1 ? 2 : 1);
+                        long lSx1 = (lWidth > 1) ? (lSx0 + 1) : lSx0;
+                        unsigned int p00 = d_ulPixels[lSy0 * lWidth + lSx0];
+                        unsigned int p10 = d_ulPixels[lSy0 * lWidth + lSx1];
+                        unsigned int p01 = d_ulPixels[lSy1 * lWidth + lSx0];
+                        unsigned int p11 = d_ulPixels[lSy1 * lWidth + lSx1];
+                        unsigned int r = ((p00 & 0xFFu) + (p10 & 0xFFu) + (p01 & 0xFFu) + (p11 & 0xFFu) + 2u) >> 2;
+                        unsigned int g = (((p00 >> 8) & 0xFFu) + ((p10 >> 8) & 0xFFu) + ((p01 >> 8) & 0xFFu) + ((p11 >> 8) & 0xFFu) + 2u) >> 2;
+                        unsigned int b = (((p00 >> 16) & 0xFFu) + ((p10 >> 16) & 0xFFu) + ((p01 >> 16) & 0xFFu) + ((p11 >> 16) & 0xFFu) + 2u) >> 2;
+                        unsigned int a = (((p00 >> 24) & 0xFFu) + ((p10 >> 24) & 0xFFu) + ((p01 >> 24) & 0xFFu) + ((p11 >> 24) & 0xFFu) + 2u) >> 2;
+                        d_ulPixels[lY * lNextW + lX] = r | (g << 8) | (b << 16) | (a << 24);
+                    }
+                }
+                lWidth = lNextW;
+                lHeight = lNextH;
+                GLI_g_stGL.p_fn_TexImage2D(GL_TEXTURE_2D, lLevel++, GL_RGBA,
+                                           lWidth, lHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, d_ulPixels);
+            }
+        }
+#endif /* PS4 */
         free(d_ulPixels);
 
         *(GLI_tdstGLTexture **)(p_ucTexture + C_lTexSpecParam) = p_stGLTexture;

@@ -15,17 +15,30 @@
   GLI_DRV_* names stand for the engine's function pointers.
  =======================================================================================
  */
-#if defined(USE_GLI_DX6) || defined(LINUX)
+#if defined(USE_GLI_DX6) || defined(USE_GLI_GL3_STATIC) || defined(LINUX)
 
 #include "GLI/GLI_linkdrv.h"
 #include <string.h>
-#if defined(LINUX)
+#if defined(LINUX) && !defined(PS4)
 #include <SDL3/SDL_filesystem.h> /* SDL_GetBasePath */
-#endif /* LINUX */
+#endif /* LINUX && !PS4 */
 
-#ifdef USE_GLI_DX6
+#if defined(USE_GLI_DX6) || defined(USE_GLI_GL3_STATIC)
 
 #include "GliDX6vf/GliDX6vf.h"
+#if defined(USE_GLI_GL3_STATIC)
+#include "GLI/hwdrv_st.h"
+extern GLI_tdxHandleToHwElement __cdecl GLI_DRV_xLoadElementIndexedTriangles(const GLI_tdstHwElementDesc *p_stElement);
+extern void __cdecl GLI_DRV_vFreeElement(GLI_tdxHandleToHwElement hElement);
+extern void __cdecl GLI_DRV_vSetMaterial(long lIndex, const GLI_tdstHwMaterial *p_stMaterial);
+extern void __cdecl GLI_DRV_vFreeMaterials(void);
+extern void __cdecl GLI_DRV_vSetCamera(const GLI_tdstHwCamera *p_stCamera);
+extern void __cdecl GLI_DRV_vSetLights(long lNbLights, const GLI_tdstHwLight *d_stLight);
+extern void __cdecl GLI_DRV_vSetObjectMatrix(const GLI_tdstHwObject *p_stObject);
+extern void __cdecl GLI_DRV_vSetObjectLights(long lNbLights, const GLI_tdstHwObjectLight *d_stLight);
+extern long __cdecl GLI_DRV_xSendElementIndexedTriangles(GLI_tdxHandleToHwElement hElement, long lMaterial, const GLI_tdstHwDraw *p_stDraw);
+extern long __cdecl GLI_DRV_xSendElementMorphTriangles(GLI_tdxHandleToHwElement hStart, GLI_tdxHandleToHwElement hEnd, MTH_tdxReal xRatio, long lMaterial, const GLI_tdstHwDraw *p_stDraw);
+#endif /* USE_GLI_GL3_STATIC */
 
 /* An entry point of any type: GLI_fn_pfnGetDriverProc hands it out as GLI_tdpfnDriverProc,
    and the binding code casts it to the entry point's own type, as for GetProcAddress */
@@ -91,7 +104,22 @@ static const GLI_tdstLinkedProc gs_a_stDX6Procs[] =
     GLI_M_LinkedProc(GLI_DRV_xInitDriver),
     GLI_M_LinkedProc(GLI_DRV_xSendElementTIToClip_TRIANGLES),
     GLI_M_LinkedProc(GLI_DRV_xSendListToViewport),
+#if !defined(USE_GLI_GL3_STATIC)
     GLI_M_LinkedProc(GLI_DRV_xSendSingleTriangleToClip_TRIANGLES),
+#endif /* !USE_GLI_GL3_STATIC */
+#if defined(USE_GLI_GL3_STATIC)
+    /* Hardware transform-and-lighting branch entry points (GliGL3vf/src/render/ogl_hw.c) */
+    GLI_M_LinkedProc(GLI_DRV_xLoadElementIndexedTriangles),
+    GLI_M_LinkedProc(GLI_DRV_vFreeElement),
+    GLI_M_LinkedProc(GLI_DRV_vSetMaterial),
+    GLI_M_LinkedProc(GLI_DRV_vFreeMaterials),
+    GLI_M_LinkedProc(GLI_DRV_vSetCamera),
+    GLI_M_LinkedProc(GLI_DRV_vSetLights),
+    GLI_M_LinkedProc(GLI_DRV_vSetObjectMatrix),
+    GLI_M_LinkedProc(GLI_DRV_vSetObjectLights),
+    GLI_M_LinkedProc(GLI_DRV_xSendElementIndexedTriangles),
+    GLI_M_LinkedProc(GLI_DRV_xSendElementMorphTriangles),
+#endif /* USE_GLI_GL3_STATIC */
     { NULL, NULL }
 };
 
@@ -100,7 +128,11 @@ static const GLI_tdstLinkedProc gs_a_stDX6Procs[] =
 /* File names as GLI_fnv_SetDllFileName builds them ("dll/%s%s.dll") */
 static const GLI_tdstLinkedDriver gs_a_stLinkedDrivers[] =
 {
+#if defined(USE_GLI_GL3_STATIC)
+    { "dll/GliGL3vf.dll", GLI_vInitDllInfo, gs_a_stDX6Procs }
+#else
     { "dll/GliDX6vf.dll", GLI_vInitDllInfo, gs_a_stDX6Procs }
+#endif /* USE_GLI_GL3_STATIC */
 };
 
 #define C_lNbLinkedDrivers  ((long)(sizeof(gs_a_stLinkedDrivers) / sizeof(gs_a_stLinkedDrivers[0])))
@@ -108,13 +140,13 @@ static const GLI_tdstLinkedDriver gs_a_stLinkedDrivers[] =
 /* The driver GLI_fn_hLoadDriver returned last when it is linked in, else NULL */
 static const GLI_tdstLinkedDriver *gs_p_stLinkedDriver = NULL;
 
-#endif /* USE_GLI_DX6 */
+#endif /* USE_GLI_DX6 || USE_GLI_GL3_STATIC */
 
-#ifdef LINUX
+#if defined(LINUX) && !defined(PS4)
 /* The driver module's file name on this target: GLI_PC_g_szDllFileName's size, the suffix */
 #define GLI_C_lMaxModuleName    260
 #define GLI_C_szModuleSuffix    ".so"
-#endif /* LINUX */
+#endif /* LINUX && !PS4 */
 
 /*
  ----------------------------------------------------------------------------------------
@@ -125,7 +157,7 @@ static const GLI_tdstLinkedDriver *gs_p_stLinkedDriver = NULL;
  */
 GLI_tdhDriver __stdcall GLI_fn_hLoadDriver(const char *szFileName)
 {
-#ifdef USE_GLI_DX6
+#if defined(USE_GLI_DX6) || defined(USE_GLI_GL3_STATIC)
     long lDriver;
 
     gs_p_stLinkedDriver = NULL;
@@ -135,13 +167,19 @@ GLI_tdhDriver __stdcall GLI_fn_hLoadDriver(const char *szFileName)
         {
             gs_p_stLinkedDriver = &gs_a_stLinkedDrivers[lDriver];
             gs_p_stLinkedDriver->p_fn_vAttach();
+#if defined(WIN32)
             return GetModuleHandleA(NULL);
+#else
+            return (GLI_tdhDriver)gs_p_stLinkedDriver;
+#endif /* WIN32 */
         }
     }
-#endif /* USE_GLI_DX6 */
+#endif /* USE_GLI_DX6 || USE_GLI_GL3_STATIC */
 
 #if defined(WIN32)
     return LoadLibraryA(szFileName);
+#elif defined(PS4)
+    return NULL;
 #elif defined(LINUX)
     {
         /* The engine names the Win32 file ("dll/%s%s.dll"); the module of this target is the
@@ -189,7 +227,7 @@ GLI_tdhDriver __stdcall GLI_fn_hLoadDriver(const char *szFileName)
  */
 GLI_tdpfnDriverProc __stdcall GLI_fn_pfnGetDriverProc(GLI_tdhDriver hDriver, const char *szName)
 {
-#ifdef USE_GLI_DX6
+#if defined(USE_GLI_DX6) || defined(USE_GLI_GL3_STATIC)
     const GLI_tdstLinkedProc *p_stProc;
 
     if ( gs_p_stLinkedDriver != NULL )
@@ -201,13 +239,17 @@ GLI_tdpfnDriverProc __stdcall GLI_fn_pfnGetDriverProc(GLI_tdhDriver hDriver, con
         }
         return NULL;
     }
-#endif /* USE_GLI_DX6 */
+#endif /* USE_GLI_DX6 || USE_GLI_GL3_STATIC */
 
 #if defined(WIN32)
     return GetProcAddress(hDriver, szName);
+#elif defined(PS4)
+    (void)hDriver;
+    (void)szName;
+    return NULL;
 #elif defined(LINUX)
     return SDL_LoadFunction(hDriver, szName);
-#endif /* WIN32 */
+#endif /* WIN32 / PS4 / LINUX */
 }
 
-#endif /* USE_GLI_DX6 || LINUX */
+#endif /* USE_GLI_DX6 || USE_GLI_GL3_STATIC || LINUX */

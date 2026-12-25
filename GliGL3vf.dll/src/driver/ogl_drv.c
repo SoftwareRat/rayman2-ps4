@@ -13,7 +13,15 @@
 
 #include "GAM/GAM_errlog.h"
 
+#if defined(PS4)
+#include "PS4/ps4_platform.h"
+#include <orbis/SystemService.h>
+#include <orbis/libkernel.h>
+#include <math.h>
+#include <stdio.h>
+#else
 #include <SDL3/SDL.h>
+#endif /* PS4 */
 #include <stdlib.h>
 #include <string.h>
 
@@ -27,7 +35,11 @@
 /* DDPIXELFORMAT records of the screen formats (the engine's defined pixel formats) */
 #define C_ulDDPF_RGB        0x00000040u
 
+#if defined(PS4)
+static GLI_tdstDllInfo GLI_g_stDefaultDllInfo = { "OpenGL3", "PS4 Piglet GLES Driver", "1.0.0", 3 };
+#else
 static GLI_tdstDllInfo GLI_g_stDefaultDllInfo = { "OpenGL3", "OpenGL 3.3 Driver", "1.0.0", 3 };
+#endif /* PS4 */
 
 GLI_tdstDllInfo GLI_g_stDllInfo;    /* answered by GLI_DRV_lGetDllInfo */
 
@@ -45,7 +57,7 @@ BOOL WINAPI DllMain(HINSTANCE hInstance, DWORD dwReason, LPVOID pReserved)
     GLI_vInitDllInfo();
     return TRUE;
 }
-#elif defined(LINUX)
+#elif defined(LINUX) && !defined(USE_GLI_GL3_STATIC)
 /* DllMain's work when the loader maps the module */
 __attribute__((constructor)) static void GLI_vAttachModule(void)
 {
@@ -100,7 +112,9 @@ static void fn_vReadCaps(tdstGliCaps *p_stCaps, long lBpp)
 {
     GLint iMaxTexture = 0;
     unsigned long a_ulPixelFormat[8];
+#if !defined(PS4)
     const SDL_DisplayMode *p_stMode;
+#endif /* !PS4 */
 
     p_stCaps->ulDriverCaps = (tdeDriverCaps)(p_stCaps->ulDriverCaps | C_ulDriverCaps);
     p_stCaps->ulTextureCaps = (tdeTextureCaps)(p_stCaps->ulTextureCaps | C_ulTextureCaps);
@@ -132,12 +146,16 @@ static void fn_vReadCaps(tdstGliCaps *p_stCaps, long lBpp)
     }
     p_stCaps->ucPrimarySurfacePixelFormat = GLI_lGetOrAddDefinedPixelFormat(a_ulPixelFormat);
 
+#if defined(PS4)
+    p_stCaps->xRefreshRate = 60.0f;
+#else
     /* refresh rate of the display (Direct3D 6: measured over 70 vertical blanks); 0 when
        unknown, which the engine replaces by 60 Hz and its own frame timing */
     p_stMode = SDL_GetCurrentDisplayMode(GLI_g_p_stSDLWindow != NULL
                                          ? SDL_GetDisplayForWindow((SDL_Window *)GLI_g_p_stSDLWindow)
                                          : SDL_GetPrimaryDisplay());
     p_stCaps->xRefreshRate = (p_stMode != NULL) ? (float)SDL_floor(p_stMode->refresh_rate + 0.5f) : 0.0f;
+#endif /* PS4 */
 }
 
 /*
@@ -149,12 +167,22 @@ static void fn_vReadCaps(tdstGliCaps *p_stCaps, long lBpp)
  */
 static void fn_vEndOnInitError(void)
 {
+#if defined(PS4)
+    PS4_fn_vLogError("startup: Cannot start PS4 Piglet GLES renderer: %s", PS4_fn_szGetLastError());
+    PS4_fn_iShowMessageDialog(0, "Rayman 2: Graphics Init Failed", PS4_fn_szGetLastError());
+    sceSystemServiceLoadExec("exit", NULL);
+    for ( ;; )
+    {
+        sceKernelUsleep(100000);
+    }
+#else
     char szMessage[1024];
 
     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "startup: Cannot start the renderer: %s", SDL_GetError());
     SDL_snprintf(szMessage, sizeof(szMessage), "Cannot start the renderer (OpenGL 3.3).\n\n%s", SDL_GetError());
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Rayman 2", szMessage, NULL);
     exit(GAM_C_lExitRenderer);
+#endif /* PS4 */
 }
 
 __declspec(dllexport) void __cdecl
@@ -173,6 +201,7 @@ GLI_DRV_xInitDriver(HWND hwnd, BOOL fullscreen, LONG width, LONG height, int bpp
     {
         fn_vEndOnInitError();
     }
+#if !defined(PS4)
     /* a fullscreen start shows the window in its mode at once: the startup window is never
        on screen at its 320x200, and the device reads the final size */
     if ( fullscreen )
@@ -182,6 +211,7 @@ GLI_DRV_xInitDriver(HWND hwnd, BOOL fullscreen, LONG width, LONG height, int bpp
     SDL_ShowWindow((SDL_Window *)GLI_g_p_stSDLWindow);
     SDL_SyncWindow((SDL_Window *)GLI_g_p_stSDLWindow);
     SDL_RaiseWindow((SDL_Window *)GLI_g_p_stSDLWindow);
+#endif /* !PS4 */
 
     if ( GLI_CreateOrResetDevice(hwnd, fullscreen, width, height, bpp) == 0 )
     {
@@ -202,6 +232,15 @@ GLI_DRV_xInitDriver(HWND hwnd, BOOL fullscreen, LONG width, LONG height, int bpp
  */
 static long fn_lForEachDisplayMode(void (*p_fn_vAddMode)(long lWidth, long lHeight))
 {
+#if defined(PS4)
+    p_fn_vAddMode(640, 480);
+    p_fn_vAddMode(800, 600);
+    p_fn_vAddMode(1024, 768);
+    p_fn_vAddMode(1280, 720);
+    p_fn_vAddMode(1600, 900);
+    p_fn_vAddMode(1920, 1080);
+    return 1;
+#else
     SDL_DisplayMode **d_p_stModes;
     int iNbModes = 0;
     int i, j;
@@ -227,6 +266,7 @@ static long fn_lForEachDisplayMode(void (*p_fn_vAddMode)(long lWidth, long lHeig
     }
     SDL_free(d_p_stModes);
     return iNbModes > 0;
+#endif /* PS4 */
 }
 
 static void fn_vAddEngineMode(long lWidth, long lHeight)

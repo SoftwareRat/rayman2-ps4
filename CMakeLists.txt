@@ -36,6 +36,19 @@ if(R2_GLI_VK)
   list(APPEND VCPKG_MANIFEST_FEATURES vulkan)
 endif()
 project(Rayman2 C)
+set(R2_PS4 OFF)
+if(R2_TARGET_PS4 OR CMAKE_SYSTEM_NAME STREQUAL "PS4")
+  set(R2_PS4 ON)
+  # PlayStation 4 (OpenOrbis) defaults: 64-bit wide level loader, native Orbis platform layer
+  # (reuses USE_SDL switches without SDL3), linked sound drivers, static Piglet GLES 3.0 renderer.
+  set(R2_USE_SDL ON CACHE BOOL "Portable platform backend (native Orbis on PS4)" FORCE)
+  set(R2_WIDE_LEVELS ON CACHE BOOL "Level data read at the retail layout for wide pointers" FORCE)
+  set(R2_SND_LINKED ON CACHE BOOL "Link the sound drivers into the exe" FORCE)
+  set(R2_GLI_DX6 OFF CACHE BOOL "Link the Direct3D 6 renderer driver into the exe" FORCE)
+  set(R2_GLI_GL3 ON CACHE BOOL "Build the OpenGL / Piglet GLES 3.0 renderer driver" FORCE)
+  set(R2_GLI_VK OFF CACHE BOOL "Build the Vulkan renderer driver module" FORCE)
+  set(R2_REGRESS OFF CACHE BOOL "Compile in the regression harness" FORCE)
+endif()
 if(WIN32)
   enable_language(RC)
 endif()
@@ -170,9 +183,18 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   foreach(h snddef sndhandl)
     file(WRITE "${R2_FWD_DIR}/SND\\${h}.h" "#include \"SND/${h}.h\"\n")
   endforeach()
+elseif(R2_PS4)
+  # PlayStation 4 (OpenOrbis): native Orbis OS, DualShock 4 (libScePad), libSceAudioOut, and
+  # statically linked Piglet GLES 3.0 renderer. Shares the POSIX/LP64/case-insensitive-FS code
+  # paths with LINUX while PS4 selects the native Orbis backends.
+  set(R2_TARGET_PREFIX -include ${R2_DIR}/include/PS4_Precomp.h)
+  list(APPEND R2_SOURCES ${R2_DIR}/src/LDR/Specif/U_script.c ${R2_DIR}/src/LDR/Specif/U_files.c
+    ${R2_DIR}/src/GLI/GLI_linkdrv.c)
+  set(R2_FWD_DIR ${CMAKE_BINARY_DIR}/ps4_fwd)
+  foreach(h snddef sndhandl)
+    file(WRITE "${R2_FWD_DIR}/SND\\${h}.h" "#include \"SND/${h}.h\"\n")
+  endforeach()
 endif()
-
-# ---- fork-only code (Rayman2.exe/src/app), each part behind its own define -----------------------
 option(R2_REGRESS "Compile in the regression harness (src/app/regress.c; inactive unless R2_REGRESS_OUT is set)" ON)
 set(R2_FORK_DEFINES)
 if(R2_REGRESS)
@@ -206,7 +228,11 @@ endif()
 # from SDL, so only with R2_USE_SDL (docs/PLAN.md User folder).
 option(R2_USER_FOLDER "ubi.ini, options and saves in the user's folders (RAYMAN2_USER_FOLDER, docs/PLAN.md User folder)" ON)
 if(R2_USER_FOLDER AND R2_USE_SDL)
-  list(APPEND R2_SOURCES ${R2_DIR}/src/GAM/GAM_userdir.c)
+  if(R2_PS4)
+    list(APPEND R2_SOURCES ${R2_DIR}/src/PS4/ps4_userdir.c)
+  else()
+    list(APPEND R2_SOURCES ${R2_DIR}/src/GAM/GAM_userdir.c)
+  endif()
   list(APPEND R2_FORK_DEFINES RAYMAN2_USER_FOLDER)
 endif()
 option(R2_LANGUAGE_ONCE "Language screen only until a language was chosen (RAYMAN2_LANGUAGE_ONCE, docs/PLAN.md Advanced settings)" ON)
@@ -431,8 +457,13 @@ if(R2_SND_LINKED)
       list(APPEND srcs ${dir}/src/mmx/sndadpcm_mmx_pc.c)
     endif()
     if(R2_USE_SDL AND drv STREQUAL "WAVMWBVR")
-      # Output and volume through SDL instead of waveOut and the system mixer (pc_mixervol.c).
-      list(APPEND srcs ${dir}/src/sdl_sndwave.c)
+      if(R2_PS4)
+        # Native PS4 audio output via libSceAudioOut (48 kHz stereo S16 with real-time resampling)
+        list(APPEND srcs ${dir}/src/ps4_sndwave.c)
+      else()
+        # Output and volume through SDL instead of waveOut and the system mixer (pc_mixervol.c).
+        list(APPEND srcs ${dir}/src/sdl_sndwave.c)
+      endif()
     endif()
     add_library(${drv} STATIC ${srcs})
     set_target_properties(${drv} PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
@@ -451,33 +482,50 @@ else()
 endif()
 # USE_SDL also leaves FILE_MODE_C_WIN95 unset (SND/snddef.h): the C runtime branches come with it.
 if(R2_USE_SDL)
-  find_package(SDL3 CONFIG REQUIRED)
-  # Window, events and engine loop on the main thread, beside GAM/pc_winmain.c's Win32 parts;
-  # timer counters beside the PC ones (GLI/cpu_timer.c, GLI/timer_sub2.c); input devices beside
-  # INO/INO.c's DirectInput parts; the error manager's message box beside ERM/CpaError.c's; the sound
-  # module's locks, threads and driver tests beside SND/snddef.h's Win32 calls.
-  list(APPEND R2_SOURCES ${R2_DIR}/src/GAM/sdl_main.c)
-  list(APPEND R2_SOURCES ${R2_DIR}/src/GAM/GAM_gamedir.c)
-  list(APPEND R2_SOURCES ${R2_DIR}/src/GAM/GAM_errlog.c)
-  # the version the log and the GitHub report name (R2_GIT_VERSION, resources section above);
-  # _GNU_SOURCE for the Linux crash line (dladdr, the signal context's registers): the target
-  # prefix includes the system headers before the file's first line
-  set_source_files_properties(${R2_DIR}/src/GAM/GAM_errlog.c PROPERTIES
-                              COMPILE_DEFINITIONS "RAYMAN2_VERSION=\"${R2_GIT_VERSION}\";$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>")
-  list(APPEND R2_SOURCES ${R2_DIR}/src/TMR/sdl_timer.c)
-  list(APPEND R2_SOURCES ${R2_DIR}/src/INO/sdl_ino.c)
-  list(APPEND R2_SOURCES ${R2_DIR}/src/IPT/Specif/sdl_ipt.c)
-  list(APPEND R2_SOURCES ${R2_DIR}/src/MMG/sdl_mmg.c)
-  list(APPEND R2_SOURCES ${R2_DIR}/src/ERM/sdl_erm.c)
-  list(APPEND R2_SOURCES ${R2_DIR}/src/SND/sdl_snd.c)
-  list(APPEND R2_FORK_DEFINES USE_SDL)
+  if(R2_PS4)
+    # PlayStation 4 native Orbis backend (replaces SDL3 while keeping the USE_SDL engine seams)
+    list(APPEND R2_SOURCES ${R2_DIR}/src/PS4/ps4_main.c)
+    list(APPEND R2_SOURCES ${R2_DIR}/src/PS4/ps4_gamedir.c)
+    list(APPEND R2_SOURCES ${R2_DIR}/src/PS4/ps4_errlog.c)
+    set_source_files_properties(${R2_DIR}/src/PS4/ps4_errlog.c PROPERTIES
+                                COMPILE_DEFINITIONS "RAYMAN2_VERSION=\"${R2_GIT_VERSION}\"")
+    list(APPEND R2_SOURCES ${R2_DIR}/src/PS4/ps4_timer.c)
+    list(APPEND R2_SOURCES ${R2_DIR}/src/PS4/ps4_ino.c)
+    list(APPEND R2_SOURCES ${R2_DIR}/src/IPT/Specif/sdl_ipt.c)
+    list(APPEND R2_SOURCES ${R2_DIR}/src/PS4/ps4_mmg.c)
+    list(APPEND R2_SOURCES ${R2_DIR}/src/PS4/ps4_erm.c)
+    list(APPEND R2_SOURCES ${R2_DIR}/src/PS4/ps4_snd.c)
+    list(APPEND R2_FORK_DEFINES USE_SDL USE_GLI_GL3_STATIC)
+  else()
+    find_package(SDL3 CONFIG REQUIRED)
+    # Window, events and engine loop on the main thread, beside GAM/pc_winmain.c's Win32 parts;
+    # timer counters beside the PC ones (GLI/cpu_timer.c, GLI/timer_sub2.c); input devices beside
+    # INO/INO.c's DirectInput parts; the error manager's message box beside ERM/CpaError.c's; the sound
+    # module's locks, threads and driver tests beside SND/snddef.h's Win32 calls.
+    list(APPEND R2_SOURCES ${R2_DIR}/src/GAM/sdl_main.c)
+    list(APPEND R2_SOURCES ${R2_DIR}/src/GAM/GAM_gamedir.c)
+    list(APPEND R2_SOURCES ${R2_DIR}/src/GAM/GAM_errlog.c)
+    # the version the log and the GitHub report name (R2_GIT_VERSION, resources section above);
+    # _GNU_SOURCE for the Linux crash line (dladdr, the signal context's registers): the target
+    # prefix includes the system headers before the file's first line
+    set_source_files_properties(${R2_DIR}/src/GAM/GAM_errlog.c PROPERTIES
+                                COMPILE_DEFINITIONS "RAYMAN2_VERSION=\"${R2_GIT_VERSION}\";$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>")
+    list(APPEND R2_SOURCES ${R2_DIR}/src/TMR/sdl_timer.c)
+    list(APPEND R2_SOURCES ${R2_DIR}/src/INO/sdl_ino.c)
+    list(APPEND R2_SOURCES ${R2_DIR}/src/IPT/Specif/sdl_ipt.c)
+    list(APPEND R2_SOURCES ${R2_DIR}/src/MMG/sdl_mmg.c)
+    list(APPEND R2_SOURCES ${R2_DIR}/src/ERM/sdl_erm.c)
+    list(APPEND R2_SOURCES ${R2_DIR}/src/SND/sdl_snd.c)
+    list(APPEND R2_FORK_DEFINES USE_SDL)
+  endif()
 endif()
 # OpenGL 3.3 renderer driver module (GliGL3vf.dll/, docs/PLAN.md "OpenGL driver"): built into
 # DLL/ beside the exe; ubi.ini GLI_DllFile=GliGL3 selects it. Needs the SDL backend with SDL3 as
 # a shared library (triplet x86-windows), which the exe and the driver share.
+# On PS4, GliGL3vf is built statically with the Piglet GLES 3.0 backend and linked into eboot.bin.
 option(R2_GLI_GL3 "Build the OpenGL 3.3 renderer driver module (DLL/GliGL3vf.dll)" OFF)
 if(R2_GLI_GL3)
-  if(NOT R2_USE_SDL OR NOT TARGET SDL3::SDL3-shared)
+  if(NOT R2_PS4 AND (NOT R2_USE_SDL OR NOT TARGET SDL3::SDL3-shared))
     message(FATAL_ERROR "R2_GLI_GL3 needs R2_USE_SDL with SDL3 as a shared library (-DVCPKG_TARGET_TRIPLET=x86-windows)")
   endif()
   add_subdirectory(GliGL3vf.dll)
@@ -534,6 +582,11 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_compile_definitions(Rayman2 PRIVATE LINUX)
   target_compile_definitions(WAVMWBVR PRIVATE LINUX)
   target_compile_definitions(APMmxBVR PRIVATE LINUX)
+elseif(R2_PS4)
+  # PS4: native Orbis target (also defines LINUX for shared POSIX/LP64 code paths).
+  target_compile_definitions(Rayman2 PRIVATE LINUX PS4)
+  target_compile_definitions(WAVMWBVR PRIVATE LINUX PS4)
+  target_compile_definitions(APMmxBVR PRIVATE LINUX PS4)
 endif()
 if(CMAKE_SIZEOF_VOID_P EQUAL 8)
   # WIDE_POINTERS: group macro of the 64-bit targets (WIN64, x86_64 LINUX), where pointers take
@@ -580,7 +633,91 @@ endif()
 if(R2_PROFILER)
   target_link_libraries(Rayman2 PRIVATE TracyClient)
 endif()
-if(R2_USE_SDL)
+if(R2_PS4)
+  target_include_directories(Rayman2 PRIVATE ${CMAKE_SOURCE_DIR}/GliGL3vf.dll/include ${CMAKE_SOURCE_DIR}/GliShared/include)
+  target_include_directories(WAVMWBVR PRIVATE ${R2_DIR}/include)
+  target_link_libraries(Rayman2 PRIVATE
+    GliGL3vf WAVMWBVR APMmxBVR
+    m c kernel ScePad SceAudioOut SceUserService SceSystemService
+    SceSysmodule SceCommonDialog SceMsgDialog ScePigletv2VSH)
+  set_target_properties(Rayman2 PROPERTIES SUFFIX ".elf")
+
+  # ---- PS4 FSELF (eboot.bin) and installable PKG packaging target ----------------------------
+  set(R2_PS4_TITLE      "Rayman 2: The Great Escape" CACHE STRING "PS4 PKG Title")
+  set(R2_PS4_TITLE_ID   "RAYM00002" CACHE STRING "PS4 Title ID (9 chars)")
+  set(R2_PS4_CONTENT_ID "IV0000-RAYM00002_00-RAYMAN2PS4PORT00" CACHE STRING "PS4 Content ID (36 chars)")
+  set(R2_PS4_VERSION    "01.00" CACHE STRING "PS4 App Version")
+  set(R2_PS4_AUTHINFO   "000000000000000000000000001C004000FF000000000080000000000000000000000000000000000000008000400040000000000000008000000000000000080040FFFF000000F000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")
+
+  set(R2_PS4_PKG_DIR "${CMAKE_BINARY_DIR}/ps4_pkg")
+  set(R2_PS4_EBOOT   "${R2_PS4_PKG_DIR}/eboot.bin")
+  set(R2_PS4_OELF    "${CMAKE_BINARY_DIR}/Rayman2.oelf")
+  set(R2_PS4_SFO     "${R2_PS4_PKG_DIR}/sce_sys/param.sfo")
+  set(R2_PS4_ICON0   "${R2_PS4_PKG_DIR}/sce_sys/icon0.png")
+  set(R2_PS4_PIC1    "${R2_PS4_PKG_DIR}/sce_sys/pic1.png")
+  set(R2_PS4_GP4     "${R2_PS4_PKG_DIR}/pkg.gp4")
+  set(R2_PS4_PKG     "${CMAKE_BINARY_DIR}/${R2_PS4_CONTENT_ID}.pkg")
+
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
+  add_custom_command(
+    OUTPUT ${R2_PS4_EBOOT} ${R2_PS4_OELF}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${R2_PS4_PKG_DIR}/sce_sys/about ${R2_PS4_PKG_DIR}/sce_module
+    COMMAND ${OO_HOST_BIN_DIR}/create-fself
+            -in=$<TARGET_FILE:Rayman2>
+            -out=${R2_PS4_OELF}
+            --eboot=${R2_PS4_EBOOT}
+            --paid=0x3800000000000035
+            --authinfo=${R2_PS4_AUTHINFO}
+    DEPENDS Rayman2
+    COMMENT "PS4: creating eboot.bin (FSELF with Piglet VSH authinfo)"
+    VERBATIM)
+
+  add_custom_command(
+    OUTPUT ${R2_PS4_ICON0} ${R2_PS4_PIC1}
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/ps4/make_ps4_assets.py ${R2_PS4_ICON0} ${R2_PS4_PIC1}
+    DEPENDS ${CMAKE_SOURCE_DIR}/tools/ps4/make_ps4_assets.py ${CMAKE_SOURCE_DIR}/tools/make_icon.py
+    COMMENT "PS4: generating 24-bit RGB icon0.png and pic1.png"
+    VERBATIM)
+
+  add_custom_command(
+    OUTPUT ${R2_PS4_SFO}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${R2_PS4_PKG_DIR}/sce_sys
+    COMMAND ${OO_HOST_BIN_DIR}/PkgTool.Core sfo_new ${R2_PS4_SFO}
+    COMMAND ${OO_HOST_BIN_DIR}/PkgTool.Core sfo_setentry ${R2_PS4_SFO} APP_TYPE --type Integer --maxsize 4 --value 1
+    COMMAND ${OO_HOST_BIN_DIR}/PkgTool.Core sfo_setentry ${R2_PS4_SFO} APP_VER --type Utf8 --maxsize 8 --value "${R2_PS4_VERSION}"
+    COMMAND ${OO_HOST_BIN_DIR}/PkgTool.Core sfo_setentry ${R2_PS4_SFO} ATTRIBUTE --type Integer --maxsize 4 --value 0
+    COMMAND ${OO_HOST_BIN_DIR}/PkgTool.Core sfo_setentry ${R2_PS4_SFO} CATEGORY --type Utf8 --maxsize 4 --value "gde"
+    COMMAND ${OO_HOST_BIN_DIR}/PkgTool.Core sfo_setentry ${R2_PS4_SFO} CONTENT_ID --type Utf8 --maxsize 48 --value "${R2_PS4_CONTENT_ID}"
+    COMMAND ${OO_HOST_BIN_DIR}/PkgTool.Core sfo_setentry ${R2_PS4_SFO} DOWNLOAD_DATA_SIZE --type Integer --maxsize 4 --value 0
+    COMMAND ${OO_HOST_BIN_DIR}/PkgTool.Core sfo_setentry ${R2_PS4_SFO} FORMAT --type Utf8 --maxsize 4 --value "obs"
+    COMMAND ${OO_HOST_BIN_DIR}/PkgTool.Core sfo_setentry ${R2_PS4_SFO} SYSTEM_VER --type Integer --maxsize 4 --value 1020
+    COMMAND ${OO_HOST_BIN_DIR}/PkgTool.Core sfo_setentry ${R2_PS4_SFO} TITLE --type Utf8 --maxsize 128 --value "${R2_PS4_TITLE}"
+    COMMAND ${OO_HOST_BIN_DIR}/PkgTool.Core sfo_setentry ${R2_PS4_SFO} TITLE_ID --type Utf8 --maxsize 12 --value "${R2_PS4_TITLE_ID}"
+    COMMAND ${OO_HOST_BIN_DIR}/PkgTool.Core sfo_setentry ${R2_PS4_SFO} VERSION --type Utf8 --maxsize 8 --value "${R2_PS4_VERSION}"
+    COMMENT "PS4: generating sce_sys/param.sfo"
+    VERBATIM)
+
+  add_custom_command(
+    OUTPUT ${R2_PS4_PKG}
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${OO_PS4_TOOLCHAIN}/samples/piglet/sce_sys/about/right.sprx ${R2_PS4_PKG_DIR}/sce_sys/about/right.sprx
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${OO_PS4_TOOLCHAIN}/samples/piglet/sce_module/libc.prx ${R2_PS4_PKG_DIR}/sce_module/libc.prx
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${OO_PS4_TOOLCHAIN}/samples/piglet/sce_module/libSceFios2.prx ${R2_PS4_PKG_DIR}/sce_module/libSceFios2.prx
+    COMMAND ${OO_HOST_BIN_DIR}/create-gp4
+            -out ${R2_PS4_GP4}
+            --content-id=${R2_PS4_CONTENT_ID}
+            --files "eboot.bin sce_sys/about/right.sprx sce_sys/param.sfo sce_sys/icon0.png sce_sys/pic1.png sce_module/libc.prx sce_module/libSceFios2.prx"
+    COMMAND ${OO_HOST_BIN_DIR}/PkgTool.Core pkg_build ${R2_PS4_GP4} ${CMAKE_BINARY_DIR}
+    WORKING_DIRECTORY ${R2_PS4_PKG_DIR}
+    DEPENDS ${R2_PS4_EBOOT} ${R2_PS4_SFO} ${R2_PS4_ICON0} ${R2_PS4_PIC1}
+    COMMENT "PS4: building installable PKG (${R2_PS4_CONTENT_ID}.pkg)"
+    VERBATIM)
+
+  add_custom_target(Rayman2_ps4_pkg ALL DEPENDS ${R2_PS4_PKG})
+elseif(R2_USE_SDL)
   target_link_libraries(Rayman2 PRIVATE SDL3::SDL3)
   if(TARGET WAVMWBVR)
     target_link_libraries(WAVMWBVR PRIVATE SDL3::SDL3)

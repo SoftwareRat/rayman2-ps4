@@ -37,6 +37,9 @@
 #if defined(RAYMAN2_USER_FOLDER)
 #include "GAM/GAM_userdir.h"
 #endif
+#if defined(PS4)
+#include "PS4/ps4_platform.h"
+#endif
 
 #include "acp_base.h"
 #include "HDL/HDL.h"
@@ -483,15 +486,29 @@ void __cdecl SNA_fn_vReadVignetteDescFromFile(void)
             break;
         case 0x47:
             SNA_fn_vReadStringFromFile(szName);
+#if defined(PS4)
+            PS4_fn_vLog("DSB: loading vignette '%s'...", szName);
+#endif
             VIG_fn_vFreeVignette(&VIG_g_stActualVignette);
             VIG_fn_vLoadVignetteInStructure(&VIG_g_stActualVignette, szName, 2);
+#if defined(PS4)
+            PS4_fn_vLog("DSB: vignette '%s' loaded (buf=%p %ldx%ld)",
+                        szName, VIG_g_stActualVignette.p_vBuffer,
+                        VIG_g_stActualVignette.lBufferDimC, VIG_g_stActualVignette.lBufferDim8);
+#endif
             break;
         case 0x49:
             VIG_fn_vInitVignette();
             break;
         case 0x4b:
+#if defined(PS4)
+            PS4_fn_vLog("DSB: displaying vignette...");
+#endif
             VIG_fn_vDisplayVignette(&VIG_g_stActualVignette);
             VIG_fn_vDisplayVignette(&VIG_g_stActualVignette);
+#if defined(PS4)
+            PS4_fn_vLog("DSB: vignette displayed");
+#endif
             break;
         case 0x4c:
             SNA_fn_vReadBlockFromFile(VIG_g_stActualVignette.a_xBorderBlend, sizeof(VIG_g_stActualVignette.a_xBorderBlend));
@@ -549,14 +566,26 @@ void __cdecl SNA_fn_vReadBigFileDescFromFile(void)
             VIG_fn_vCloseBigFileVignette();
             strcpy(szPath, fn_szGetGameDataPath());
             strcat(szPath, (char *)uaName);
+#if defined(PS4)
+            PS4_fn_vLog("DSB: opening vignette CNT '%s'...", szPath);
+#endif
             VIG_fn_vOpenBigFileVignette(szPath);
+#if defined(PS4)
+            PS4_fn_vLog("DSB: vignette CNT opened (%p)", (void *)VIG_g_hConcatVignetteFile);
+#endif
             break;
         case 0x42:
             SNA_fn_vReadStringFromFile(uaName);
             GLI_fn_vCloseBigFileTextures();
             strcpy(szPath, fn_szGetGameDataPath());
             strcat(szPath, (char *)uaName);
+#if defined(PS4)
+            PS4_fn_vLog("DSB: opening textures CNT '%s'...", szPath);
+#endif
             GLI_fn_vOpenBigFileTextures(szPath);
+#if defined(PS4)
+            PS4_fn_vLog("DSB: textures CNT opened");
+#endif
             break;
         default:
             break;
@@ -710,7 +739,11 @@ void __cdecl SNA_fn_vReadSectionFromDscFile(unsigned short nCount)
 {
     while (nCount--)
     {
-        switch (SNA_fn_ulTellWitchSectionInDscFile())
+        unsigned long ulSec = SNA_fn_ulTellWitchSectionInDscFile();
+#if defined(PS4)
+        PS4_fn_vLog("DSB: section 0x%lx", ulSec);
+#endif
+        switch (ulSec)
         {
         case 0x00:   SNA_fn_vReadMemoryDescFromFile(); break;
         case 0x1e:   SNA_fn_vReadLevelNameFromFile(); break;

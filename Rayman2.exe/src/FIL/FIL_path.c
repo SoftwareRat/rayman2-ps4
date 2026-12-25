@@ -20,9 +20,23 @@
 #ifndef FILE_MODE_C_WIN95
 
 #include "FIL/Specif/PC_Ini.h"
+#if defined(PS4)
+#include "PS4/ps4_platform.h"
+#endif /* PS4 */
 
 unsigned long __cdecl FIL_fn_ulGetTempPath(unsigned long ulSize, char *szOut)
 {
+#if defined(PS4)
+    const char   *szFolder = "/data/rayman2/user/tmp";
+    unsigned long ulLen;
+
+    PS4_fn_bEnsureDirectoryRecursive(szFolder);
+    ulLen = (unsigned long)strlen(szFolder);
+    if (ulLen + 1 > ulSize)
+        return ulLen + 1;
+    memcpy(szOut, szFolder, ulLen + 1);
+    return ulLen;
+#else
     static const char *const a_szVariable[] = { "TMP", "TEMP", "TMPDIR" };
     const char   *szFolder = "/tmp";
     unsigned long ulLen;
@@ -43,6 +57,7 @@ unsigned long __cdecl FIL_fn_ulGetTempPath(unsigned long ulSize, char *szOut)
         return ulLen + 1;
     memcpy(szOut, szFolder, ulLen + 1);
     return ulLen;
+#endif /* PS4 */
 }
 
 #endif /* FILE_MODE_C_WIN95 */

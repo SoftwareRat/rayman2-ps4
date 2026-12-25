@@ -15,6 +15,11 @@ extern int __stdcall GAM_PC_fn_WinMain(HINSTANCE hInstance,
 
 int main(int argc, char *argv[])
 {
+#if defined(PS4)
+    (void)argc;
+    (void)argv;
+    return GAM_PC_fn_WinMain(NULL, NULL, "", 1);
+#else
     static char szCmdLine[260];
     int         i;
 
@@ -28,6 +33,7 @@ int main(int argc, char *argv[])
         strcat(szCmdLine, argv[i]);
     }
     return GAM_PC_fn_WinMain(NULL, NULL, szCmdLine, 1);
+#endif
 }
 #else
 int WINAPI WinMain(HINSTANCE hInstance,
