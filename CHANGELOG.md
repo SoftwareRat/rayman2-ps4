@@ -6,6 +6,41 @@ not listed here.
 
 ## Unreleased
 
+## v0.8.0 (2026-12-25)
+
+The new options menu: Port Options is sorted into pages, and the renderer, moving lights and bloom can now be set
+in the game. Settings and saves carry over.
+
+- **Port Options in pages**: the menu's settings are sorted into Display (High FPS, VSync, FPS limit,
+  Interpolation, Widescreen), Graphics (renderer, anisotropy, render scale, anti-aliasing, HDR), Lighting and Effects;
+  Rumble and Dreamcast levels stay on the first page. A setting the build can never do, such as per-pixel lighting in a
+  32-bit build, is no longer listed; one the renderer or the graphics card cannot do stays greyed out. Settings
+  already made are kept.
+- **Renderer in the menu**: OpenGL or Vulkan can be chosen on the Graphics page. The change takes effect at once,
+  with a new window and a short pause, and is kept for the next start. The entry is greyed out when the graphics
+  driver has no Vulkan 1.3.
+- **Moving lights and Bloom in the menu**: until now only in `ubi.ini`; Moving lights is on the Lighting page,
+  Bloom on the new Effects page (it needs HDR). Long texts of these pages are shorter in French, German,
+  Italian and Spanish: the value of some was cut off.
+- **RecompLauncher settings in the same groups**: Display, Graphics, Lighting and Effects, as the menu's pages.
+- **Fix: lens flares keep their own fade**: when one of several lens flares ended, the others could go on
+  with the wrong fade.
+- **Fix: erasing a save slot**: a slot that is not in the list can no longer crash the game, and the first
+  slot is no longer read after its memory was freed.
+
+### Downloads
+
+| System | 64-bit | 32-bit |
+|---|---|---|
+| Windows | `rayman2-pc-sdl-v0.8.0-win64.zip` | `rayman2-pc-sdl-v0.8.0-win32.zip` |
+| Linux, any distribution | `rayman2-pc-sdl-0.8.0-x86_64.AppImage` | `rayman2-pc-sdl-0.8.0-i686.AppImage` |
+| Debian 13 / Ubuntu 26.04+ | `rayman2-pc-sdl_0.8.0_amd64.deb` | `rayman2-pc-sdl_0.8.0_i386.deb` |
+| Linux, plain folder (start `AppRun`) | `rayman2-pc-sdl-0.8.0-linux-x86_64.tar.xz` | `rayman2-pc-sdl-0.8.0-linux-i686.tar.xz` |
+
+On a 64-bit system take the 64-bit file (Windows: the Visual C++ 2015-2022 x64
+redistributable; Linux AppImage and folder: glibc 2.35 or newer, OpenGL 3.3). RecompLauncher
+picks the right file by itself.
+
 ## v0.7.2 (2026-12-25)
 
 A bugfix: opening the in-game menu could crash the game. Recommended for everyone.

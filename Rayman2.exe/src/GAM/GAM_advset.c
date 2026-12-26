@@ -19,12 +19,13 @@
   - the page behaviour: the options page's back rules (to the main menu, the cursor put
     back on entry 4) and a confirm rule that calls procedure 0x171 with the page's action
     string, then draws the page again.
-  The page's entries are a table (gs_a_stEntries), one row per feature the defines keep: the
-  setup's entry 1 statements repeated for the others, their lines spread over the room the
-  original's pages use, and the confirm rule chooses the action by the selected entry, as the
-  options page's own confirm rule chooses its page ("If dsgvar = n Then"). An entry whose
-  parent setting is off is inactive (state 1): the copied setups' state constants are
-  written again after each action (fn_vWriteEntryStates), before the setup draws the page.
+  The settings are a table (gs_a_stSettings): text, ubi.ini key, values, get and set. A page's
+  entries are a table too (gs_a_stEntries), one row per setting and page it opens: the setup's
+  entry 1 statements repeated for the others, their lines spread over the room the original's
+  pages use, and the confirm rule chooses the action by the selected entry, as the options
+  page's own confirm rule chooses its page ("If dsgvar = n Then"). An entry whose setting
+  cannot be used now is inactive (state 1): the copied setups' state constants are written
+  again after each action (fn_vWriteEntryStates), before the setup draws the page.
   The Menu level has two models of the menu actor whose design variables are numbered
   differently: the selected entry is read from the setup's choice in the options page's
   confirm rule ("If dsgvar = 2 Then"), the entry states from the setup (the array whose line 0
@@ -48,6 +49,9 @@
 #include "GAM.h"
 #include "GAM/GAM_advset.h"
 #include "GLI/Specif/PC_DisplayMode.h"
+#ifdef USE_GLI_VK
+#include "GLI/Specif/GLI_Drivers.h"
+#endif /* USE_GLI_VK */
 #include "GLI/GLD.h"
 #include "GLI/GLI_hwdrv.h"
 #include "SPO.h"
@@ -67,25 +71,20 @@
 #define C_szIniSection          "RAYMAN2"
 /* the Dreamcast data folder in the game folder, as on the disc */
 #define C_szDreamcastFix        "DCDATA/FIX.DAT"
-/* the page's action, the string parameter of procedure 0x171 in the page's confirm rule */
-#define C_szActionDreamcast     "R2:AdvancedSettings:DreamcastLevels"
-#define C_szActionWidescreen    "R2:AdvancedSettings:Widescreen"
-#define C_szActionRumble        "R2:AdvancedSettings:Rumble"
-#define C_szActionVSync         "R2:AdvancedSettings:VSync"
-#define C_szActionFrameLimit    "R2:AdvancedSettings:FrameLimit"
-#define C_szActionHighFps       "R2:AdvancedSettings:HighFps"
-#define C_szActionInterpolation "R2:AdvancedSettings:Interpolation"
+/* strings of procedure 0x171 in the pages' confirm rules that open a page (the settings' own:
+   gs_a_stSettings) */
+#define C_szActionDisplay       "R2:AdvancedSettings:Display"
 #define C_szActionGraphics      "R2:AdvancedSettings:Graphics"
 #define C_szActionLighting      "R2:AdvancedSettings:Lighting"
-#define C_szActionAnisotropy    "R2:AdvancedSettings:Anisotropy"
-#define C_szActionRenderScale   "R2:AdvancedSettings:RenderScale"
-#define C_szActionAntiAliasing  "R2:AdvancedSettings:AntiAliasing"
-#define C_szActionToneMap       "R2:AdvancedSettings:HDR"
-#define C_szActionPixelLighting "R2:AdvancedSettings:PixelLighting"
-#define C_szActionSceneryLights "R2:AdvancedSettings:SceneryLights"
-#define C_szActionShadows       "R2:AdvancedSettings:Shadows"
-#define C_szActionAmbientOcclusion "R2:AdvancedSettings:AmbientOcclusion"
-#define C_szActionGlobalIllumination "R2:AdvancedSettings:GlobalIllumination"
+#define C_szActionEffects       "R2:AdvancedSettings:Effects"
+
+#ifdef USE_GLI_VK
+/* the Graphics page's rule without condition (each frame): drawn again once the renderer has changed */
+#define C_szActionRendererRefresh "R2:AdvancedSettings:RendererRefresh"
+/* the renderers' names in ubi.ini (GLI/Specif/GLI_Drivers.h) */
+#define C_szDllFileGL3          "GliGL3"
+#define C_szDllFileVK           "GliVK"
+#endif /* USE_GLI_VK */
 
 /* the Menu level's data (measured, PLAN "Advanced settings and Dreamcast levels") */
 #define C_ulProcShellExecute    0x171   /* procedure: open a file with the shell */
@@ -110,6 +109,7 @@
 #define C_lEntryLastLine        850
 #define C_lMaxEntries           (1 + (C_lEntryLastLine - C_lEntryFirstLine) / C_lEntryLineStepDense)
 
+#define C_lNbPages              6       /* the pages with a behaviour of their own */
 #define C_lMaxPatchedTrees      8
 #define C_lMaxPageRules         8
 #define C_lMaxCameraRules       16      /* the camera target's behaviour, the page's rule included */
@@ -126,25 +126,7 @@ static char *const gs_a_szTitle[] =
     "/C:OPZIONI DEL PORT",
     "/C:PORT-OPTIONEN"
 };
-static char *const gs_a_szDreamcastOn[] =
-{
-    "/C:DREAMCAST LEVELS - ON",
-    "/C:NIVEAUX DREAMCAST - OUI",
-    "/C:NIVELES DE DREAMCAST - S\xED",
-    "/C:LIVELLI DREAMCAST - S\xEC",
-    "/C:DREAMCAST-LEVELS - AN"
-};
-static char *const gs_a_szDreamcastOff[] =
-{
-    "/C:DREAMCAST LEVELS - OFF",
-    "/C:NIVEAUX DREAMCAST - NON",
-    "/C:NIVELES DE DREAMCAST - NO",
-    "/C:LIVELLI DREAMCAST - NO",
-    "/C:DREAMCAST-LEVELS - AUS"
-};
 #define C_lNbLanguages  ((long)(sizeof(gs_a_szTitle) / sizeof(gs_a_szTitle[0])))
-
-static ACP_tdxBool gs_bDreamcastLevels;
 
 /* the menu model's design variables (fn_bReadPageLayout) */
 static unsigned long gs_ulDsgSelected;      /* selected entry */
@@ -155,43 +137,17 @@ static long gs_lNbDsgLine;
 static unsigned long gs_ulDsgLastLine;      /* the cursor's last line (first model only) */
 static ACP_tdxBool gs_bDsgLastLine;
 
-static char gs_szActionDreamcast[] = C_szActionDreamcast;
-static char gs_szActionWidescreen[] = C_szActionWidescreen;
-static char *const gs_a_szWidescreenOn[] =
+/* the Display page: its entry on the Port Options page and its title */
+static char gs_szActionDisplay[] = C_szActionDisplay;
+static char *const gs_a_szDisplayTitle[] =
 {
-    "/C:WIDESCREEN - ON",
-    "/C:\xE9" "CRAN LARGE - OUI",
-    "/C:PANTALLA ANCHA - S\xED",
-    "/C:WIDESCREEN - S\xEC",
-    "/C:BREITBILD - AN"
+    "/C:DISPLAY",
+    "/C:AFFICHAGE",
+    "/C:PANTALLA",
+    "/C:SCHERMO",
+    "/C:ANZEIGE"
 };
-static char *const gs_a_szWidescreenOff[] =
-{
-    "/C:WIDESCREEN - OFF",
-    "/C:\xE9" "CRAN LARGE - NON",
-    "/C:PANTALLA ANCHA - NO",
-    "/C:WIDESCREEN - NO",
-    "/C:BREITBILD - AUS"
-};
-static char gs_szActionRumble[] = C_szActionRumble;
-static char *const gs_a_szRumbleOn[] =
-{
-    "/C:RUMBLE - ON",
-    "/C:VIBRATIONS - OUI",
-    "/C:VIBRACI\xF3N - S\xED",
-    "/C:VIBRAZIONE - S\xEC",
-    "/C:VIBRATION - AN"
-};
-static char *const gs_a_szRumbleOff[] =
-{
-    "/C:RUMBLE - OFF",
-    "/C:VIBRATIONS - NON",
-    "/C:VIBRACI\xF3N - NO",
-    "/C:VIBRAZIONE - NO",
-    "/C:VIBRATION - AUS"
-};
-/* the Graphics page: its entry on the Port Options page and its title, the renderer's quality
-   settings (GLI/DevQual.c) */
+/* the Graphics page: its entry on the Port Options page and its title */
 static char gs_szActionGraphics[] = C_szActionGraphics;
 static char *const gs_a_szGraphicsTitle[] =
 {
@@ -201,111 +157,7 @@ static char *const gs_a_szGraphicsTitle[] =
     "/C:GRAFICA",
     "/C:GRAFIK"
 };
-static char gs_szActionAnisotropy[] = C_szActionAnisotropy;
-static char *const gs_a_szAnisotropy[] =
-{
-    "/C:ANISOTROPY - %s",
-    "/C:ANISOTROPIE - %s",
-    "/C:ANISOTROP\xED" "A - %s",
-    "/C:ANISOTROPIA - %s",
-    "/C:ANISOTROPIE - %s"
-};
-static char *const gs_a_szFactorOff[] =
-{
-    "OFF",
-    "NON",
-    "NO",
-    "NO",
-    "AUS"
-};
-static char gs_szAnisotropyText[64];
-static char gs_szActionRenderScale[] = C_szActionRenderScale;
-static char *const gs_a_szRenderScale[] =
-{
-    "/C:RENDER SCALE - %s",
-    "/C:ECHELLE DE RENDU - %s",
-    "/C:ESCALA DE RENDERIZADO - %s",
-    "/C:SCALA DI RENDERING - %s",
-    "/C:RENDERSKALIERUNG - %s"
-};
-static char gs_szRenderScaleText[64];
-static char gs_szActionAntiAliasing[] = C_szActionAntiAliasing;
-static char *const gs_a_szAntiAliasing[] =
-{
-    "/C:ANTI-ALIASING - %s",
-    "/C:ANTICRENELAGE - %s",
-    "/C:ANTIALIASING - %s",
-    "/C:ANTIALIASING - %s",
-    "/C:KANTENGLAETTUNG - %s"
-};
-static char gs_szAntiAliasingText[64];
-static char gs_szActionToneMap[] = C_szActionToneMap;
-static char *const gs_a_szToneMap[] =
-{
-    "/C:HDR - %s",
-    "/C:HDR - %s",
-    "/C:HDR - %s",
-    "/C:HDR - %s",
-    "/C:HDR - %s"
-};
-static char *const gs_a_szSettingOn[] =
-{
-    "ON",
-    "OUI",
-    "S\xED",
-    "S\xEC",
-    "AN"
-};
-static char gs_szToneMapText[64];
-static char gs_szActionPixelLighting[] = C_szActionPixelLighting;
-static char *const gs_a_szPixelLighting[] =
-{
-    "/C:PER-PIXEL LIGHTING - %s",
-    "/C:ECLAIRAGE PAR PIXEL - %s",
-    "/C:ILUMINACION POR PIXEL - %s",
-    "/C:ILLUMINAZIONE PER PIXEL - %s",
-    "/C:PIXELBELEUCHTUNG - %s"
-};
-static char gs_szPixelLightingText[64];
-static char gs_szActionSceneryLights[] = C_szActionSceneryLights;
-static char *const gs_a_szSceneryLights[] =
-{
-    "/C:DYNAMIC LIGHTING - %s",
-    "/C:ECLAIRAGE DYNAMIQUE - %s",
-    "/C:ILUMINACION DINAMICA - %s",
-    "/C:ILLUMINAZIONE DINAMICA - %s",
-    "/C:DYNAMISCHE BELEUCHTUNG - %s"
-};
-static char gs_szSceneryLightsText[64];
-static char gs_szActionShadows[] = C_szActionShadows;
-static char gs_szActionAmbientOcclusion[] = C_szActionAmbientOcclusion;
-static char gs_szActionGlobalIllumination[] = C_szActionGlobalIllumination;
-/* the Lighting page's ray-traced settings: on only where the bound driver casts the rays
-   (per-pixel lighting on, ray queries); each a quality on and off, kept in ubi.ini */
-typedef struct tdstRayTracedSetting_
-{
-    long            hText;
-    char            *szAction;
-    long            lQuality;
-    char            *szIniKey;
-    char            *a_szText[5];   /* per language, with the value */
-    char            szText[64];
-} tdstRayTracedSetting;
-static tdstRayTracedSetting gs_a_stRayTraced[] =
-{
-    { GAM_C_hLightingShadows, gs_szActionShadows, GLD_PC_C_lQualityShadows, GAM_C_szIniShadows,
-      { "/C:SHADOWS - %s", "/C:OMBRES - %s", "/C:SOMBRAS - %s", "/C:OMBRE - %s", "/C:SCHATTEN - %s" } },
-    { GAM_C_hLightingAmbientOcclusion, gs_szActionAmbientOcclusion, GLD_PC_C_lQualityAmbientOcclusion,
-      GAM_C_szIniAmbientOcclusion,
-      { "/C:AMBIENT OCCLUSION - %s", "/C:OCCLUSION AMBIANTE - %s", "/C:OCLUSION AMBIENTAL - %s",
-        "/C:OCCLUSIONE AMBIENTALE - %s", "/C:UMGEBUNGSVERDECKUNG - %s" } },
-    { GAM_C_hLightingGlobalIllumination, gs_szActionGlobalIllumination, GLD_PC_C_lQualityGlobalIllumination,
-      GAM_C_szIniGlobalIllumination,
-      { "/C:GLOBAL ILLUMINATION - %s", "/C:ILLUMINATION GLOBALE - %s", "/C:ILUMINACION GLOBAL - %s",
-        "/C:ILLUMINAZIONE GLOBALE - %s", "/C:GLOBALE BELEUCHTUNG - %s" } }
-};
-#define C_lNbRayTraced  ((long)(sizeof(gs_a_stRayTraced) / sizeof(gs_a_stRayTraced[0])))
-/* the Lighting page: its entry on the Graphics page and its title, the lighting's settings */
+/* the Lighting page: its entry on the Port Options page and its title */
 static char gs_szActionLighting[] = C_szActionLighting;
 static char *const gs_a_szLightingTitle[] =
 {
@@ -315,86 +167,16 @@ static char *const gs_a_szLightingTitle[] =
     "/C:ILLUMINAZIONE",
     "/C:BELEUCHTUNG"
 };
-static char gs_szActionHighFps[] = C_szActionHighFps;
-static char *const gs_a_szHighFpsOn[] =
+/* the Effects page: its entry on the Port Options page and its title */
+static char gs_szActionEffects[] = C_szActionEffects;
+static char *const gs_a_szEffectsTitle[] =
 {
-    "/C:HIGH FPS - ON",
-    "/C:FPS \xE9LEV\xE9S - OUI",
-    "/C:FPS ALTOS - S\xED",
-    "/C:FPS ALTI - S\xEC",
-    "/C:HOHE FPS - AN"
+    "/C:EFFECTS",
+    "/C:EFFETS",
+    "/C:EFECTOS",
+    "/C:EFFETTI",
+    "/C:EFFEKTE"
 };
-static char *const gs_a_szHighFpsOff[] =
-{
-    "/C:HIGH FPS - OFF",
-    "/C:FPS \xE9LEV\xE9S - NON",
-    "/C:FPS ALTOS - NO",
-    "/C:FPS ALTI - NO",
-    "/C:HOHE FPS - AUS"
-};
-static char gs_szActionInterpolation[] = C_szActionInterpolation;
-static char *const gs_a_szInterpolationOn[] =
-{
-    "/C:INTERPOLATION - ON",
-    "/C:INTERPOLATION - OUI",
-    "/C:INTERPOLACI\xF3N - S\xED",
-    "/C:INTERPOLAZIONE - S\xEC",
-    "/C:INTERPOLATION - AN"
-};
-static char *const gs_a_szInterpolationOff[] =
-{
-    "/C:INTERPOLATION - OFF",
-    "/C:INTERPOLATION - NON",
-    "/C:INTERPOLACI\xF3N - NO",
-    "/C:INTERPOLAZIONE - NO",
-    "/C:INTERPOLATION - AUS"
-};
-static char gs_szActionVSync[] = C_szActionVSync;
-static char *const gs_a_szVSyncOn[] =
-{
-    "/C:VSYNC - ON",
-    "/C:VSYNC - OUI",
-    "/C:VSYNC - S\xED",
-    "/C:VSYNC - S\xEC",
-    "/C:VSYNC - AN"
-};
-static char *const gs_a_szVSyncOff[] =
-{
-    "/C:VSYNC - OFF",
-    "/C:VSYNC - NON",
-    "/C:VSYNC - NO",
-    "/C:VSYNC - NO",
-    "/C:VSYNC - AUS"
-};
-static char *const gs_a_szVSyncLowLatency[] =
-{
-    "/C:VSYNC - LOW LATENCY",
-    "/C:VSYNC - FAIBLE LATENCE",
-    "/C:VSYNC - BAJA LATENCIA",
-    "/C:VSYNC - BASSA LATENZA",
-    "/C:VSYNC - NIEDRIGE LATENZ"
-};
-static char gs_szActionFrameLimit[] = C_szActionFrameLimit;
-static char *const gs_a_szFrameLimit[] =
-{
-    "/C:FPS LIMIT - %s",
-    "/C:LIMITE FPS - %s",
-    "/C:L\xEDMITE FPS - %s",
-    "/C:LIMITE FPS - %s",
-    "/C:FPS-LIMIT - %s"
-};
-static char *const gs_a_szUnlimited[] =
-{
-    "UNLIMITED",
-    "ILLIMIT\xE9",
-    "SIN L\xEDMITE",
-    "ILLIMITATO",
-    "UNBEGRENZT"
-};
-/* the entry's values in turn, 0: no limit */
-static const long gs_a_lFrameLimits[] = { 0, 30, 60, 90, 120, 144 };
-#define C_lNbFrameLimits ((long)(sizeof(gs_a_lFrameLimits) / sizeof(gs_a_lFrameLimits[0])))
-static char gs_szFrameLimitText[64];
 static char *const gs_a_szPadButtonsTitle[] =
 {
     "/C:GAMEPAD BUTTONS",
@@ -439,16 +221,636 @@ static char gs_a_szActionPadButton[GAM_C_lNbPadButtonLines][16] =
 #define C_szActionPadRefresh    "R2:PadRefresh"
 static long gs_lPadBindWaitSeen = -1;
 
+/*----------------------------------------------------------------------------------------*/
+/* Settings: one row per ubi.ini setting of the page (gs_a_stSettings). The text shown, the
+   reading at a level's load and a press in the menu all work from the row. */
+
+typedef struct tdstSetting_ tdstSetting;
+typedef struct tdstSettingKind_ tdstSettingKind;
+
+/* What the settings of one kind have in common: the values a press takes in turn (after the
+   last the first again), the original's value, whether a press skips what is above the bound
+   driver's limit, how ubi.ini's text is read, the next value where the list alone does not give
+   it (NULL: it does) and the value's text */
+struct tdstSettingKind_
+{
+    const long  *a_lValues;
+    long        lNbValues;
+    long        lDefault;
+    ACP_tdxBool bUpToLimit;
+    long        (*p_fn_lRead)(const tdstSettingKind *p_stKind, const char *szValue);
+    long        (*p_fn_lNext)(long lCurrent);
+    void        (*p_fn_vValueText)(char *szValue, long lValue, long lLanguage);
+};
+
+/* A setting: its text's handle and its action, the string of procedure 0x171, its ubi.ini key
+   (NULL: its own set keeps it), its kind, whether it can be used now (NULL: always; else its
+   entry is inactive), the renderer's quality it is (GLI/DevQual.c) or C_lNoQuality, its own get
+   and set (NULL: the quality's), its text per language (%s: the value), the text shown last: one
+   per setting, the menu may ask for every line's text before it draws them, and whether its entry
+   was last written inactive (fn_vWriteEntryStates) */
+struct tdstSetting_
+{
+    long                  hText;
+    char                  *szAction;
+    char                  *szIniKey;
+    const tdstSettingKind *p_stKind;
+    ACP_tdxBool           (*p_fn_bAvailable)(void);
+    long                  lQuality;
+    long                  (*p_fn_lGet)(void);
+    void                  (*p_fn_vSet)(long lValue);
+    char                  *a_szText[C_lNbLanguages];
+    char                  szText[64];
+    ACP_tdxBool           bInactive;
+};
+#define C_lNoQuality    (-1)
+
+#define M_lNbOf(a)      ((long)(sizeof(a) / sizeof((a)[0])))
+
+/*----------------------------------------------------------------------------------------*/
+/* Kinds: ubi.ini's text to the value; an empty text: the key is not there */
+
+/* on unless the key says 0 */
+static long fn_lReadOnUnlessZero(const tdstSettingKind *p_stKind, const char *szValue)
+{
+    return (strcmp(szValue, "0") != 0) ? 1 : 0;
+}
+
+/* on only if the key's number is 1 */
+static long fn_lReadOffUnlessOne(const tdstSettingKind *p_stKind, const char *szValue)
+{
+    return (atol(szValue) == 1) ? 1 : 0;
+}
+
+/* on only if the key's text is 1, as the level loader reads it (GAM/Specif/DCLevel.c) */
+static long fn_lReadDreamcast(const tdstSettingKind *p_stKind, const char *szValue)
+{
+    return (strcmp(szValue, "1") == 0) ? 1 : 0;
+}
+
+static long fn_lReadVSync(const tdstSettingKind *p_stKind, const char *szValue)
+{
+    if (strcmp(szValue, "0") == 0)
+        return 0;
+    return (atol(szValue) == GLD_PC_C_lVerticalSyncLowLatency) ? GLD_PC_C_lVerticalSyncLowLatency : 1;
+}
+
+/* any number, listed or not */
+static long fn_lReadNumber(const tdstSettingKind *p_stKind, const char *szValue)
+{
+    return atol(szValue);
+}
+
+/* a listed number; any other keeps the original's */
+static long fn_lReadListed(const tdstSettingKind *p_stKind, const char *szValue)
+{
+    long lValue = atol(szValue);
+    long l;
+
+    for (l = 0; l < p_stKind->lNbValues; l++)
+    {
+        if (p_stKind->a_lValues[l] == lValue)
+            return lValue;
+    }
+    return p_stKind->lDefault;
+}
+
+/* the values' texts */
+static char *const gs_a_szSettingOn[] =
+{
+    "ON",
+    "OUI",
+    "S\xED",
+    "S\xEC",
+    "AN"
+};
+static char *const gs_a_szSettingOff[] =
+{
+    "OFF",
+    "NON",
+    "NO",
+    "NO",
+    "AUS"
+};
+static char *const gs_a_szLowLatency[] =
+{
+    "LOW LATENCY",
+    "FAIBLE LATENCE",
+    "BAJA LATENCIA",
+    "BASSA LATENZA",
+    "NIEDRIGE LATENZ"
+};
+static char *const gs_a_szUnlimited[] =
+{
+    "UNLIMITED",
+    "ILLIMIT\xE9",
+    "SIN L\xEDMITE",
+    "ILLIMITATO",
+    "UNBEGRENZT"
+};
+
+static void fn_vOnOffText(char *szValue, long lValue, long lLanguage)
+{
+    strcpy(szValue, lValue ? gs_a_szSettingOn[lLanguage] : gs_a_szSettingOff[lLanguage]);
+}
+
+static void fn_vVSyncText(char *szValue, long lValue, long lLanguage)
+{
+    if (lValue == GLD_PC_C_lVerticalSyncLowLatency)
+        strcpy(szValue, gs_a_szLowLatency[lLanguage]);
+    else
+        fn_vOnOffText(szValue, lValue, lLanguage);
+}
+
+static void fn_vFrameLimitText(char *szValue, long lValue, long lLanguage)
+{
+    if (lValue == 0)
+        strcpy(szValue, gs_a_szUnlimited[lLanguage]);
+    else
+        sprintf(szValue, "%ld", lValue);
+}
+
+/* 1: off */
+static void fn_vFactorText(char *szValue, long lValue, long lLanguage)
+{
+    if (lValue <= 1)
+        strcpy(szValue, gs_a_szSettingOff[lLanguage]);
+    else
+        sprintf(szValue, "%ldX", lValue);
+}
+
+/* a factor of the window's size, as the anisotropy's: 0.5X ... 2X */
+static void fn_vRenderScaleText(char *szValue, long lValue, long lLanguage)
+{
+    if (lValue % 100 == 0)
+        sprintf(szValue, "%ldX", lValue / 100);
+    else
+        sprintf(szValue, "%ld.%ldX", lValue / 100, (lValue % 100) % 10 == 0 ? (lValue % 100) / 10 : lValue % 100);
+}
+
+#ifdef USE_GLI_VK
+static void fn_vRendererText(char *szValue, long lValue, long lLanguage)
+{
+    (void)lLanguage;
+    strcpy(szValue, lValue ? "VULKAN" : "OPENGL");
+}
+#endif /* USE_GLI_VK */
+
+static const long gs_a_lOnOff[] = { 0, 1 };
+static const long gs_a_lVSyncs[] = { 1, GLD_PC_C_lVerticalSyncLowLatency, 0 };
+static const long gs_a_lFrameLimits[] = { 0, 30, 60, 90, 120, 144 };    /* 0: no limit */
+static const long gs_a_lAnisotropies[] = { 1, 2, 4, 8, 16 };
+static const long gs_a_lRenderScales[] = { 100, 150, 200, 50, 75 };
+static const long gs_a_lAntiAliasings[] = { 1, 2, 4, 8 };
+
+/* The next frame limit: the first listed above the current one, which may be any number; after
+   the last no limit */
+static long fn_lNextFrameLimit(long lCurrent)
+{
+    long l;
+
+    for (l = 1; l < M_lNbOf(gs_a_lFrameLimits); l++)
+    {
+        if (gs_a_lFrameLimits[l] > lCurrent)
+            return gs_a_lFrameLimits[l];
+    }
+    return 0;
+}
+
+static const tdstSettingKind gs_stKindOn =
+    { gs_a_lOnOff, M_lNbOf(gs_a_lOnOff), 1, FALSE, fn_lReadOnUnlessZero, NULL, fn_vOnOffText };
+static const tdstSettingKind gs_stKindOff =
+    { gs_a_lOnOff, M_lNbOf(gs_a_lOnOff), 0, FALSE, fn_lReadOffUnlessOne, NULL, fn_vOnOffText };
+#ifdef USE_GLI_VK
+static const tdstSettingKind gs_stKindRenderer =
+    { gs_a_lOnOff, M_lNbOf(gs_a_lOnOff), 0, FALSE, NULL, NULL, fn_vRendererText };
+#endif /* USE_GLI_VK */
+static const tdstSettingKind gs_stKindDreamcast =
+    { gs_a_lOnOff, M_lNbOf(gs_a_lOnOff), 0, FALSE, fn_lReadDreamcast, NULL, fn_vOnOffText };
+static const tdstSettingKind gs_stKindVSync =
+    { gs_a_lVSyncs, M_lNbOf(gs_a_lVSyncs), 1, FALSE, fn_lReadVSync, NULL, fn_vVSyncText };
+static const tdstSettingKind gs_stKindFrameLimit =
+    { gs_a_lFrameLimits, M_lNbOf(gs_a_lFrameLimits), 0, FALSE, fn_lReadNumber, fn_lNextFrameLimit, fn_vFrameLimitText };
+static const tdstSettingKind gs_stKindAnisotropy =
+    { gs_a_lAnisotropies, M_lNbOf(gs_a_lAnisotropies), 1, TRUE, fn_lReadListed, NULL, fn_vFactorText };
+static const tdstSettingKind gs_stKindRenderScale =
+    { gs_a_lRenderScales, M_lNbOf(gs_a_lRenderScales), 100, TRUE, fn_lReadListed, NULL, fn_vRenderScaleText };
+static const tdstSettingKind gs_stKindAntiAliasing =
+    { gs_a_lAntiAliasings, M_lNbOf(gs_a_lAntiAliasings), 1, TRUE, fn_lReadListed, NULL, fn_vFactorText };
+
+/*----------------------------------------------------------------------------------------*/
+/* Whether a setting can be used now */
+
+static ACP_tdxBool fn_bDreamcastDataPresent(void)
+{
+    FILE *p_stFile = fopen(C_szDreamcastFix, "rb");
+
+    if (p_stFile == NULL)
+        return FALSE;
+    fclose(p_stFile);
+    return TRUE;
+}
+
+/* The parent of the vertical sync, the frame limit and the interpolation: they act only with
+   the fixed step on */
+static ACP_tdxBool fn_bHighFrameRate(void)
+{
+    return (ACP_tdxBool)(GLI_PC_fn_lGetHighFrameRate() != 0);
+}
+
+/* The bound driver filters with more than 1 */
+static ACP_tdxBool fn_bAnisotropy(void)
+{
+    return (ACP_tdxBool)(GLD_PC_lGetQualityLimit(GLD_PC_C_lQualityAnisotropy) > 1);
+}
+
+/* The bound driver draws at another size than the window's */
+static ACP_tdxBool fn_bRenderScale(void)
+{
+    return (ACP_tdxBool)(GLD_PC_lGetQualityLimit(GLD_PC_C_lQualityRenderScale) > 100);
+}
+
+/* The bound driver draws with more than 1 sample */
+static ACP_tdxBool fn_bAntiAliasing(void)
+{
+    return (ACP_tdxBool)(GLD_PC_lGetQualityLimit(GLD_PC_C_lQualityAntiAliasing) > 1);
+}
+
+/* HDR: the bound driver can draw with more range and tone map */
+static ACP_tdxBool fn_bToneMap(void)
+{
+    return (ACP_tdxBool)(GLD_PC_lGetQualityLimit(GLD_PC_C_lQualityToneMap) >= 1);
+}
+
+/* The bloom is the tone map's: HDR on, and the bound driver has the bloom's passes */
+static ACP_tdxBool fn_bBloom(void)
+{
+    return (ACP_tdxBool)(fn_bToneMap() && GLD_PC_lGetQuality(GLD_PC_C_lQualityToneMap) == 1
+                         && GLD_PC_lGetQualityLimit(GLD_PC_C_lQualityBloom) >= 1);
+}
+
+/* The bound driver lights in its hardware branch (GLI/GLI_hwdrv.c: built with the wide level
+   loader, bound from a driver that offers it) */
+static ACP_tdxBool fn_bPixelLighting(void)
+{
+#ifdef RAYMAN2_WIDE_LEVELS
+    return (ACP_tdxBool)(GLD_PC_lGetQualityLimit(GLD_PC_C_lQualityPixelLighting) >= 1 && GLI_fn_lIsHardwareDriver());
+#else /* RAYMAN2_WIDE_LEVELS */
+    return FALSE;
+#endif /* RAYMAN2_WIDE_LEVELS */
+}
+
+/* The bound driver draws the shadows (its limit, which it gives again as what it can draw
+   changes: the Vulkan driver's ray-traced shadows need per-pixel lighting) */
+static ACP_tdxBool fn_bShadows(void)
+{
+#ifdef RAYMAN2_WIDE_LEVELS
+    return (ACP_tdxBool)(GLD_PC_lGetQualityLimit(GLD_PC_C_lQualityShadows) >= 1 && GLI_fn_lIsHardwareDriver());
+#else /* RAYMAN2_WIDE_LEVELS */
+    return FALSE;
+#endif /* RAYMAN2_WIDE_LEVELS */
+}
+
+/* The bound driver lights per pixel (the setting on) and casts rays (the quality's limit: it
+   made the ray-traced shader) */
+static ACP_tdxBool fn_bRayTraced(long lQuality)
+{
+    return (ACP_tdxBool)(fn_bPixelLighting() && GLD_PC_lGetQuality(GLD_PC_C_lQualityPixelLighting) == 1
+                         && GLD_PC_lGetQualityLimit(lQuality) >= 1);
+}
+
+static ACP_tdxBool fn_bAmbientOcclusion(void)
+{
+    return fn_bRayTraced(GLD_PC_C_lQualityAmbientOcclusion);
+}
+
+static ACP_tdxBool fn_bGlobalIllumination(void)
+{
+    return fn_bRayTraced(GLD_PC_C_lQualityGlobalIllumination);
+}
+
+/*----------------------------------------------------------------------------------------*/
+/* The settings' own get and set */
+
+#ifdef USE_GLI_VK
+/* The renderer (0 OpenGL, 1 Vulkan). A press asks for the other driver, which is bound before the
+   next frame (GLI_PC_fn_bApplyDeferredMode); the Graphics page's rule C_szActionRendererRefresh
+   then keeps it in ubi.ini, never before: a driver that ends the game as it starts is not the
+   next start's. ubi.ini is not read here, the engine binds its driver at the start. */
+static long gs_lRendererAsked = -1;             /* -1: no change waits */
+static ACP_tdxBool gs_bVulkanUsable = TRUE;     /* until fn_vTestVulkan */
+
+static const GLI_tdstDriver *fn_p_stRendererDriver(long lRenderer)
+{
+    return GLI_fn_p_stFindDriver(lRenderer ? C_szDllFileVK : C_szDllFileGL3, "");
+}
+
+static ACP_tdxBool fn_bVulkanBound(void)
+{
+    return (ACP_tdxBool)(GLI_g_p_stDriver == fn_p_stRendererDriver(1));
+}
+
+/* Whether the computer can run the Vulkan driver, once, when the Graphics page is opened: a
+   player who never does loads no Vulkan */
+static void fn_vTestVulkan(void)
+{
+    static ACP_tdxBool s_bTested = FALSE;
+
+    if (s_bTested || fn_bVulkanBound())
+        return;
+    s_bTested = TRUE;
+    gs_bVulkanUsable = (ACP_tdxBool)(fn_p_stRendererDriver(1)->bCanStart() != 0);
+}
+
+static ACP_tdxBool fn_bRenderer(void)
+{
+    return (ACP_tdxBool)(gs_bVulkanUsable || fn_bVulkanBound());
+}
+
+static long fn_lGetRenderer(void)
+{
+    return (gs_lRendererAsked >= 0) ? gs_lRendererAsked : (long)fn_bVulkanBound();
+}
+
+static void fn_vSetRenderer(long lRenderer)
+{
+    if (GLI_fn_lRequestNewDriver(fn_p_stRendererDriver(lRenderer)))
+        gs_lRendererAsked = lRenderer;
+}
+
+/* TRUE once after a change asked for: the bound driver (the old one, if there was no window for
+   the new) is kept in ubi.ini */
+static ACP_tdxBool fn_bRendererChanged(void)
+{
+    if (gs_lRendererAsked < 0 || GLI_fn_lIsNewDriverRequested())
+        return FALSE;
+    gs_lRendererAsked = -1;
+    GAM_fn_vWriteStringInUbiIniFile(C_szIniSection, "GLI_DllFile", (char *)GLI_g_p_stDriver->szDllFile);
+    GAM_fn_vWriteStringInUbiIniFile(C_szIniSection, "GLI_Dll", (char *)GLI_g_p_stDriver->szName);
+    return TRUE;
+}
+#endif /* USE_GLI_VK */
+
+static ACP_tdxBool gs_bDreamcastLevels;
+
+static long fn_lGetDreamcastLevels(void)
+{
+    return gs_bDreamcastLevels;
+}
+
+static void fn_vSetDreamcastLevels(long lDreamcastLevels)
+{
+    gs_bDreamcastLevels = (ACP_tdxBool)(lDreamcastLevels != 0);
+}
+
+/* The ratio is taken when a viewport's camera is adjusted: every frame for the cameras the
+   camera management drives, only at their creation for the main and fix viewports of a level
+   without them (the Menu). A change adjusts those two again, as a change of the viewport size
+   does (GAM_fn_vActualizeAllGameViewportSize). */
+static void fn_vSetWidescreen(long lWidescreen)
+{
+    if ((lWidescreen != 0) == (GLI_fn_lGetWidescreen() != 0))
+        return;
+    GLI_fn_vSetWidescreen(lWidescreen);
+    GAM_fn_vActualizeAllGameViewportSize();
+}
+
+static long fn_lGetInterpolation(void)
+{
+    return HIE_fn_bIsBlendOn();
+}
+
+static void fn_vSetInterpolation(long lInterpolation)
+{
+    HIE_fn_vSetBlendOn((ACP_tdxBool)(lInterpolation != 0));
+}
+
+/* the engine's own shadows follow the renderer's */
+static void fn_vSetShadows(long lShadows)
+{
+    GLD_PC_vSetQuality(GLD_PC_C_lQualityShadows, lShadows);
+    SHW_fn_vSetLevelOfQualityOfShadows(lShadows ? SHW_C_xHighQualityShadow : SHW_C_xLowQualityShadow);
+}
+
+/*----------------------------------------------------------------------------------------*/
+/* The settings, in the order they are read */
+static tdstSetting gs_a_stSettings[] =
+{
+    { GAM_C_hAdvancedSettingsDreamcast, "R2:AdvancedSettings:DreamcastLevels", GAM_C_szIniDreamcastLevels,
+      &gs_stKindDreamcast, fn_bDreamcastDataPresent, C_lNoQuality, fn_lGetDreamcastLevels, fn_vSetDreamcastLevels,
+      { "/C:DREAMCAST LEVELS - %s", "/C:NIVEAUX DREAMCAST - %s", "/C:NIVELES DE DREAMCAST - %s",
+        "/C:LIVELLI DREAMCAST - %s", "/C:DREAMCAST-LEVELS - %s" } },
+    { GAM_C_hAdvancedSettingsWidescreen, "R2:AdvancedSettings:Widescreen", GAM_C_szIniWidescreen,
+      &gs_stKindOn, NULL, C_lNoQuality, GLI_fn_lGetWidescreen, fn_vSetWidescreen,
+      { "/C:WIDESCREEN - %s", "/C:\xE9" "CRAN LARGE - %s", "/C:PANTALLA ANCHA - %s", "/C:WIDESCREEN - %s",
+        "/C:BREITBILD - %s" } },
+    { GAM_C_hAdvancedSettingsRumble, "R2:AdvancedSettings:Rumble", GAM_C_szIniRumble,
+      &gs_stKindOn, NULL, C_lNoQuality, GAM_fn_lGetRumble, GAM_fn_vSetRumble,
+      { "/C:RUMBLE - %s", "/C:VIBRATIONS - %s", "/C:VIBRACI\xF3N - %s", "/C:VIBRAZIONE - %s", "/C:VIBRATION - %s" } },
+    /* the frame length changes at once (GLI/Init_Gli.c) */
+    { GAM_C_hAdvancedSettingsHighFps, "R2:AdvancedSettings:HighFps", GAM_C_szIniHighFrameRate,
+      &gs_stKindOn, NULL, C_lNoQuality, GLI_PC_fn_lGetHighFrameRate, GLI_PC_fn_vSetHighFrameRate,
+      { "/C:HIGH FPS - %s", "/C:FPS \xE9LEV\xE9S - %s", "/C:FPS ALTOS - %s", "/C:FPS ALTI - %s", "/C:HOHE FPS - %s" } },
+    { GAM_C_hAdvancedSettingsInterpolation, "R2:AdvancedSettings:Interpolation", GAM_C_szIniInterpolation,
+      &gs_stKindOn, fn_bHighFrameRate, C_lNoQuality, fn_lGetInterpolation, fn_vSetInterpolation,
+      { "/C:INTERPOLATION - %s", "/C:INTERPOLATION - %s", "/C:INTERPOLACI\xF3N - %s", "/C:INTERPOLAZIONE - %s",
+        "/C:INTERPOLATION - %s" } },
+    /* the driver asks at each flip: a change holds from the next frame on */
+    { GAM_C_hAdvancedSettingsVSync, "R2:AdvancedSettings:VSync", GAM_C_szIniVSync,
+      &gs_stKindVSync, fn_bHighFrameRate, C_lNoQuality, GLD_PC_lGetVerticalSync, GLD_PC_vSetVerticalSync,
+      { "/C:VSYNC - %s", "/C:VSYNC - %s", "/C:VSYNC - %s", "/C:VSYNC - %s", "/C:VSYNC - %s" } },
+    { GAM_C_hAdvancedSettingsFrameLimit, "R2:AdvancedSettings:FrameLimit", GAM_C_szIniFrameLimit,
+      &gs_stKindFrameLimit, fn_bHighFrameRate, C_lNoQuality, GLD_PC_lGetFrameLimit, GLD_PC_vSetFrameLimit,
+      { "/C:FPS LIMIT - %s", "/C:LIMITE FPS - %s", "/C:L\xEDMITE FPS - %s", "/C:LIMITE FPS - %s", "/C:FPS-LIMIT - %s" } },
+#ifdef USE_GLI_VK
+    { GAM_C_hGraphicsRenderer, "R2:AdvancedSettings:Renderer", NULL,
+      &gs_stKindRenderer, fn_bRenderer, C_lNoQuality, fn_lGetRenderer, fn_vSetRenderer,
+      { "/C:RENDERER - %s", "/C:RENDU - %s", "/C:RENDERIZADOR - %s", "/C:RENDERER - %s", "/C:RENDERER - %s" } },
+#endif /* USE_GLI_VK */
+    /* the renderer's: the driver takes a change at its next frame */
+    { GAM_C_hGraphicsAnisotropy, "R2:AdvancedSettings:Anisotropy", GAM_C_szIniAnisotropy,
+      &gs_stKindAnisotropy, fn_bAnisotropy, GLD_PC_C_lQualityAnisotropy, NULL, NULL,
+      { "/C:ANISOTROPY - %s", "/C:ANISOTROPIE - %s", "/C:ANISOTROP\xED" "A - %s", "/C:ANISOTROPIA - %s",
+        "/C:ANISOTROPIE - %s" } },
+    { GAM_C_hGraphicsRenderScale, "R2:AdvancedSettings:RenderScale", GAM_C_szIniRenderScale,
+      &gs_stKindRenderScale, fn_bRenderScale, GLD_PC_C_lQualityRenderScale, NULL, NULL,
+      { "/C:RENDER SCALE - %s", "/C:ECHELLE DE RENDU - %s", "/C:ESCALA DE IMAGEN - %s", "/C:SCALA DI RENDERING - %s",
+        "/C:RENDERSKALIERUNG - %s" } },
+    { GAM_C_hGraphicsAntiAliasing, "R2:AdvancedSettings:AntiAliasing", GAM_C_szIniAntiAliasing,
+      &gs_stKindAntiAliasing, fn_bAntiAliasing, GLD_PC_C_lQualityAntiAliasing, NULL, NULL,
+      { "/C:ANTI-ALIASING - %s", "/C:ANTICRENELAGE - %s", "/C:ANTIALIASING - %s", "/C:ANTIALIASING - %s",
+        "/C:KANTENGLAETTUNG - %s" } },
+    { GAM_C_hGraphicsToneMap, "R2:AdvancedSettings:HDR", GAM_C_szIniToneMap,
+      &gs_stKindOff, fn_bToneMap, GLD_PC_C_lQualityToneMap, NULL, NULL,
+      { "/C:HDR - %s", "/C:HDR - %s", "/C:HDR - %s", "/C:HDR - %s", "/C:HDR - %s" } },
+    { GAM_C_hGraphicsPixelLighting, "R2:AdvancedSettings:PixelLighting", GAM_C_szIniPixelLighting,
+      &gs_stKindOff, fn_bPixelLighting, GLD_PC_C_lQualityPixelLighting, NULL, NULL,
+      { "/C:PER-PIXEL LIGHTING - %s", "/C:LUMI\xE8RE PAR PIXEL - %s", "/C:LUZ POR PIXEL - %s",
+        "/C:LUCE PER PIXEL - %s", "/C:PIXELBELEUCHTUNG - %s" } },
+    { GAM_C_hLightingShadows, "R2:AdvancedSettings:Shadows", GAM_C_szIniShadows,
+      &gs_stKindOff, fn_bShadows, GLD_PC_C_lQualityShadows, NULL, fn_vSetShadows,
+      { "/C:SHADOWS - %s", "/C:OMBRES - %s", "/C:SOMBRAS - %s", "/C:OMBRE - %s", "/C:SCHATTEN - %s" } },
+    { GAM_C_hLightingAmbientOcclusion, "R2:AdvancedSettings:AmbientOcclusion", GAM_C_szIniAmbientOcclusion,
+      &gs_stKindOff, fn_bAmbientOcclusion, GLD_PC_C_lQualityAmbientOcclusion, NULL, NULL,
+      { "/C:AMBIENT OCCLUSION - %s", "/C:OCCLUSION AMBIANTE - %s", "/C:OCLUSION AMBIENTAL - %s",
+        "/C:OMBRE AMBIENTALI - %s", "/C:UMGEBUNGSSCHATTEN - %s" } },
+    { GAM_C_hLightingGlobalIllumination, "R2:AdvancedSettings:GlobalIllumination", GAM_C_szIniGlobalIllumination,
+      &gs_stKindOff, fn_bGlobalIllumination, GLD_PC_C_lQualityGlobalIllumination, NULL, NULL,
+      { "/C:GLOBAL ILLUMINATION - %s", "/C:LUMI\xE8RE GLOBALE - %s", "/C:ILUMINACION GLOBAL - %s",
+        "/C:LUCE GLOBALE - %s", "/C:GLOBALES LICHT - %s" } },
+    /* every driver: the scenery's lights go through the engine's light pipeline, the sectors
+       take a change at their next draw (SCT/Specif/SectLgt.c) */
+    { GAM_C_hLightingSceneryLights, "R2:AdvancedSettings:SceneryLights", GAM_C_szIniSceneryLights,
+      &gs_stKindOff, NULL, GLD_PC_C_lQualitySceneryLights, NULL, NULL,
+      { "/C:DYNAMIC LIGHTING - %s", "/C:LUMI\xE8RE DYNAMIQUE - %s", "/C:LUZ DIN\xE1MICA - %s",
+        "/C:LUCE DINAMICA - %s", "/C:DYNAMISCHES LICHT - %s" } },
+    /* every driver: the luminous actors' lights (SCT/Specif/SectMov.c) */
+    { GAM_C_hLightingMovingLights, "R2:AdvancedSettings:MovingLights", GAM_C_szIniMovingLights,
+      &gs_stKindOff, NULL, GLD_PC_C_lQualityMovingLights, NULL, NULL,
+      { "/C:MOVING LIGHTS - %s", "/C:LUMI\xE8RES MOBILES - %s", "/C:LUCES M\xF3VILES - %s", "/C:LUCI MOBILI - %s",
+        "/C:BEWEGTE LICHTER - %s" } },
+    { GAM_C_hEffectsBloom, "R2:AdvancedSettings:Bloom", GAM_C_szIniBloom,
+      &gs_stKindOff, fn_bBloom, GLD_PC_C_lQualityBloom, NULL, NULL,
+      { "/C:BLOOM - %s", "/C:BLOOM - %s", "/C:BLOOM - %s", "/C:BLOOM - %s", "/C:BLOOM - %s" } }
+};
+#define C_lNbSettings   M_lNbOf(gs_a_stSettings)
+
+/*----------------------------------------------------------------------------------------*/
+/* The setting of a text, NULL: the text is none's */
+static tdstSetting *fn_p_stSettingOfText(long hText)
+{
+    long l;
+
+    for (l = 0; l < C_lNbSettings; l++)
+    {
+        if (gs_a_stSettings[l].hText == hText)
+            return &gs_a_stSettings[l];
+    }
+    return NULL;
+}
+
+/* The setting of an action, NULL: the string is none's */
+static tdstSetting *fn_p_stSettingOfAction(const char *szAction)
+{
+    long l;
+
+    for (l = 0; l < C_lNbSettings; l++)
+    {
+        if (strcmp(gs_a_stSettings[l].szAction, szAction) == 0)
+            return &gs_a_stSettings[l];
+    }
+    return NULL;
+}
+
+static ACP_tdxBool fn_bSettingAvailable(const tdstSetting *p_stSetting)
+{
+    return (ACP_tdxBool)(p_stSetting->p_fn_bAvailable == NULL || p_stSetting->p_fn_bAvailable());
+}
+
+static long fn_lGetSetting(const tdstSetting *p_stSetting)
+{
+    return (p_stSetting->p_fn_lGet != NULL) ? p_stSetting->p_fn_lGet() : GLD_PC_lGetQuality(p_stSetting->lQuality);
+}
+
+static void fn_vSetSetting(const tdstSetting *p_stSetting, long lValue)
+{
+    if (p_stSetting->p_fn_vSet != NULL)
+        p_stSetting->p_fn_vSet(lValue);
+    else
+        GLD_PC_vSetQuality(p_stSetting->lQuality, lValue);
+}
+
+/* The value shown: the setting; of a quality that depends on the bound driver what it works
+   with, at most its limit and the original's value while it cannot do it */
+static long fn_lSettingInEffect(const tdstSetting *p_stSetting)
+{
+    long lValue = fn_lGetSetting(p_stSetting);
+    long lLimit;
+
+    if (p_stSetting->lQuality == C_lNoQuality || p_stSetting->p_fn_bAvailable == NULL)
+        return lValue;
+    if (!p_stSetting->p_fn_bAvailable())
+        return p_stSetting->p_stKind->lDefault;
+    lLimit = GLD_PC_lGetQualityLimit(p_stSetting->lQuality);
+    return (lValue > lLimit) ? lLimit : lValue;
+}
+
+static char *fn_szSettingText(tdstSetting *p_stSetting, long lLanguage)
+{
+    char szValue[32];
+
+    p_stSetting->p_stKind->p_fn_vValueText(szValue, fn_lSettingInEffect(p_stSetting), lLanguage);
+    sprintf(p_stSetting->szText, p_stSetting->a_szText[lLanguage], szValue);
+    return p_stSetting->szText;
+}
+
+/* Every setting from ubi.ini */
+static void fn_vReadSettings(void)
+{
+    char szValue[8];
+    long l;
+
+    for (l = 0; l < C_lNbSettings; l++)
+    {
+        const tdstSetting *p_stSetting = &gs_a_stSettings[l];
+
+        if (p_stSetting->szIniKey == NULL)
+            continue;
+        szValue[0] = '\0';
+        GAM_fn_vReadStringInUbiIniFile(C_szIniSection, p_stSetting->szIniKey, sizeof(szValue), szValue);
+        fn_vSetSetting(p_stSetting, p_stSetting->p_stKind->p_fn_lRead(p_stSetting->p_stKind, szValue));
+    }
+}
+
+/* The value after the current one: the kind's list in turn, from an unlisted value as from the
+   first */
+static long fn_lNextValue(const tdstSetting *p_stSetting)
+{
+    const tdstSettingKind *p_stKind = p_stSetting->p_stKind;
+    long lCurrent = fn_lGetSetting(p_stSetting);
+    long lIndex = 0, l;
+
+    if (p_stKind->p_fn_lNext != NULL)
+        return p_stKind->p_fn_lNext(lCurrent);
+    for (l = 0; l < p_stKind->lNbValues; l++)
+    {
+        if (p_stKind->a_lValues[l] == lCurrent)
+            lIndex = l;
+    }
+    for (l = 0; l < p_stKind->lNbValues; l++)
+    {
+        lIndex = (lIndex + 1) % p_stKind->lNbValues;
+        if (!p_stKind->bUpToLimit || p_stKind->a_lValues[lIndex] <= GLD_PC_lGetQualityLimit(p_stSetting->lQuality))
+            return p_stKind->a_lValues[lIndex];
+    }
+    return p_stKind->lDefault;
+}
+
+/* A press on the setting's entry: the next value, kept in ubi.ini. On an inactive entry, without
+   its files or its parent nothing; a driver's limit may change a frame after the entry was
+   drawn, that press still counts. */
+static void fn_vPressSetting(const tdstSetting *p_stSetting)
+{
+    char szValue[16];
+
+    if (p_stSetting->bInactive || (p_stSetting->lQuality == C_lNoQuality && !fn_bSettingAvailable(p_stSetting)))
+        return;
+    fn_vSetSetting(p_stSetting, fn_lNextValue(p_stSetting));
+    if (p_stSetting->szIniKey == NULL)
+        return;
+    sprintf(szValue, "%ld", fn_lGetSetting(p_stSetting));
+    GAM_fn_vWriteStringInUbiIniFile(C_szIniSection, p_stSetting->szIniKey, szValue);
+}
+
+/*----------------------------------------------------------------------------------------*/
 typedef struct tdstPage_ tdstPage;
 
-/* An entry of the page: its text (with its value), its action (the string of procedure 0x171),
-   the test of its parent setting (NULL: always active) and the page it opens (NULL: none; the
-   page stays) */
+/* An entry of a page: its text; for all but a setting (whose row in gs_a_stSettings has them) its
+   action (the string of procedure 0x171) and the page it opens (NULL: none; the page stays) */
 typedef struct tdstPageEntry_
 {
     long hText;
     char *szAction;
-    ACP_tdxBool (*p_fn_bActive)(void);
     tdstPage *p_stSubPage;
 } tdstPageEntry;
 
@@ -466,62 +868,70 @@ struct tdstPage_
     tdstTreeInterpret a_stCameraRules[C_lMaxCameraRules];
 };
 
-static ACP_tdxBool fn_bDreamcastDataPresent(void);
-static ACP_tdxBool fn_bAnisotropy(void);
-static ACP_tdxBool fn_bAntiAliasing(void);
-static ACP_tdxBool fn_bToneMap(void);
-static ACP_tdxBool fn_bPixelLighting(void);
-static ACP_tdxBool fn_bShadows(void);
-static ACP_tdxBool fn_bAmbientOcclusion(void);
-static ACP_tdxBool fn_bGlobalIllumination(void);
-static ACP_tdxBool fn_bRayTraced(long lQuality);
-static long fn_lFactorInEffect(long lQuality);
-static ACP_tdxBool fn_bRenderScale(void);
-static long fn_lRenderScaleInEffect(void);
-static ACP_tdxBool fn_bHighFrameRate(void);
+/* An entry this build can never do is not on its page; one it cannot do now is inactive */
 
-/* The Lighting page (docs/PLAN.md "Vulkan renderer" V4d, VKL), opened from the Graphics
-   page: the scenery lit by its lights (every driver), the hardware branch's lighting and its
-   ray-traced shadows (inactive while the bound driver cannot draw them) */
-static const tdstPageEntry gs_a_stLightingEntries[] =
+/* The Display page: the frames and the view; children right after their parent */
+static const tdstPageEntry gs_a_stDisplayEntries[] =
 {
-    { GAM_C_hLightingSceneryLights, gs_szActionSceneryLights, NULL, NULL },
-    { GAM_C_hGraphicsPixelLighting, gs_szActionPixelLighting, fn_bPixelLighting, NULL },
-    { GAM_C_hLightingShadows, gs_szActionShadows, fn_bShadows, NULL },
-    { GAM_C_hLightingAmbientOcclusion, gs_szActionAmbientOcclusion, fn_bAmbientOcclusion, NULL },
-    { GAM_C_hLightingGlobalIllumination, gs_szActionGlobalIllumination, fn_bGlobalIllumination, NULL }
+    { GAM_C_hAdvancedSettingsHighFps, NULL, NULL },
+    { GAM_C_hAdvancedSettingsVSync, NULL, NULL },
+    { GAM_C_hAdvancedSettingsFrameLimit, NULL, NULL },
+    { GAM_C_hAdvancedSettingsInterpolation, NULL, NULL },
+    { GAM_C_hAdvancedSettingsWidescreen, NULL, NULL }
 };
-#define C_lNbLightingEntries    ((long)(sizeof(gs_a_stLightingEntries) / sizeof(gs_a_stLightingEntries[0])))
-static tdstPage gs_stLighting = { gs_a_stLightingEntries, C_lNbLightingEntries, GAM_C_hLightingTitle, TRUE };
+static tdstPage gs_stDisplay = { gs_a_stDisplayEntries, M_lNbOf(gs_a_stDisplayEntries), GAM_C_hDisplayTitle, TRUE };
 
-/* The Graphics page (docs/PLAN.md "Vulkan renderer" VK3), opened from the Port Options page:
-   the picture's settings; the renderer's own inactive while the bound driver cannot do them */
+/* The Graphics page (docs/PLAN.md "Vulkan renderer" VK3): the renderer and the picture's
+   settings; only the Vulkan driver has the first three of them */
 static const tdstPageEntry gs_a_stGraphicsEntries[] =
 {
-    { GAM_C_hAdvancedSettingsWidescreen, gs_szActionWidescreen, NULL, NULL },
-    { GAM_C_hGraphicsAnisotropy, gs_szActionAnisotropy, fn_bAnisotropy, NULL },
-    { GAM_C_hGraphicsRenderScale, gs_szActionRenderScale, fn_bRenderScale, NULL },
-    { GAM_C_hGraphicsAntiAliasing, gs_szActionAntiAliasing, fn_bAntiAliasing, NULL },
-    { GAM_C_hGraphicsToneMap, gs_szActionToneMap, fn_bToneMap, NULL },
-    { GAM_C_hLightingTitle, gs_szActionLighting, NULL, &gs_stLighting }
+#ifdef USE_GLI_VK
+    { GAM_C_hGraphicsRenderer, NULL, NULL },
+    { GAM_C_hGraphicsAnisotropy, NULL, NULL },
+    { GAM_C_hGraphicsRenderScale, NULL, NULL },
+    { GAM_C_hGraphicsAntiAliasing, NULL, NULL },
+#endif /* USE_GLI_VK */
+    { GAM_C_hGraphicsToneMap, NULL, NULL }
 };
-#define C_lNbGraphicsEntries    ((long)(sizeof(gs_a_stGraphicsEntries) / sizeof(gs_a_stGraphicsEntries[0])))
-static tdstPage gs_stGraphics = { gs_a_stGraphicsEntries, C_lNbGraphicsEntries, GAM_C_hGraphicsTitle, TRUE };
+static tdstPage gs_stGraphics = { gs_a_stGraphicsEntries, M_lNbOf(gs_a_stGraphicsEntries), GAM_C_hGraphicsTitle, TRUE };
 
-/* Children right after their parent; the Dreamcast levels last (inactive without DCDATA/) */
+/* The Lighting page (docs/PLAN.md "Vulkan renderer" V4d, VKL): the scenery lit by its lights
+   and by the luminous actors (every driver), the hardware branch's lighting and shadows (the wide level loader's), its
+   ray-traced light (the Vulkan driver's) */
+static const tdstPageEntry gs_a_stLightingEntries[] =
+{
+    { GAM_C_hLightingSceneryLights, NULL, NULL },
+    { GAM_C_hLightingMovingLights, NULL, NULL },
+#ifdef RAYMAN2_WIDE_LEVELS
+    { GAM_C_hGraphicsPixelLighting, NULL, NULL },
+    { GAM_C_hLightingShadows, NULL, NULL },
+#ifdef USE_GLI_VK
+    { GAM_C_hLightingAmbientOcclusion, NULL, NULL },
+    { GAM_C_hLightingGlobalIllumination, NULL, NULL }
+#endif /* USE_GLI_VK */
+#endif /* RAYMAN2_WIDE_LEVELS */
+};
+static tdstPage gs_stLighting = { gs_a_stLightingEntries, M_lNbOf(gs_a_stLightingEntries), GAM_C_hLightingTitle, TRUE };
+
+/* The Effects page: what is added to the finished picture */
+static const tdstPageEntry gs_a_stEffectsEntries[] =
+{
+    { GAM_C_hEffectsBloom, NULL, NULL }
+};
+static tdstPage gs_stEffects = { gs_a_stEffectsEntries, M_lNbOf(gs_a_stEffectsEntries), GAM_C_hEffectsTitle, TRUE };
+
+/* The Port Options page: the pages it opens, then its own settings; the Dreamcast levels last
+   (inactive without DCDATA/) */
 static const tdstPageEntry gs_a_stEntries[] =
 {
-    { GAM_C_hAdvancedSettingsHighFps, gs_szActionHighFps, NULL },
-    { GAM_C_hAdvancedSettingsVSync, gs_szActionVSync, fn_bHighFrameRate },
-    { GAM_C_hAdvancedSettingsFrameLimit, gs_szActionFrameLimit, fn_bHighFrameRate },
-    { GAM_C_hAdvancedSettingsInterpolation, gs_szActionInterpolation, fn_bHighFrameRate },
-    { GAM_C_hGraphicsTitle, gs_szActionGraphics, NULL, &gs_stGraphics },
-    { GAM_C_hAdvancedSettingsRumble, gs_szActionRumble, NULL },
-    { GAM_C_hAdvancedSettingsDreamcast, gs_szActionDreamcast, fn_bDreamcastDataPresent }
+    { GAM_C_hDisplayTitle, gs_szActionDisplay, &gs_stDisplay },
+    { GAM_C_hGraphicsTitle, gs_szActionGraphics, &gs_stGraphics },
+    { GAM_C_hLightingTitle, gs_szActionLighting, &gs_stLighting },
+    { GAM_C_hEffectsTitle, gs_szActionEffects, &gs_stEffects },
+    { GAM_C_hAdvancedSettingsRumble, NULL, NULL },
+    { GAM_C_hAdvancedSettingsDreamcast, NULL, NULL }
 };
-#define C_lNbEntries    ((long)(sizeof(gs_a_stEntries) / sizeof(gs_a_stEntries[0])))
-
-static tdstPage gs_stPortOptions = { gs_a_stEntries, C_lNbEntries, GAM_C_hAdvancedSettingsTitle, TRUE };
+static tdstPage gs_stPortOptions = { gs_a_stEntries, M_lNbOf(gs_a_stEntries), GAM_C_hAdvancedSettingsTitle, TRUE };
 
 /* The control page itself: Calibration, then the pad page's entry */
 static const tdstPageEntry gs_a_stControlEntries[] =
@@ -548,100 +958,36 @@ static tdstPage gs_stPadButtons = { gs_a_stPadEntries, GAM_C_lNbPadButtonLines, 
 #define M_lPageExtraNodes(p_stPage)     (5 * 6 * ((p_stPage)->lNbEntries - 1))
 
 /* the entry state constants of the copied setups (one per entry and copy) */
-#define C_lMaxStateNodes        (4 * (C_lMaxPatchedTrees + C_lMaxEntries) * C_lMaxEntries)
+#define C_lMaxStateNodes        (C_lNbPages * (C_lMaxPatchedTrees + C_lMaxEntries) * C_lMaxEntries)
 static tdstNodeInterpret *gs_a_p_stStateNode[C_lMaxStateNodes];
 static const tdstPage *gs_a_p_stStatePage[C_lMaxStateNodes];
 static long gs_a_lStateEntry[C_lMaxStateNodes];
 static long gs_lNbStateNodes;
 
+/* the cursor's constants of the setups that open a page (one or two per setup) */
+#define C_lMaxCursorNodes       (2 * C_lNbPages)
+static tdstNodeInterpret *gs_a_p_stCursorNode[C_lMaxCursorNodes];
+static const tdstPage *gs_a_p_stCursorPage[C_lMaxCursorNodes];
+static long gs_lNbCursorNodes;
+
 /*----------------------------------------------------------------------------------------*/
 char *GAM_fn_szGetAdvancedSettingsText(long hText)
 {
     long lLanguage = (long)(g_stEngineStructure.ucCurrentLanguage & 0xFF);
+    tdstSetting *p_stSetting;
 
     if (lLanguage >= C_lNbLanguages)
         lLanguage = 0;
-    if (hText == GAM_C_hAdvancedSettingsWidescreen)
-        return GLI_fn_lGetWidescreen() ? gs_a_szWidescreenOn[lLanguage] : gs_a_szWidescreenOff[lLanguage];
-    if (hText == GAM_C_hAdvancedSettingsRumble)
-        return GAM_fn_lGetRumble() ? gs_a_szRumbleOn[lLanguage] : gs_a_szRumbleOff[lLanguage];
-    if (hText == GAM_C_hAdvancedSettingsDreamcast)
-        return gs_bDreamcastLevels ? gs_a_szDreamcastOn[lLanguage] : gs_a_szDreamcastOff[lLanguage];
+    if ((p_stSetting = fn_p_stSettingOfText(hText)) != NULL)
+        return fn_szSettingText(p_stSetting, lLanguage);
+    if (hText == GAM_C_hDisplayTitle)
+        return gs_a_szDisplayTitle[lLanguage];
     if (hText == GAM_C_hGraphicsTitle)
         return gs_a_szGraphicsTitle[lLanguage];
     if (hText == GAM_C_hLightingTitle)
         return gs_a_szLightingTitle[lLanguage];
-    if (hText == GAM_C_hGraphicsAnisotropy || hText == GAM_C_hGraphicsAntiAliasing)
-    {
-        char szValue[16];
-        char *szText = (hText == GAM_C_hGraphicsAnisotropy) ? gs_szAnisotropyText : gs_szAntiAliasingText;
-        char *szFormat = (hText == GAM_C_hGraphicsAnisotropy) ? gs_a_szAnisotropy[lLanguage]
-                                                              : gs_a_szAntiAliasing[lLanguage];
-        long lValue = fn_lFactorInEffect((hText == GAM_C_hGraphicsAnisotropy) ? GLD_PC_C_lQualityAnisotropy
-                                                                               : GLD_PC_C_lQualityAntiAliasing);
-
-        if (lValue <= 1)
-            sprintf(szText, szFormat, gs_a_szFactorOff[lLanguage]);
-        else
-        {
-            sprintf(szValue, "%ldX", lValue);
-            sprintf(szText, szFormat, szValue);
-        }
-        return szText;
-    }
-    if (hText == GAM_C_hGraphicsToneMap || hText == GAM_C_hGraphicsPixelLighting)
-    {
-        /* the on/off settings (HDR, per-pixel lighting): on only where the bound driver can
-           draw it */
-        ACP_tdxBool bToneMap = (ACP_tdxBool)(hText == GAM_C_hGraphicsToneMap);
-        char *szText = bToneMap ? gs_szToneMapText : gs_szPixelLightingText;
-        ACP_tdxBool bOn = (bToneMap ? fn_bToneMap() : fn_bPixelLighting())
-                          && GLD_PC_lGetQuality(bToneMap ? GLD_PC_C_lQualityToneMap : GLD_PC_C_lQualityPixelLighting) == 1;
-
-        sprintf(szText, bToneMap ? gs_a_szToneMap[lLanguage] : gs_a_szPixelLighting[lLanguage],
-                bOn ? gs_a_szSettingOn[lLanguage] : gs_a_szFactorOff[lLanguage]);
-        return szText;
-    }
-    {
-        long lSetting;
-
-        for (lSetting = 0; lSetting < C_lNbRayTraced; lSetting++)
-        {
-            tdstRayTracedSetting *p_stSetting = &gs_a_stRayTraced[lSetting];
-
-            if (hText == p_stSetting->hText)
-            {
-                ACP_tdxBool bOn = (p_stSetting->lQuality == GLD_PC_C_lQualityShadows ? fn_bShadows()
-                                                                                      : fn_bRayTraced(p_stSetting->lQuality))
-                                  && GLD_PC_lGetQuality(p_stSetting->lQuality) == 1;
-
-                sprintf(p_stSetting->szText, p_stSetting->a_szText[lLanguage],
-                        bOn ? gs_a_szSettingOn[lLanguage] : gs_a_szFactorOff[lLanguage]);
-                return p_stSetting->szText;
-            }
-        }
-    }
-    if (hText == GAM_C_hLightingSceneryLights)
-    {
-        /* every driver: the scenery's lights go through the engine's light pipeline */
-        sprintf(gs_szSceneryLightsText, gs_a_szSceneryLights[lLanguage],
-                GLD_PC_lGetQuality(GLD_PC_C_lQualitySceneryLights) == 1 ? gs_a_szSettingOn[lLanguage]
-                                                                         : gs_a_szFactorOff[lLanguage]);
-        return gs_szSceneryLightsText;
-    }
-    if (hText == GAM_C_hGraphicsRenderScale)
-    {
-        char szValue[16];
-        long lValue = fn_lRenderScaleInEffect();
-
-        /* a factor of the window's size, as the anisotropy's: 0.5X ... 2X */
-        if (lValue % 100 == 0)
-            sprintf(szValue, "%ldX", lValue / 100);
-        else
-            sprintf(szValue, "%ld.%ldX", lValue / 100, (lValue % 100) % 10 == 0 ? (lValue % 100) / 10 : lValue % 100);
-        sprintf(gs_szRenderScaleText, gs_a_szRenderScale[lLanguage], szValue);
-        return gs_szRenderScaleText;
-    }
+    if (hText == GAM_C_hEffectsTitle)
+        return gs_a_szEffectsTitle[lLanguage];
     if (hText == GAM_C_hPadButtonsTitle)
         return gs_a_szPadButtonsTitle[lLanguage];
     if (hText >= GAM_C_hFirstPadButton && hText < GAM_C_hFirstPadButton + GAM_C_lNbPadButtonLines)
@@ -653,253 +999,7 @@ char *GAM_fn_szGetAdvancedSettingsText(long hText)
         sprintf(gs_a_szPadButtonText[lLine], gs_a_a_szPadAction[lLine][lLanguage], IPT_fn_szGetPadBindName(lLine));
         return gs_a_szPadButtonText[lLine];
     }
-    if (hText == GAM_C_hAdvancedSettingsHighFps)
-        return GLI_PC_fn_lGetHighFrameRate() ? gs_a_szHighFpsOn[lLanguage] : gs_a_szHighFpsOff[lLanguage];
-    if (hText == GAM_C_hAdvancedSettingsInterpolation)
-        return HIE_fn_bIsBlendOn() ? gs_a_szInterpolationOn[lLanguage] : gs_a_szInterpolationOff[lLanguage];
-    if (hText == GAM_C_hAdvancedSettingsVSync)
-    {
-        if (GLD_PC_lGetVerticalSync() == GLD_PC_C_lVerticalSyncLowLatency)
-            return gs_a_szVSyncLowLatency[lLanguage];
-        return GLD_PC_lGetVerticalSync() ? gs_a_szVSyncOn[lLanguage] : gs_a_szVSyncOff[lLanguage];
-    }
-    if (hText == GAM_C_hAdvancedSettingsFrameLimit)
-    {
-        char szValue[16];
-
-        if (GLD_PC_lGetFrameLimit() == 0)
-            sprintf(gs_szFrameLimitText, gs_a_szFrameLimit[lLanguage], gs_a_szUnlimited[lLanguage]);
-        else
-        {
-            sprintf(szValue, "%ld", GLD_PC_lGetFrameLimit());
-            sprintf(gs_szFrameLimitText, gs_a_szFrameLimit[lLanguage], szValue);
-        }
-        return gs_szFrameLimitText;
-    }
     return gs_a_szTitle[lLanguage];
-}
-
-/*----------------------------------------------------------------------------------------*/
-static ACP_tdxBool fn_bDreamcastDataPresent(void)
-{
-    FILE *p_stFile = fopen(C_szDreamcastFix, "rb");
-
-    if (p_stFile == NULL)
-        return FALSE;
-    fclose(p_stFile);
-    return TRUE;
-}
-
-static void fn_vReadDreamcastLevels(void)
-{
-    char szValue[8];
-
-    szValue[0] = '\0';
-    GAM_fn_vReadStringInUbiIniFile(C_szIniSection, GAM_C_szIniDreamcastLevels, sizeof(szValue), szValue);
-    gs_bDreamcastLevels = (ACP_tdxBool)(strcmp(szValue, "1") == 0);
-}
-
-/* The ratio is taken when a viewport's camera is adjusted: every frame for the cameras the
-   camera management drives, only at their creation for the main and fix viewports of a level
-   without them (the Menu). A change adjusts those two again, as a change of the viewport size
-   does (GAM_fn_vActualizeAllGameViewportSize). */
-static void fn_vSetWidescreen(long lWidescreen)
-{
-    if ((lWidescreen != 0) == (GLI_fn_lGetWidescreen() != 0))
-        return;
-    GLI_fn_vSetWidescreen(lWidescreen);
-    GAM_fn_vActualizeAllGameViewportSize();
-}
-
-static void fn_vReadWidescreen(void)
-{
-    char szValue[8];
-
-    szValue[0] = '\0';
-    GAM_fn_vReadStringInUbiIniFile(C_szIniSection, GAM_C_szIniWidescreen, sizeof(szValue), szValue);
-    fn_vSetWidescreen(strcmp(szValue, "0") != 0);
-}
-
-static void fn_vReadRumble(void)
-{
-    char szValue[8];
-
-    szValue[0] = '\0';
-    GAM_fn_vReadStringInUbiIniFile(C_szIniSection, GAM_C_szIniRumble, sizeof(szValue), szValue);
-    GAM_fn_vSetRumble(strcmp(szValue, "0") != 0);
-}
-
-/* The renderer's quality settings (GLI/DevQual.c): a value the key does not hold keeps the
-   original's */
-static void fn_vReadQuality(void)
-{
-    char szValue[8];
-    long lValue;
-
-    szValue[0] = '\0';
-    GAM_fn_vReadStringInUbiIniFile(C_szIniSection, GAM_C_szIniAnisotropy, sizeof(szValue), szValue);
-    lValue = atol(szValue);
-    GLD_PC_vSetQuality(GLD_PC_C_lQualityAnisotropy,
-                       (lValue == 2 || lValue == 4 || lValue == 8 || lValue == 16) ? lValue : 1);
-    szValue[0] = '\0';
-    GAM_fn_vReadStringInUbiIniFile(C_szIniSection, GAM_C_szIniRenderScale, sizeof(szValue), szValue);
-    lValue = atol(szValue);
-    GLD_PC_vSetQuality(GLD_PC_C_lQualityRenderScale,
-                       (lValue == 50 || lValue == 75 || lValue == 150 || lValue == 200) ? lValue : 100);
-    szValue[0] = '\0';
-    GAM_fn_vReadStringInUbiIniFile(C_szIniSection, GAM_C_szIniAntiAliasing, sizeof(szValue), szValue);
-    lValue = atol(szValue);
-    GLD_PC_vSetQuality(GLD_PC_C_lQualityAntiAliasing, (lValue == 2 || lValue == 4 || lValue == 8) ? lValue : 1);
-    szValue[0] = '\0';
-    GAM_fn_vReadStringInUbiIniFile(C_szIniSection, GAM_C_szIniToneMap, sizeof(szValue), szValue);
-    GLD_PC_vSetQuality(GLD_PC_C_lQualityToneMap, (atol(szValue) == 1) ? 1 : 0);
-    szValue[0] = '\0';
-    GAM_fn_vReadStringInUbiIniFile(C_szIniSection, GAM_C_szIniPixelLighting, sizeof(szValue), szValue);
-    GLD_PC_vSetQuality(GLD_PC_C_lQualityPixelLighting, (atol(szValue) == 1) ? 1 : 0);
-    szValue[0] = '\0';
-    GAM_fn_vReadStringInUbiIniFile(C_szIniSection, GAM_C_szIniShadows, sizeof(szValue), szValue);
-    GLD_PC_vSetQuality(GLD_PC_C_lQualityShadows, (atol(szValue) == 1) ? 1 : 0);
-    SHW_fn_vSetLevelOfQualityOfShadows((atol(szValue) == 1) ? SHW_C_xHighQualityShadow : SHW_C_xLowQualityShadow);
-    szValue[0] = '\0';
-    GAM_fn_vReadStringInUbiIniFile(C_szIniSection, GAM_C_szIniAmbientOcclusion, sizeof(szValue), szValue);
-    GLD_PC_vSetQuality(GLD_PC_C_lQualityAmbientOcclusion, (atol(szValue) == 1) ? 1 : 0);
-    szValue[0] = '\0';
-    GAM_fn_vReadStringInUbiIniFile(C_szIniSection, GAM_C_szIniGlobalIllumination, sizeof(szValue), szValue);
-    GLD_PC_vSetQuality(GLD_PC_C_lQualityGlobalIllumination, (atol(szValue) == 1) ? 1 : 0);
-    szValue[0] = '\0';
-    GAM_fn_vReadStringInUbiIniFile(C_szIniSection, GAM_C_szIniSceneryLights, sizeof(szValue), szValue);
-    GLD_PC_vSetQuality(GLD_PC_C_lQualitySceneryLights, (atol(szValue) == 1) ? 1 : 0);
-    szValue[0] = '\0';
-    GAM_fn_vReadStringInUbiIniFile(C_szIniSection, GAM_C_szIniMovingLights, sizeof(szValue), szValue);
-    GLD_PC_vSetQuality(GLD_PC_C_lQualityMovingLights, (atol(szValue) == 1) ? 1 : 0);
-    szValue[0] = '\0';
-    GAM_fn_vReadStringInUbiIniFile(C_szIniSection, GAM_C_szIniBloom, sizeof(szValue), szValue);
-    GLD_PC_vSetQuality(GLD_PC_C_lQualityBloom, (atol(szValue) == 1) ? 1 : 0);
-}
-
-/* The render scale the bound driver draws with: the setting, at most the driver's limit */
-static long fn_lRenderScaleInEffect(void)
-{
-    long lValue = GLD_PC_lGetQuality(GLD_PC_C_lQualityRenderScale);
-    long lLimit = GLD_PC_lGetQualityLimit(GLD_PC_C_lQualityRenderScale);
-
-    return (lLimit <= 100) ? 100 : (lValue > lLimit) ? lLimit : lValue;
-}
-
-/* The render scale entry: active while the bound driver draws at another size than the
-   window's */
-static ACP_tdxBool fn_bRenderScale(void)
-{
-    return (ACP_tdxBool)(GLD_PC_lGetQualityLimit(GLD_PC_C_lQualityRenderScale) > 100);
-}
-
-/* A factor setting (anisotropy, anti-aliasing) the bound driver works with: the setting, at
-   most the driver's limit */
-static long fn_lFactorInEffect(long lQuality)
-{
-    long lValue = GLD_PC_lGetQuality(lQuality);
-    long lLimit = GLD_PC_lGetQualityLimit(lQuality);
-
-    return (lValue > lLimit) ? ((lLimit > 1) ? lLimit : 1) : lValue;
-}
-
-/* The anisotropy entry: active while the bound driver filters with more than 1 */
-static ACP_tdxBool fn_bAnisotropy(void)
-{
-    return (ACP_tdxBool)(GLD_PC_lGetQualityLimit(GLD_PC_C_lQualityAnisotropy) > 1);
-}
-
-/* The HDR entry: active while the bound driver can draw with more range and tone map */
-static ACP_tdxBool fn_bToneMap(void)
-{
-    return (ACP_tdxBool)(GLD_PC_lGetQualityLimit(GLD_PC_C_lQualityToneMap) >= 1);
-}
-
-/* The per-pixel lighting entry: active while the bound driver lights in its hardware branch
-   (GLI/GLI_hwdrv.c: built with the wide level loader, bound from a driver that offers it) */
-static ACP_tdxBool fn_bPixelLighting(void)
-{
-#ifdef RAYMAN2_WIDE_LEVELS
-    return (ACP_tdxBool)(GLD_PC_lGetQualityLimit(GLD_PC_C_lQualityPixelLighting) >= 1 && GLI_fn_lIsHardwareDriver());
-#else /* RAYMAN2_WIDE_LEVELS */
-    return FALSE;
-#endif /* RAYMAN2_WIDE_LEVELS */
-}
-
-/* A ray-traced setting's entry (gs_a_stRayTraced): active while the bound driver lights per
-   pixel (the setting on) and casts rays (its limit: it made the ray-traced shader) */
-static ACP_tdxBool fn_bRayTraced(long lQuality)
-{
-    return (ACP_tdxBool)(fn_bPixelLighting() && GLD_PC_lGetQuality(GLD_PC_C_lQualityPixelLighting) == 1
-                         && GLD_PC_lGetQualityLimit(lQuality) >= 1);
-}
-
-/* The shadows entry: active while the bound driver draws them (its limit, which it gives again
-   as what it can draw changes: the Vulkan driver's ray-traced shadows need per-pixel lighting) */
-static ACP_tdxBool fn_bShadows(void)
-{
-#ifdef RAYMAN2_WIDE_LEVELS
-    return (ACP_tdxBool)(GLD_PC_lGetQualityLimit(GLD_PC_C_lQualityShadows) >= 1 && GLI_fn_lIsHardwareDriver());
-#else /* RAYMAN2_WIDE_LEVELS */
-    return FALSE;
-#endif /* RAYMAN2_WIDE_LEVELS */
-}
-
-/* The ambient occlusion entry */
-static ACP_tdxBool fn_bAmbientOcclusion(void)
-{
-    return fn_bRayTraced(GLD_PC_C_lQualityAmbientOcclusion);
-}
-
-/* The global illumination entry */
-static ACP_tdxBool fn_bGlobalIllumination(void)
-{
-    return fn_bRayTraced(GLD_PC_C_lQualityGlobalIllumination);
-}
-
-/* The anti-aliasing entry: active while the bound driver draws with more than 1 sample */
-static ACP_tdxBool fn_bAntiAliasing(void)
-{
-    return (ACP_tdxBool)(GLD_PC_lGetQualityLimit(GLD_PC_C_lQualityAntiAliasing) > 1);
-}
-
-static void fn_vReadVSync(void)
-{
-    char szValue[8];
-
-    szValue[0] = '\0';
-    GAM_fn_vReadStringInUbiIniFile(C_szIniSection, GAM_C_szIniHighFrameRate, sizeof(szValue), szValue);
-    GLI_PC_fn_vSetHighFrameRate(strcmp(szValue, "0") != 0);
-    szValue[0] = '\0';
-    GAM_fn_vReadStringInUbiIniFile(C_szIniSection, GAM_C_szIniInterpolation, sizeof(szValue), szValue);
-    HIE_fn_vSetBlendOn((ACP_tdxBool)(strcmp(szValue, "0") != 0));
-    szValue[0] = '\0';
-    GAM_fn_vReadStringInUbiIniFile(C_szIniSection, GAM_C_szIniVSync, sizeof(szValue), szValue);
-    GLD_PC_vSetVerticalSync((strcmp(szValue, "0") == 0) ? 0
-                            : (atol(szValue) == GLD_PC_C_lVerticalSyncLowLatency) ? GLD_PC_C_lVerticalSyncLowLatency : 1);
-    szValue[0] = '\0';
-    GAM_fn_vReadStringInUbiIniFile(C_szIniSection, GAM_C_szIniFrameLimit, sizeof(szValue), szValue);
-    GLD_PC_vSetFrameLimit(atol(szValue));
-}
-
-/* The parent of the vertical sync and the frame limit: they act only with the fixed step on */
-static ACP_tdxBool fn_bHighFrameRate(void)
-{
-    return (ACP_tdxBool)(GLI_PC_fn_lGetHighFrameRate() != 0);
-}
-
-/* The next value of the frame limit entry: the first listed above the current one, after
-   the last no limit */
-static long fn_lNextFrameLimit(long lCurrent)
-{
-    long l;
-
-    for (l = 1; l < C_lNbFrameLimits; l++)
-    {
-        if (gs_a_lFrameLimits[l] > lCurrent)
-            return gs_a_lFrameLimits[l];
-    }
-    return 0;
 }
 
 /* Entry lEntry's line (1 the first) on a page of lNbEntries */
@@ -915,23 +1015,65 @@ static long fn_lEntryLine(long lNbEntries, long lEntry)
     return lFirst + (lEntry - 1) * C_lEntryLineStepDense;
 }
 
-/* Entry lEntry's state: inactive while its parent setting is off */
+/* Entry lEntry's state: a setting's inactive while it cannot be used */
 static long fn_lEntryState(const tdstPage *p_stPage, long lEntry)
 {
-    const tdstPageEntry *p_stEntry = &p_stPage->a_stEntries[lEntry - 1];
+    const tdstSetting *p_stSetting = fn_p_stSettingOfText(p_stPage->a_stEntries[lEntry - 1].hText);
 
-    if (p_stEntry->p_fn_bActive != NULL && !p_stEntry->p_fn_bActive())
+    if (p_stSetting != NULL && !fn_bSettingAvailable(p_stSetting))
         return C_lStateInactive;
     return C_lStateNormal;
 }
 
-/* The entry states of every copied setup, from the settings as they are now */
+/* Entry lEntry's action */
+static char *fn_szEntryAction(const tdstPage *p_stPage, long lEntry)
+{
+    const tdstPageEntry *p_stEntry = &p_stPage->a_stEntries[lEntry - 1];
+    const tdstSetting *p_stSetting = fn_p_stSettingOfText(p_stEntry->hText);
+
+    return (p_stSetting != NULL) ? p_stSetting->szAction : p_stEntry->szAction;
+}
+
+/* The entry a page opens on: the first that is not inactive */
+static long fn_lFirstActiveEntry(const tdstPage *p_stPage)
+{
+    long lEntry;
+
+    for (lEntry = 1; lEntry <= p_stPage->lNbEntries; lEntry++)
+    {
+        if (fn_lEntryState(p_stPage, lEntry) != C_lStateInactive)
+            return lEntry;
+    }
+    return 1;
+}
+
+/* The entry states of every copied setup and the entries the pages open on, from the settings
+   as they are now */
 static void fn_vWriteEntryStates(void)
 {
     long l;
 
+    for (l = 0; l < C_lNbSettings; l++)
+        gs_a_stSettings[l].bInactive = (ACP_tdxBool)!fn_bSettingAvailable(&gs_a_stSettings[l]);
+    for (l = 0; l < gs_lNbCursorNodes; l++)
+        gs_a_p_stCursorNode[l]->uParam.lValue = fn_lFirstActiveEntry(gs_a_p_stCursorPage[l]);
     for (l = 0; l < gs_lNbStateNodes; l++)
         gs_a_p_stStateNode[l]->uParam.lValue = fn_lEntryState(gs_a_p_stStatePage[l], gs_a_lStateEntry[l]);
+}
+
+/* Whether the action opens a page from the Port Options page */
+static ACP_tdxBool fn_bOpensPage(const char *szAction)
+{
+    long lEntry;
+
+    for (lEntry = 0; lEntry < gs_stPortOptions.lNbEntries; lEntry++)
+    {
+        const tdstPageEntry *p_stEntry = &gs_stPortOptions.a_stEntries[lEntry];
+
+        if (p_stEntry->p_stSubPage != NULL && strcmp(p_stEntry->szAction, szAction) == 0)
+            return TRUE;
+    }
+    return FALSE;
 }
 
 /*----------------------------------------------------------------------------------------*/
@@ -944,165 +1086,34 @@ tdstNodeInterpret *__cdecl fn_p_stAdvancedSettingsProcedure(
     tdstGetSetParam    stParam;
     tdstNodeInterpret *p_stNext = fn_p_stEvalTree(p_SuperObjPerso, p_stTree, &stParam);
     char                 *szString = fn_szGetStringFromTextOrStringParam(&stParam);
+    const tdstSetting    *p_stSetting;
 
-    if (szString != NULL && (strcmp(szString, C_szActionGraphics) == 0 || strcmp(szString, C_szActionLighting) == 0))
+    if (szString != NULL && fn_bOpensPage(szString))
     {
+#ifdef USE_GLI_VK
+        if (strcmp(szString, C_szActionGraphics) == 0)
+            fn_vTestVulkan();
+#endif /* USE_GLI_VK */
         /* the page opens in the confirm rule's setup */
         fn_vWriteEntryStates();
         return p_stNext;
     }
-    if (szString != NULL
-        && (strcmp(szString, C_szActionAnisotropy) == 0 || strcmp(szString, C_szActionAntiAliasing) == 0))
+    if (szString != NULL && (p_stSetting = fn_p_stSettingOfAction(szString)) != NULL)
     {
-        long lQuality = (strcmp(szString, C_szActionAnisotropy) == 0) ? GLD_PC_C_lQualityAnisotropy
-                                                                       : GLD_PC_C_lQualityAntiAliasing;
-        char szValue[16];
-        long lValue = fn_lFactorInEffect(lQuality) * 2;
-
-        /* 2x, 4x up to the driver's limit, then off; the driver takes it at its next frame */
-        if (lValue > GLD_PC_lGetQualityLimit(lQuality))
-            lValue = 1;
-        GLD_PC_vSetQuality(lQuality, lValue);
-        sprintf(szValue, "%ld", lValue);
-        GAM_fn_vWriteStringInUbiIniFile(C_szIniSection, (lQuality == GLD_PC_C_lQualityAnisotropy) ? GAM_C_szIniAnisotropy
-                                                                                            : GAM_C_szIniAntiAliasing,
-                                  szValue);
+        fn_vPressSetting(p_stSetting);
         fn_vWriteEntryStates();
         return p_stNext;
     }
-    if (szString != NULL
-        && (strcmp(szString, C_szActionToneMap) == 0 || strcmp(szString, C_szActionPixelLighting) == 0))
+#ifdef USE_GLI_VK
+    if (szString != NULL && strcmp(szString, C_szActionRendererRefresh) == 0)
     {
-        ACP_tdxBool bToneMap = (ACP_tdxBool)(strcmp(szString, C_szActionToneMap) == 0);
-        long lQuality = bToneMap ? GLD_PC_C_lQualityToneMap : GLD_PC_C_lQualityPixelLighting;
-        long lValue = (GLD_PC_lGetQuality(lQuality) == 1) ? 0 : 1;
-
-        /* on and off; the driver takes it at its next frame */
-        GLD_PC_vSetQuality(lQuality, lValue);
-        GAM_fn_vWriteStringInUbiIniFile(C_szIniSection, bToneMap ? GAM_C_szIniToneMap : GAM_C_szIniPixelLighting,
-                                  lValue ? "1" : "0");
+        if (!fn_bRendererChanged())
+            return fn_p_stSwapNextParameter(p_stNext);
+        /* the new driver has given its limits: the page's setup after the call draws them */
         fn_vWriteEntryStates();
         return p_stNext;
     }
-    if (szString != NULL)
-    {
-        long lSetting;
-
-        for (lSetting = 0; lSetting < C_lNbRayTraced; lSetting++)
-        {
-            tdstRayTracedSetting *p_stSetting = &gs_a_stRayTraced[lSetting];
-
-            if (strcmp(szString, p_stSetting->szAction) == 0)
-            {
-                long lValue = (GLD_PC_lGetQuality(p_stSetting->lQuality) == 1) ? 0 : 1;
-
-                /* on and off; the driver takes it at its next frame */
-                GLD_PC_vSetQuality(p_stSetting->lQuality, lValue);
-                if (p_stSetting->lQuality == GLD_PC_C_lQualityShadows)
-                {
-                    SHW_fn_vSetLevelOfQualityOfShadows(lValue ? SHW_C_xHighQualityShadow : SHW_C_xLowQualityShadow);
-                }
-                GAM_fn_vWriteStringInUbiIniFile(C_szIniSection, p_stSetting->szIniKey, lValue ? "1" : "0");
-                fn_vWriteEntryStates();
-                return p_stNext;
-            }
-        }
-    }
-    if (szString != NULL && strcmp(szString, C_szActionSceneryLights) == 0)
-    {
-        long lValue = (GLD_PC_lGetQuality(GLD_PC_C_lQualitySceneryLights) == 1) ? 0 : 1;
-
-        /* on and off; the sectors take it at their next draw (SCT/Specif/SectLgt.c) */
-        GLD_PC_vSetQuality(GLD_PC_C_lQualitySceneryLights, lValue);
-        GAM_fn_vWriteStringInUbiIniFile(C_szIniSection, GAM_C_szIniSceneryLights, lValue ? "1" : "0");
-        fn_vWriteEntryStates();
-        return p_stNext;
-    }
-    if (szString != NULL && strcmp(szString, C_szActionRenderScale) == 0)
-    {
-        static const long a_lScale[] = { 100, 150, 200, 50, 75 };
-        char szValue[16];
-        long lValue = fn_lRenderScaleInEffect(), i;
-
-        /* 1X, 1.5X, 2X up to the driver's limit, then 0.5X, 0.75X; the driver takes it at its
-           next frame */
-        for (i = 0; i < 5 && a_lScale[i] != lValue; i++)
-            ;
-        do
-            i = (i + 1) % 5;
-        while (a_lScale[i] > GLD_PC_lGetQualityLimit(GLD_PC_C_lQualityRenderScale));
-        GLD_PC_vSetQuality(GLD_PC_C_lQualityRenderScale, a_lScale[i]);
-        sprintf(szValue, "%ld", a_lScale[i]);
-        GAM_fn_vWriteStringInUbiIniFile(C_szIniSection, GAM_C_szIniRenderScale, szValue);
-        fn_vWriteEntryStates();
-        return p_stNext;
-    }
-    if (szString != NULL && strcmp(szString, C_szActionDreamcast) == 0)
-    {
-        if (fn_bDreamcastDataPresent())
-        {
-            gs_bDreamcastLevels = (ACP_tdxBool)!gs_bDreamcastLevels;
-            GAM_fn_vWriteStringInUbiIniFile(C_szIniSection, GAM_C_szIniDreamcastLevels, gs_bDreamcastLevels ? "1" : "0");
-        }
-        fn_vWriteEntryStates();
-        return p_stNext;
-    }
-    if (szString != NULL && strcmp(szString, C_szActionWidescreen) == 0)
-    {
-        fn_vSetWidescreen(!GLI_fn_lGetWidescreen());
-        GAM_fn_vWriteStringInUbiIniFile(C_szIniSection, GAM_C_szIniWidescreen, GLI_fn_lGetWidescreen() ? "1" : "0");
-        fn_vWriteEntryStates();
-        return p_stNext;
-    }
-    if (szString != NULL && strcmp(szString, C_szActionRumble) == 0)
-    {
-        GAM_fn_vSetRumble(!GAM_fn_lGetRumble());
-        GAM_fn_vWriteStringInUbiIniFile(C_szIniSection, GAM_C_szIniRumble, GAM_fn_lGetRumble() ? "1" : "0");
-        fn_vWriteEntryStates();
-        return p_stNext;
-    }
-    if (szString != NULL && strcmp(szString, C_szActionHighFps) == 0)
-    {
-        /* the frame length changes at once (GLI/Init_Gli.c) */
-        GLI_PC_fn_vSetHighFrameRate(!GLI_PC_fn_lGetHighFrameRate());
-        GAM_fn_vWriteStringInUbiIniFile(C_szIniSection, GAM_C_szIniHighFrameRate, GLI_PC_fn_lGetHighFrameRate() ? "1" : "0");
-        fn_vWriteEntryStates();
-        return p_stNext;
-    }
-    if (szString != NULL && strcmp(szString, C_szActionInterpolation) == 0)
-    {
-        HIE_fn_vSetBlendOn((ACP_tdxBool)!HIE_fn_bIsBlendOn());
-        GAM_fn_vWriteStringInUbiIniFile(C_szIniSection, GAM_C_szIniInterpolation, HIE_fn_bIsBlendOn() ? "1" : "0");
-        fn_vWriteEntryStates();
-        return p_stNext;
-    }
-    if (szString != NULL && strcmp(szString, C_szActionVSync) == 0)
-    {
-        char szValue[16];
-
-        /* on, low latency, off, on: the driver asks at each flip, the change holds from the
-           next frame on */
-        if (GLD_PC_lGetVerticalSync() == 0)
-            GLD_PC_vSetVerticalSync(1);
-        else if (GLD_PC_lGetVerticalSync() == 1)
-            GLD_PC_vSetVerticalSync(GLD_PC_C_lVerticalSyncLowLatency);
-        else
-            GLD_PC_vSetVerticalSync(0);
-        sprintf(szValue, "%ld", GLD_PC_lGetVerticalSync());
-        GAM_fn_vWriteStringInUbiIniFile(C_szIniSection, GAM_C_szIniVSync, szValue);
-        fn_vWriteEntryStates();
-        return p_stNext;
-    }
-    if (szString != NULL && strcmp(szString, C_szActionFrameLimit) == 0)
-    {
-        char szValue[16];
-
-        GLD_PC_vSetFrameLimit(fn_lNextFrameLimit(GLD_PC_lGetFrameLimit()));
-        sprintf(szValue, "%ld", GLD_PC_lGetFrameLimit());
-        GAM_fn_vWriteStringInUbiIniFile(C_szIniSection, GAM_C_szIniFrameLimit, szValue);
-        fn_vWriteEntryStates();
-        return p_stNext;
-    }
+#endif /* USE_GLI_VK */
     if (szString != NULL && strcmp(szString, C_szActionPadRefresh) == 0)
     {
         long lWas = gs_lPadBindWaitSeen;
@@ -1125,8 +1136,8 @@ tdstNodeInterpret *__cdecl fn_p_stAdvancedSettingsProcedure(
 /*----------------------------------------------------------------------------------------*/
 /* Trees */
 
-/* four pages with their behaviours and camera rules, the trees they are entered from */
-static tdstNodeInterpret *gs_a_p_stAllocated[4 * (C_lMaxPatchedTrees + C_lMaxPageRules + 1)];
+/* the pages with their behaviours and camera rules, the trees they are entered from */
+static tdstNodeInterpret *gs_a_p_stAllocated[C_lNbPages * (C_lMaxPatchedTrees + C_lMaxPageRules + 1)];
 static long gs_lNbAllocated;
 
 static tdstNodeInterpret *fn_p_stNewTree(long lNbNodes)
@@ -1146,6 +1157,7 @@ static void fn_vFreeTrees(void)
     while (gs_lNbAllocated > 0)
         free(gs_a_p_stAllocated[--gs_lNbAllocated]);
     gs_lNbStateNodes = 0;
+    gs_lNbCursorNodes = 0;
 }
 
 /* FIX(BUGS.md#48): what the patch replaces in the models, put back when the level ends
@@ -1167,7 +1179,7 @@ typedef struct tdstPatchedComport_
 /* a replaced rule has a tree of its own; one camera rule per page with a behaviour */
 static tdstPatchedRule gs_a_stPatchedRule[sizeof(gs_a_p_stAllocated) / sizeof(gs_a_p_stAllocated[0])];
 static long gs_lNbPatchedRules;
-static tdstPatchedComport gs_a_stPatchedComport[4];
+static tdstPatchedComport gs_a_stPatchedComport[C_lNbPages];
 static long gs_lNbPatchedComports;
 
 /* The model's rule gets the tree p_stNew; without room to note the original it keeps its own */
@@ -1423,6 +1435,24 @@ static void fn_vKeepEntryStates(const tdstPage *p_stPage, tdstNodeInterpret *p_s
             gs_a_p_stStateNode[gs_lNbStateNodes] = &p_stNodes[l + 4];
             gs_a_p_stStatePage[gs_lNbStateNodes] = p_stPage;
             gs_a_lStateEntry[gs_lNbStateNodes++] = p_stNodes[l + 3].uParam.lValue;
+        }
+    }
+}
+
+/* The statements "<selected entry> := constant" of a setup that opens a page, kept the same way */
+static void fn_vKeepCursor(const tdstPage *p_stPage, tdstNodeInterpret *p_stNodes, long lNb)
+{
+    long l;
+
+    for (l = 0; l + 2 < lNb && gs_lNbCursorNodes < C_lMaxCursorNodes; l++)
+    {
+        if (p_stNodes[l].eType == E_ti_Operator && M_eOperatorIdInterpret(&p_stNodes[l]) == C_ulOperatorAffect
+            && p_stNodes[l + 1].eType == E_ti_DsgVarRef && (unsigned long)M_lDsgVarIdInterpret(&p_stNodes[l + 1]) == gs_ulDsgSelected
+            && p_stNodes[l + 2].eType == E_ti_Constant
+            && p_stNodes[l + 1].ucDepth == p_stNodes[l].ucDepth + 1 && p_stNodes[l + 2].ucDepth == p_stNodes[l].ucDepth + 1)
+        {
+            gs_a_p_stCursorNode[gs_lNbCursorNodes] = &p_stNodes[l + 2];
+            gs_a_p_stCursorPage[gs_lNbCursorNodes++] = p_stPage;
         }
     }
 }
@@ -1699,28 +1729,21 @@ static ACP_tdxBool fn_bIsWayOut(tdstNodeInterpret *p_stTree, tdstComport *p_stFr
 }
 
 /*----------------------------------------------------------------------------------------*/
-/* A page opened by its entry on page p_stParent (the Graphics page from the Port Options
-   page, docs/PLAN.md "Vulkan renderer" VK3; the Lighting page from the Graphics page, V4d):
-   the options page's rules, its ways out (fn_bIsWayOut) made ways back to p_stParent with the
-   cursor on the page's entry, and the page's confirm rule. Made before p_stParent's confirm
+/* The page opened by entry lEntry of page p_stParent (docs/PLAN.md "Vulkan renderer" VK3): the
+   options page's rules, its ways out (fn_bIsWayOut) made ways back to p_stParent with the
+   cursor on that entry, and the page's confirm rule. Made before p_stParent's confirm
    rule: without the expected nodes the page has no behaviour, and its entry keeps
    p_stParent (fn_bAddConfirmRule). */
-static void fn_vPatchSubPage(tdstPage *p_stPage, tdstPage *p_stParent, tdstScriptAI *p_stIntell,
+static void fn_vPatchSubPage(tdstPage *p_stParent, long lEntry, tdstScriptAI *p_stIntell,
                              tdstComport *p_stOptions, unsigned char ucConfirmRule, tdstNodeInterpret *p_stConfirm,
                              long lBegin, tdstNodeInterpret *p_stSetup, long lSetup)
 {
+    tdstPage *p_stPage = p_stParent->a_stEntries[lEntry - 1].p_stSubPage;
     tdstNodeInterpret *p_stNew;
     unsigned char r, ucNbRules = 0;
-    long lEntry, lNb;
+    long lNb;
 
     p_stPage->stComport.ucNbRules = 0;
-    for (lEntry = 1; lEntry <= p_stParent->lNbEntries; lEntry++)
-    {
-        if (p_stParent->a_stEntries[lEntry - 1].p_stSubPage == p_stPage)
-            break;
-    }
-    if (lEntry > p_stParent->lNbEntries || p_stOptions->ucNbRules > C_lMaxPageRules)
-        return;
     p_stPage->stComport.p_stRules = p_stPage->a_stRules;
     p_stPage->stComport.p_stSchedule = NULL;
     for (r = 0; r < p_stOptions->ucNbRules; r++)
@@ -1750,6 +1773,10 @@ static void fn_vPatchSubPage(tdstPage *p_stPage, tdstPage *p_stParent, tdstScrip
         p_stPage->stComport.ucNbRules = 0;
         return;
     }
+#ifdef USE_GLI_VK
+    if (p_stPage == &gs_stGraphics)
+        fn_bAddConfirmRule(p_stPage, p_stConfirm, lBegin, p_stSetup, lSetup, p_stIntell, C_szActionRendererRefresh);
+#endif /* USE_GLI_VK */
     fn_bPatchCameraTarget(p_stPage, gp_stDynamicWorld, p_stOptions);
 }
 
@@ -1940,7 +1967,7 @@ static ACP_tdxBool fn_bAddConfirmRule(tdstPage *p_stPage, tdstNodeInterpret *p_s
                                       char *szRefresh)
 {
     long lChoice = (p_stPage->lNbEntries > 1) ? 5 : 0;
-    long lExtra = M_lPageExtraNodes(p_stPage), lEntry;
+    long lExtra = M_lPageExtraNodes(p_stPage), lEntry, lNb;
     long lWait = fn_lFindFrozenWait(p_stConfirm), lNbWait = 0;
     tdstNodeInterpret *p_stRule;
     unsigned char ucStatement = (unsigned char)(szRefresh != NULL ? p_stConfirm[0].ucDepth : p_stConfirm[3].ucDepth + 1);
@@ -1984,7 +2011,7 @@ static ACP_tdxBool fn_bAddConfirmRule(tdstPage *p_stPage, tdstNodeInterpret *p_s
         p_stRule[l].ucDepth = ucDepth;
         p_stRule[l + 1] = p_stRule[l];
         p_stRule[l + 1].eType = E_ti_String;
-        p_stRule[l + 1].uParam.szString = (szRefresh != NULL) ? szRefresh : p_stPage->a_stEntries[lEntry - 1].szAction;
+        p_stRule[l + 1].uParam.szString = (szRefresh != NULL) ? szRefresh : fn_szEntryAction(p_stPage, lEntry);
         p_stRule[l + 1].ucDepth = (unsigned char)(ucDepth + 1);
         l += 2;
         if (p_stTarget != p_stPage && lNbWait > 0)
@@ -1992,7 +2019,10 @@ static ACP_tdxBool fn_bAddConfirmRule(tdstPage *p_stPage, tdstNodeInterpret *p_s
             fn_vCopyNodes(p_stRule + l, p_stConfirm + lWait, lNbWait, (int)ucDepth - (int)p_stConfirm[lWait].ucDepth);
             l += lNbWait;
         }
-        l += fn_lCopyPageSetup(p_stTarget, p_stRule + l, p_stSetup, lSetup, ucDepth, p_stIntell, lSelected);
+        lNb = fn_lCopyPageSetup(p_stTarget, p_stRule + l, p_stSetup, lSetup, ucDepth, p_stIntell, lSelected);
+        if (p_stTarget != p_stPage)
+            fn_vKeepCursor(p_stTarget, p_stRule + l, lNb);
+        l += lNb;
     }
     p_stRule[l] = p_stConfirm[fn_lTreeLength(p_stConfirm) - 1];   /* end of tree */
     p_stPage->a_stRules[p_stPage->stComport.ucNbRules++].p_stNodeInterpret = p_stRule;
@@ -2005,7 +2035,7 @@ static void fn_vPatchMenuModel(tdstScriptAI *p_stIntell)
     tdstComport *p_stOptions;
     tdstNodeInterpret *p_stConfirm, *p_stSetup;
     unsigned char ucConfirmRule, r;
-    long lBegin, lEnd, lSetup, lNb, lWait, lNbWait;
+    long lBegin, lEnd, lSetup, lNb, lWait, lNbWait, lEntry;
     unsigned long c;
 
     /* more entries than the original's pages have room for: the entry stays the website */
@@ -2025,11 +2055,12 @@ static void fn_vPatchMenuModel(tdstScriptAI *p_stIntell)
         return;
     p_stSetup = p_stConfirm + lBegin;
     lSetup = lEnd - lBegin;
-    /* the pages opened from others, each before the page it is opened from */
-    fn_vPatchSubPage(&gs_stLighting, &gs_stGraphics, p_stIntell, p_stOptions, ucConfirmRule, p_stConfirm, lBegin,
-                     p_stSetup, lSetup);
-    fn_vPatchSubPage(&gs_stGraphics, &gs_stPortOptions, p_stIntell, p_stOptions, ucConfirmRule, p_stConfirm, lBegin,
-                     p_stSetup, lSetup);
+    /* the pages opened from this one, before its confirm rule */
+    for (lEntry = 1; lEntry <= p_stPage->lNbEntries; lEntry++)
+    {
+        if (p_stPage->a_stEntries[lEntry - 1].p_stSubPage != NULL)
+            fn_vPatchSubPage(p_stPage, lEntry, p_stIntell, p_stOptions, ucConfirmRule, p_stConfirm, lBegin, p_stSetup, lSetup);
+    }
 
     /* the page behaviour: the options page's other rules (its way back to the main menu),
        then: If <confirm> Then { 0x171 <action>; <page setup> } */
@@ -2133,11 +2164,7 @@ void GAM_fn_vAdvancedSettingsAfterLoad(void)
 {
     tdstScriptAI *p_stIntell;
 
-    fn_vReadDreamcastLevels();
-    fn_vReadWidescreen();
-    fn_vReadRumble();
-    fn_vReadVSync();
-    fn_vReadQuality();
+    fn_vReadSettings();
 #ifdef RAYMAN2_REGRESS
     /* the regression scenarios keep the original menu; R2_REGRESS_ADVSET=1 tests the page */
     if (REGRESS_fn_bActive() && (getenv("R2_REGRESS_ADVSET") == NULL || strcmp(getenv("R2_REGRESS_ADVSET"), "1") != 0))
@@ -2149,11 +2176,16 @@ void GAM_fn_vAdvancedSettingsAfterLoad(void)
 
 void GAM_fn_vAdvancedSettingsBeforeUnload(void)
 {
+    long lEntry;
+
     fn_vRestoreModels();
     /* an actor still in one of the pages finds no rule there until its behaviour is reset */
     gs_stPortOptions.stComport.ucNbRules = 0;
-    gs_stGraphics.stComport.ucNbRules = 0;
-    gs_stLighting.stComport.ucNbRules = 0;
+    for (lEntry = 0; lEntry < gs_stPortOptions.lNbEntries; lEntry++)
+    {
+        if (gs_stPortOptions.a_stEntries[lEntry].p_stSubPage != NULL)
+            gs_stPortOptions.a_stEntries[lEntry].p_stSubPage->stComport.ucNbRules = 0;
+    }
     gs_stPadButtons.stComport.ucNbRules = 0;
     fn_vFreeTrees();
 }

@@ -16,7 +16,8 @@ Install
 Started outside a game folder, it asks for the installed game folder once (a folder dialog) and
 remembers it. RecompLauncher installs it from the repository and passes the folder itself.
 
-Renderers: OpenGL 3.3 (the default) and Vulkan 1.3, both built into the exe. ubi.ini chooses:
+Renderers: OpenGL 3.3 (the default) and Vulkan 1.3, both built into the exe. Port Options, Graphics
+changes it in the game; ubi.ini chooses the one to start with:
 GLI_DllFile=GliGL3 or GLI_DllFile=GliVK (any other value is set to GliGL3 at the start).
 {renderer} A DLL\GliGL3vf.dll of an earlier version is not used any more and can be deleted.
 The display mode comes from GLI_Mode.
@@ -25,9 +26,10 @@ Settings and saves: Documents\UbiSoft\Rayman 2. The first start copies the game 
 options and saves there once. An empty file named portable.txt in the game folder keeps them in
 the game folder instead.
 
-Port Options (main menu): High FPS, VSync, FPS limit, Interpolation, Rumble, and the Graphics page
-(Widescreen, texture filtering, render scale, anti-aliasing, HDR, Lighting). Entries this build,
-renderer or graphics card cannot do are greyed out.
+Port Options (main menu): the pages Display (High FPS, VSync, FPS limit, Interpolation, Widescreen),
+Graphics (renderer, anisotropy, render scale, anti-aliasing, HDR), Lighting and Effects (bloom), then Rumble
+and Dreamcast levels. Entries the renderer or the graphics card cannot do are greyed out; what this build can never
+do is not listed.
 
 Gamepad (Xbox layout): A jump, X shoot, Y or LB+RB look, LB/RB and right stick camera, RT strafe,
 Start menu, d-pad or left stick move; menus A confirm, B back. Rebind the buttons in Options >
