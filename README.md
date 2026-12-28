@@ -34,10 +34,12 @@ You need your own copy of the game. This repository contains no game data and no
 
 **New since v0.8.0** (in the next release):
 
+- Fix: flickering shapes on the OpenGL renderer
 - Music no longer stops the picture on slow disks
 - Saving no longer stops the picture as long
 - Levels load faster from slow disks
 - Unknown resolution
+- Fix: moving objects shook with High FPS
 
 **In progress:**
 
