@@ -31,27 +31,15 @@ You need your own copy of the game. This repository contains no game data and no
 - Language screen only at the first start, released in v0.3.0
 - Gamepad hotplug, released in v0.6.0
 - Gamepad rumble, released in v0.6.0
-- Vulkan renderer: the original's look, transform and lighting on the GPU, released in v0.7.0
-- Original and modern apart: the lighting extras leave the original renderer
-
-**New since v0.8.0** (in the next release):
-
-- The original's look only, for now
-- Fix: flickering shapes on the OpenGL renderer
-- Music no longer stops the picture on slow disks
-- Saving no longer stops the picture as long
-- Levels load faster from slow disks
-- Unknown resolution
-- Fix: moving objects shook with High FPS
-- Fix: wrong colours on the back of a branch
 
 **In progress:**
 
 - Windows (32- and 64-bit) and Linux: builds released; all play identically (2026-12-25)
 - Loading without stutter: music, saving, level changes and the start done (2026-12-26); a test on a slow machine open
+- Vulkan renderer: GPU transform and lighting, physics for particles and debris, ray and path tracing: renderer, transform and lighting on the GPU, and ray-traced shadows, ambient occlusion and global illumination done (2026-12-25); physics and path tracing open
 - Reading the Dreamcast level files: inventory done (2026-11-29), loading open
 
-**Planned:** macOS; Homebrew ports (PSP, Wii U, the first Xbox); Modern renderer beside the original one: clustered lights, shadows, materials, probes, effects; Path traced renderer.
+**Planned:** macOS; Homebrew ports (PSP, Wii U, the first Xbox).
 
 Every change is measured with a regression harness (fixed input, engine state hashed every frame,
 compared against a baseline).
@@ -60,15 +48,15 @@ Details: [CHANGELOG.md](CHANGELOG.md). Next: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Install
 
-Latest release: **[v0.8.0](https://github.com/Torisutan/rayman2-pc-sdl/releases/tag/v0.8.0)**
-(2026-12-25): The new options menu: Port Options is sorted into pages, and the renderer, moving lights and bloom can now be set in the game. Settings and saves carry over. Older ones: [Releases](https://github.com/Torisutan/rayman2-pc-sdl/releases).
+Latest release: **[v0.8.1](https://github.com/Torisutan/rayman2-pc-sdl/releases/tag/v0.8.1)**
+(2026-12-28): Bugfixes: flickering and shaking things in the 64-bit versions, and shorter pauses while the game loads or saves. Settings and saves carry over. Older ones: [Releases](https://github.com/Torisutan/rayman2-pc-sdl/releases).
 
 | System | 64-bit | 32-bit |
 |---|---|---|
-| Windows | [`rayman2-pc-sdl-v0.8.0-win64.zip`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.0/rayman2-pc-sdl-v0.8.0-win64.zip) | [`rayman2-pc-sdl-v0.8.0-win32.zip`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.0/rayman2-pc-sdl-v0.8.0-win32.zip) |
-| Linux, any distribution | [`rayman2-pc-sdl-0.8.0-x86_64.AppImage`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.0/rayman2-pc-sdl-0.8.0-x86_64.AppImage) | [`rayman2-pc-sdl-0.8.0-i686.AppImage`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.0/rayman2-pc-sdl-0.8.0-i686.AppImage) |
-| Debian 13 / Ubuntu 26.04+ | [`rayman2-pc-sdl_0.8.0_amd64.deb`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.0/rayman2-pc-sdl_0.8.0_amd64.deb) | [`rayman2-pc-sdl_0.8.0_i386.deb`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.0/rayman2-pc-sdl_0.8.0_i386.deb) |
-| Linux, plain folder (start `AppRun`) | [`rayman2-pc-sdl-0.8.0-linux-x86_64.tar.xz`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.0/rayman2-pc-sdl-0.8.0-linux-x86_64.tar.xz) | [`rayman2-pc-sdl-0.8.0-linux-i686.tar.xz`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.0/rayman2-pc-sdl-0.8.0-linux-i686.tar.xz) |
+| Windows | [`rayman2-pc-sdl-v0.8.1-win64.zip`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.1/rayman2-pc-sdl-v0.8.1-win64.zip) | [`rayman2-pc-sdl-v0.8.1-win32.zip`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.1/rayman2-pc-sdl-v0.8.1-win32.zip) |
+| Linux, any distribution | [`rayman2-pc-sdl-0.8.1-x86_64.AppImage`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.1/rayman2-pc-sdl-0.8.1-x86_64.AppImage) | [`rayman2-pc-sdl-0.8.1-i686.AppImage`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.1/rayman2-pc-sdl-0.8.1-i686.AppImage) |
+| Debian 13 / Ubuntu 26.04+ | [`rayman2-pc-sdl_0.8.1_amd64.deb`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.1/rayman2-pc-sdl_0.8.1_amd64.deb) | [`rayman2-pc-sdl_0.8.1_i386.deb`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.1/rayman2-pc-sdl_0.8.1_i386.deb) |
+| Linux, plain folder (start `AppRun`) | [`rayman2-pc-sdl-0.8.1-linux-x86_64.tar.xz`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.1/rayman2-pc-sdl-0.8.1-linux-x86_64.tar.xz) | [`rayman2-pc-sdl-0.8.1-linux-i686.tar.xz`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.1/rayman2-pc-sdl-0.8.1-linux-i686.tar.xz) |
 
 On a 64-bit system take the 64-bit file: it needs no 32-bit libraries.
 
@@ -130,10 +118,13 @@ Gamepad (Xbox layout, other pads by position):
 **Port Options** in the main menu:
 
 - **Display**: High FPS, VSync, FPS limit, Interpolation, Widescreen
-- **Graphics**: renderer (OpenGL, Vulkan), anisotropy (texture filtering), render scale, anti-aliasing
+- **Graphics**: renderer (OpenGL, Vulkan), anisotropy (texture filtering), render scale, anti-aliasing, HDR
+- **Lighting**: dynamic lighting, moving lights, per-pixel lighting, shadows, ambient occlusion, global illumination
+- **Effects**: bloom (needs HDR)
 - Rumble, Dreamcast levels
 
-Entries the renderer or the graphics card cannot do are greyed out. The Graphics options are off by default.
+Entries the renderer or the graphics card cannot do are greyed out; what a 32-bit build cannot do is not
+listed. The Graphics, Lighting and Effects options are off by default.
 
 What each option does: [CHANGELOG.md](CHANGELOG.md), v0.7.0.
 
