@@ -88,9 +88,9 @@ static void fn_vApplyLightBar(uint8_t ucR, uint8_t ucG, uint8_t ucB)
 
     if ( !gs_bLightbarEnabled )
     {
-        ucR = 0;
-        ucG = 0;
-        ucB = 0;
+        ucR = 1;
+        ucG = 1;
+        ucB = 1;
     }
 
     if ( gs_iPadHandle < 0 )
@@ -101,8 +101,12 @@ static void fn_vApplyLightBar(uint8_t ucR, uint8_t ucG, uint8_t ucB)
     stColor.r = ucR;
     stColor.g = ucG;
     stColor.b = ucB;
-    stColor.a = (ucR == 0 && ucG == 0 && ucB == 0) ? 0 : 255;
+    stColor.a = 255;
     iRc = scePadSetLightBar(gs_iPadHandle, &stColor);
+    if ( iRc < 0 && !gs_bLightbarEnabled )
+    {
+        scePadResetLightBar(gs_iPadHandle);
+    }
     PS4_fn_vLog("PS4 Lightbar: set (%u,%u,%u,a=%u) -> rc=0x%08x",
                 (unsigned)stColor.r, (unsigned)stColor.g, (unsigned)stColor.b,
                 (unsigned)stColor.a, (unsigned)iRc);
