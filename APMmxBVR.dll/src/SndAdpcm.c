@@ -1254,9 +1254,7 @@ int SND_pc_fn_iInitADPCM(SND_tdstInitStruct *pInitStruct)
 			if (SND_pc_s_lBufferStream != -1)
 			{
 				SND_pc_fn_vInitializeCriticalSectionADPCM(&SND_pc_s_stCriticalSectionADPCM);
-#if !defined(PS4)
 				SND_pc_fn_vInitStreamAhead();
-#endif
 				iRet = 3;
 				SND_pc_s_bPausedADPCM = FALSE;
 				SND_pc_s_bInitADPCM = TRUE;
