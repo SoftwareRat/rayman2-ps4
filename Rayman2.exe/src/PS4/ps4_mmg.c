@@ -116,6 +116,7 @@ void PS4_fn_vInitMallocLock(void)
     {
         gs_bMallocMutexReady = 1;
     }
+    PS4_fn_vLog("PS4 MallocLock: init rc=%d ready=%d", iRc, (int)gs_bMallocMutexReady);
 }
 
 void *__wrap_malloc(size_t ulSize)
