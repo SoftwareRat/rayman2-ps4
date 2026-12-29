@@ -58,12 +58,13 @@ SndBool SND_CALL SND_fn_bIsDataDirectory(const char *szDir)
     return iId != -1;
 }
 
-void SND_CALL SND_fn_vResolveFileName(char *czRelativeName, char *czAbsoluteName)
+/* The search of SND_fn_vResolveFileName: the file it finds, open for reading; OPENFILESND_FAILED and no
+   message if it is in no directory */
+tdhSndFile SND_CALL SND_fn_hFindAndOpenFile(char *czRelativeName, char *czAbsoluteName)
 {
     int    iDir;
     tdhSndFile hFile;
     char   szPath[SND_PC_C_iMaxPathLength];
-    char   szMsg[0x100];
 
     for (iDir = 0; iDir < SND_PC_iDataDirectoryCount; iDir = iDir + 1)
     {
@@ -72,9 +73,8 @@ void SND_CALL SND_fn_vResolveFileName(char *czRelativeName, char *czAbsoluteName
         hFile = SND_fn_hOpenFileReadSnd(szPath);
         if (hFile != OPENFILESND_FAILED)
         {
-            SND_fn_vCloseFileSnd(hFile);
             strncpy(czAbsoluteName, szPath, SND_PC_C_iMaxPathLength);
-            return;
+            return hFile;
         }
     }
     for (iDir = 0; iDir < SND_PC_iDataDirectoryCount; iDir = iDir + 1)
@@ -85,14 +85,34 @@ void SND_CALL SND_fn_vResolveFileName(char *czRelativeName, char *czAbsoluteName
         hFile = SND_fn_hOpenFileReadSnd(szPath);
         if (hFile != OPENFILESND_FAILED)
         {
-            SND_fn_vCloseFileSnd(hFile);
             strncpy(czAbsoluteName, szPath, SND_PC_C_iMaxPathLength);
-            return;
+            return hFile;
         }
     }
+    return OPENFILESND_FAILED;
+}
+
+/* SND_fn_vResolveFileName and the open of the file it finds, in one: a second open is a second way to
+   the disk (docs/DEVIATIONS.md 112) */
+tdhSndFile SND_CALL SND_fn_hResolveAndOpenFile(char *czRelativeName, char *czAbsoluteName)
+{
+    char       szMsg[0x100];
+    tdhSndFile hFile = SND_fn_hFindAndOpenFile(czRelativeName, czAbsoluteName);
+
+    if (hFile != OPENFILESND_FAILED)
+        return hFile;
     sprintf(szMsg, "File %s cannot be found in any DataDirectory", czRelativeName);
     SND_fn_vDisplayError(10, szMsg);
     strncpy(czAbsoluteName, czRelativeName, SND_PC_C_iMaxPathLength);
+    return SND_fn_hOpenFileReadSnd(czAbsoluteName);
+}
+
+void SND_CALL SND_fn_vResolveFileName(char *czRelativeName, char *czAbsoluteName)
+{
+    tdhSndFile hFile = SND_fn_hResolveAndOpenFile(czRelativeName, czAbsoluteName);
+
+    if (hFile != OPENFILESND_FAILED)
+        SND_fn_vCloseFileSnd(hFile);
 }
 
 SndBool SND_CALL SND_fn_bLoadDataInMemAndSwap(void *adr, unsigned long ulNbBytes, char *czFileName,

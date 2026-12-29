@@ -346,7 +346,7 @@ typedef struct GLI_tdstGLHwBound_
     GLuint             uiBuffer;
     long               lCull;
     GLint              a4_iScissor[4];
-    long               bMorph;              /* the end element's vertex attributes on */
+    long               lMorph;              /* the end element's vertex attributes: 1 on, 0 off, -1 unknown */
 } GLI_tdstGLHwBound;
 
 static void fn_vResetHwBound(GLI_tdstGLHwBound *p_stBound);
@@ -1845,7 +1845,8 @@ static void fn_vResetHwBound(GLI_tdstGLHwBound *p_stBound)
     p_stBound->lCull = -1;
     p_stBound->a4_iScissor[0] = p_stBound->a4_iScissor[1] = -1;
     p_stBound->a4_iScissor[2] = p_stBound->a4_iScissor[3] = -1;
-    p_stBound->bMorph = 1;      /* unknown: the next draw that is not a morph turns them off */
+    /* FIX(BUGS.md#51) */
+    p_stBound->lMorph = -1;
 }
 
 void __cdecl GLI_GL3_fn_vSetShadowView(const float *a16_xShadow)
@@ -2286,9 +2287,9 @@ static void fn_vDrawHwDraw(const GLI_tdstGLHwDraw *p_stHwDraw, GLI_tdstGLHwBound
     /* a morph's end element's points and normals (the start's vertex order) */
     if ( p_stHwDraw->uiEndBuffer != 0 )
     {
-        if ( !p_stBound->bMorph )
+        if ( p_stBound->lMorph != 1 )
         {
-            p_stBound->bMorph = 1;
+            p_stBound->lMorph = 1;
             M_GL(EnableVertexAttribArray)(C_lAttribHwEndPosition);
             M_GL(EnableVertexAttribArray)(C_lAttribHwEndNormal);
         }
@@ -2298,9 +2299,9 @@ static void fn_vDrawHwDraw(const GLI_tdstGLHwDraw *p_stHwDraw, GLI_tdstGLHwBound
         M_GL(VertexAttribPointer)(C_lAttribHwEndNormal, 3, GL_FLOAT, GL_FALSE, (GLsizei)GLI_C_ulHwVertexBytes,
                                   (const void *)(p_stHwDraw->ulEndVertexOffset + 12));
     }
-    else if ( p_stBound->bMorph )
+    else if ( p_stBound->lMorph != 0 )
     {
-        p_stBound->bMorph = 0;
+        p_stBound->lMorph = 0;
         M_GL(DisableVertexAttribArray)(C_lAttribHwEndPosition);
         M_GL(DisableVertexAttribArray)(C_lAttribHwEndNormal);
     }

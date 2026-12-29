@@ -3,12 +3,10 @@
   vk_dev.c : device of the Vulkan driver.
 
   The device layer the shared Direct3D 6 driver files call (GLI_VK_CreateOrResetDevice,
-  GLI_VK_ReleaseDeviceObjects, GLI_VK_DestroyOrCleanupDevice: used by GLI_DRV_hChangeMode,
-  GLI_DRV_bPrepareForGliWindowed, GLI_DRV_vActivateGli, GLI_DRV_vCloseDriver) and the
+  GLI_VK_ReleaseDeviceObjects: used by GLI_DRV_vActivateGli, GLI_DRV_vCloseDriver) and the
   device entry points of that driver, each with the Direct3D 6 driver's behaviour, as the
   OpenGL driver gives them (ogl_dev.c):
     - fullscreen: SDL's fullscreen mode of the window, the swapchain made again at its size;
-    - windowed: the client area of the window;
     - flips: a present of the swapchain; synchronised flips wait for the vertical blank
       (FIFO present) and for the extra frames the engine asks for;
     - surfaces are never lost: the restore path only reloads the textures.
@@ -704,107 +702,36 @@ static void fn_vReadWindowRects(void)
     GLI_g_ScreenRect.bottom = iY + iH;
 }
 
-/* The window's size and border before it covered the display (GLI_VK_fn_vPrepareFullscreenShow),
-   given back when it leaves fullscreen */
-static SDL_Rect gs_stWindowedRect;
-static long gs_bWindowedRectSaved = 0;
-
-/* The window takes the display mode lWidth x lHeight closest to it, fullscreen. On a hidden
-   window SDL keeps the request and applies it when the window is shown. A mode the system
-   refuses gives the desktop's mode instead (borderless fullscreen): the engine still draws
-   lWidth x lHeight, the viewport scales it to the screen */
-long __cdecl GLI_VK_fn_bSetFullscreenMode(long lWidth, long lHeight)
-{
-    SDL_Window *p_stWindow = (SDL_Window *)GLI_VK_g_p_stSDLWindow;
-    SDL_DisplayMode stMode;
-
-    if ( SDL_GetClosestFullscreenDisplayMode(SDL_GetDisplayForWindow(p_stWindow), (int)lWidth,
-                                             (int)lHeight, 0.0f, false, &stMode)
-         && SDL_SetWindowFullscreenMode(p_stWindow, &stMode)
-         && SDL_SetWindowFullscreen(p_stWindow, true) )
-    {
-        return 1;
-    }
-    SDL_Log("GliVK: fullscreen %ldx%ld: %s; the desktop's mode instead",
-            (long)lWidth, (long)lHeight, SDL_GetError());
-    return SDL_SetWindowFullscreenMode(p_stWindow, NULL) && SDL_SetWindowFullscreen(p_stWindow, true);
-}
-
-/* Before the first show of a fullscreen start: SDL shows a window at its size and makes it
-   fullscreen after, so the hidden startup window (320x200) first covers its display without
-   a border, then asks for fullscreen. It is never on screen at its small size */
-void __cdecl GLI_VK_fn_vPrepareFullscreenShow(long lWidth, long lHeight)
-{
-    SDL_Window *p_stWindow = (SDL_Window *)GLI_VK_g_p_stSDLWindow;
-    SDL_Rect stDisplay;
-
-    if ( (SDL_GetWindowFlags(p_stWindow) & SDL_WINDOW_HIDDEN)
-         && SDL_GetDisplayBounds(SDL_GetDisplayForWindow(p_stWindow), &stDisplay)
-         && SDL_GetWindowPosition(p_stWindow, &gs_stWindowedRect.x, &gs_stWindowedRect.y)
-         && SDL_GetWindowSize(p_stWindow, &gs_stWindowedRect.w, &gs_stWindowedRect.h) )
-    {
-        gs_bWindowedRectSaved = 1;
-        SDL_SetWindowBordered(p_stWindow, false);
-        SDL_SetWindowPosition(p_stWindow, stDisplay.x, stDisplay.y);
-        SDL_SetWindowSize(p_stWindow, stDisplay.w, stDisplay.h);
-    }
-    GLI_VK_fn_bSetFullscreenMode(lWidth, lHeight);
-}
-
 /*
  ----------------------------------------------------------------------------------------
-  Description : (re)creates the device for fullscreen (the mode width x height) or for the
-                window's client area, as the Direct3D 6 driver's function of that name: the
+  Description : (re)creates the device in the display mode width x height, fullscreen: the
                 swapchain at the window's size. Returns 0 on success, an error code otherwise.
  ----------------------------------------------------------------------------------------
  */
-int __cdecl GLI_VK_CreateOrResetDevice(HWND hwnd, BOOL fullscreen, LONG width, LONG height, LONG bpp)
+int __cdecl GLI_VK_CreateOrResetDevice(HWND hwnd, LONG width, LONG height, LONG bpp)
 {
     SDL_Window *p_stWindow;
 
-    GLI_g_IsFullscreen = fullscreen;
-    if ( fullscreen )
-    {
-        GLI_g_SavedWidth = width;
-        GLI_g_SavedHeight = height;
-        GLI_g_SavedBpp = bpp;
-    }
+    GLI_g_SavedWidth = width;
+    GLI_g_SavedHeight = height;
+    GLI_g_SavedBpp = bpp;
     if ( !GLI_fn_bCreateVKDevice(hwnd) )
     {
         return C_hrFail;
     }
     p_stWindow = (SDL_Window *)GLI_VK_g_p_stSDLWindow;
 
-    if ( fullscreen )
+    if ( !GLI_fn_bSetFullscreenMode(p_stWindow, width, height) )
     {
-        if ( !GLI_VK_fn_bSetFullscreenMode(width, height) )
-        {
-            SDL_LogError(SDL_LOG_CATEGORY_RENDER, "GliVK: fullscreen %ldx%ld: %s", (long)width,
-                         (long)height, SDL_GetError());
-            return C_hrFail;
-        }
-        SDL_SyncWindow(p_stWindow);
-        fn_vReadWindowRects();
-        GLI_g_ClientRect.right = width;
-        GLI_g_ClientRect.bottom = height;
-        GLI_g_ScreenRect = GLI_g_ClientRect;
+        SDL_LogError(SDL_LOG_CATEGORY_RENDER, "GliVK: fullscreen %ldx%ld: %s", (long)width,
+                     (long)height, SDL_GetError());
+        return C_hrFail;
     }
-    else
-    {
-        if ( SDL_GetWindowFlags(p_stWindow) & SDL_WINDOW_FULLSCREEN )
-        {
-            SDL_SetWindowFullscreen(p_stWindow, false);
-            if ( gs_bWindowedRectSaved )
-            {
-                gs_bWindowedRectSaved = 0;
-                SDL_SetWindowBordered(p_stWindow, true);
-                SDL_SetWindowSize(p_stWindow, gs_stWindowedRect.w, gs_stWindowedRect.h);
-                SDL_SetWindowPosition(p_stWindow, gs_stWindowedRect.x, gs_stWindowedRect.y);
-            }
-            SDL_SyncWindow(p_stWindow);
-        }
-        fn_vReadWindowRects();
-    }
+    SDL_SyncWindow(p_stWindow);
+    fn_vReadWindowRects();
+    GLI_g_ClientRect.right = width;
+    GLI_g_ClientRect.bottom = height;
+    GLI_g_ScreenRect = GLI_g_ClientRect;
 
     GLI_VK_fn_vResetRenderStates();
     GLI_VK_fn_vSetViewport(GLI_g_ClientRect.right - GLI_g_ClientRect.left,
@@ -832,14 +759,6 @@ int __cdecl GLI_VK_ReleaseDeviceObjects(int releaseDirectDraw)
         }
         GLI_fn_vDestroyVKDevice();
     }
-    return 0;
-}
-
-/* Restore after a lost device: a Vulkan device loses nothing the driver keeps; the textures
-   are reloaded as the Direct3D 6 driver does after restoring its surfaces */
-int __cdecl GLI_VK_DestroyOrCleanupDevice(void)
-{
-    GLI_vReloadTextures();
     return 0;
 }
 
@@ -873,8 +792,7 @@ void __cdecl GLI_VK_DRV_vFlipDevice(void)
     }
     GLI_BIG_GLOBALS->lAMirrorIsDetected = 0;
     GLI_BIG_GLOBALS->lDisplayMenuIsDetected = 0;
-    /* Direct3D 6: Flip (waits for the vertical blank) in fullscreen, Blt in a window */
-    GLI_VK_fn_vSwapBuffers(GLI_g_IsFullscreen);
+    GLI_VK_fn_vSwapBuffers(1);
 }
 
 #define C_ulGliCapsSoftwareSync     0x40u
@@ -926,34 +844,10 @@ void __cdecl GLI_VK_DRV_vPrepareForGliFullScreen(void *hwnd)
     }
     GLI_VK_ReleaseDeviceObjects(0);
     GLI_g_WindowHandle = hwnd;
-    GLI_VK_CreateOrResetDevice(hwnd, TRUE, GLI_g_SavedWidth, GLI_g_SavedHeight, GLI_g_SavedBpp);
+    GLI_VK_CreateOrResetDevice(hwnd, GLI_g_SavedWidth, GLI_g_SavedHeight, GLI_g_SavedBpp);
     GLI_VK_DRV_vClearDevice(0, 1, 0);
     GLI_VK_fn_vSwapBuffers(1);
     GLI_vReloadTextures();
-}
-
-/* The window was moved or resized: same size, only the position is taken; else a new
-   windowed device, as the Direct3D 6 driver */
-void __cdecl GLI_VK_DRV_vReadaptDisplay(void)
-{
-    int iW = 0, iH = 0;
-
-    if ( GLI_VK_g_p_stSDLWindow == NULL )
-    {
-        return;
-    }
-    SDL_GetWindowSizeInPixels((SDL_Window *)GLI_VK_g_p_stSDLWindow, &iW, &iH);
-    if ( (GLI_g_ScreenRect.right - GLI_g_ScreenRect.left) == iW
-         && (GLI_g_ScreenRect.bottom - GLI_g_ScreenRect.top) == iH )
-    {
-        fn_vReadWindowRects();
-        return;
-    }
-    GLI_VK_ReleaseDeviceObjects(0);
-    if ( GLI_VK_CreateOrResetDevice(GLI_g_WindowHandle, FALSE, 0, 0, 0) != 0 )
-    {
-        GLI_VK_DestroyOrCleanupDevice();
-    }
 }
 
 int __cdecl GLI_VK_DRV_bBeginScene(void)

@@ -107,32 +107,19 @@ void PS4_fn_vSetOutputSize(long lWidth, long lHeight)
 
 unsigned long __cdecl GAM_PC_fn_vHandleActivateEnterFullScreen(int iFlag)
 {
-    short hDevice = (short)fn_hGetGLDDevice(0);
-
-    if ( GLD_bSetFullScreenModeForDevice(hDevice,
-                                         GAM_PC_fn_ulGetDisplayWidth(),
-                                         GAM_PC_fn_ulGetDisplayHeight(),
-                                         0x10,
-                                         (HWND)(*g_hWnd)) != 0 )
+    (void)iFlag;
+    gs_ulPauseFlag = 0;
+    if ( (unsigned char)fn_eGetEngineMode() != EM_ModeStoppingProgram )
     {
-        if ( GLD_bSwapDeviceMode(hDevice, iFlag) != 0 )
-        {
-            gs_ulPauseFlag = 0;
-            if ( (unsigned char)fn_eGetEngineMode() != EM_ModeStoppingProgram )
-            {
-                GAM_fn_vActualizeAllGameViewportSize();
-            }
-            switch ( (unsigned char)fn_eGetEngineMode() )
-            {
-                case 1: case 3: case 5:
-                    VIG_fn_vRefreshActualVignette();
-                    break;
-            }
-            return 1;
-        }
+        GAM_fn_vActualizeAllGameViewportSize();
     }
-    MAIN_fn_vSetDeviceWidth(GLI_fn_lDisplayModeWidth(), GLI_fn_lDisplayModeHeight());
-    return 0;
+    switch ( (unsigned char)fn_eGetEngineMode() )
+    {
+        case 1: case 3: case 5:
+            VIG_fn_vRefreshActualVignette();
+            break;
+    }
+    return 1;
 }
 
 unsigned long __cdecl GAM_PC_fn_vHandleActivateExitToWindowed(int iFlag)

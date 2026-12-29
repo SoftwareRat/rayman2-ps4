@@ -46,20 +46,13 @@ typedef struct GLI_tdstDriver_
     const struct GLI_tdstDriverDevice_ *p_stDevice; /* what the shared driver files call (GLI_DRV_vSetDevice) */
 
     /* the PC branch: screen vertices to the driver */
-    void (__cdecl *xInitDriver)(void *hWnd, unsigned long ulFullScreen, unsigned long ulWidth, unsigned long ulHeight, unsigned long ulBpp);
+    void (__cdecl *xInitDriver)(void *hWnd, unsigned long ulWidth, unsigned long ulHeight, unsigned long ulBpp);
     void (__cdecl *vCloseDriver)(void);
     long (__cdecl *bCanStart)(void);    /* 1: this computer can run the driver, asked while another one runs; NULL: always */
     long (__cdecl *fnl_EnumModes)(char *szDriverName, char *szDeviceName);
-    long (__cdecl *hChangeMode)(int bFullscreen, long lWidth, long lHeight, long lBpp);
     int  (__cdecl *bLockDevice)(void **pp_vVirtualScreen, long *p_lPitch);
     int  (__cdecl *bUnlockDevice)(void);
-    int  (__cdecl *bPrepareForGliWindowed)(void *hWnd);
-    void (__cdecl *vPrepareForGliFullScreen)(void *hWnd);
     void (__cdecl *vActivateGli)(void *hWnd, int bActivate);
-    void (__cdecl *vReadaptDisplay)(void);
-    int  (__cdecl *bWindowedModeIsOptimized)(void);
-    void (__cdecl *vOptimizedWindowedMode)(void);
-    void (__cdecl *vNonOptimizedWindowedMode)(void);
     int  (__cdecl *bBeginScene)(void);
     int  (__cdecl *bEndScene)(void);
     void (__cdecl *vFlipDevice)(void);
@@ -112,6 +105,13 @@ void GLI_fn_vBindDriver(const GLI_tdstDriver *p_stDriver);
 long GLI_fn_lRequestNewDriver(const GLI_tdstDriver *p_stDriver);
 /* 1 while the change asked for still waits */
 long GLI_fn_lIsNewDriverRequested(void);
+
+/* The regression harness's pictures (app/regress.c; NULL: no pictures). At each flip the driver
+   asks for the frame's picture; wanted, it hands it over as shown on the screen: 4 bytes a pixel
+   (blue, green, red, unused), the top row first, lPitch bytes from one row to the next (negative:
+   the picture lies bottom up in memory). */
+extern long (__cdecl *GLI_g_p_fn_bPictureWanted)(void);
+extern void (__cdecl *GLI_g_p_fn_vTakePicture)(const unsigned char *p_ucTopRow, long lPitch, long lWidth, long lHeight);
 
 /* the device layer the shared driver files use */
 void __cdecl GLI_DRV_vSetDevice(const struct GLI_tdstDriverDevice_ *p_stDevice);
