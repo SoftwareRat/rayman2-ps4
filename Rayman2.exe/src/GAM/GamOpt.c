@@ -103,6 +103,13 @@ unsigned char __cdecl fn_bSaveCurrentGameOptions(void)
         bResult = FALSE;
     }
     remove(szTmpPath);
+#if defined(PS4)
+    if (bResult)
+    {
+        extern void PS4_fn_vSyncSaveDataToPS4(void);
+        PS4_fn_vSyncSaveDataToPS4();
+    }
+#endif /* PS4 */
     return bResult;
 }
 
@@ -253,6 +260,13 @@ unsigned char __cdecl fn_bLoadGameOptions(char *pszFileName)
         }
     }
     remove(szTmpPath);
+#if defined(PS4)
+    if (bResult)
+    {
+        extern void PS4_fn_vSyncSaveDataToPS4(void);
+        PS4_fn_vSyncSaveDataToPS4();
+    }
+#endif /* PS4 */
     return bResult;
 }
 
