@@ -135,7 +135,7 @@ static char *gs_a_szPadButtonName[] =
 };
 static char *gs_a_szPadButtonDisplay[] =
 {
-    "Cross (X)", "Circle (O)", "Touchpad", "Options", "L1", "R1", "Square", "Triangle", "L3", "R3", "L2", "R2"
+    "/PX:", "/PO:", "/PD:", "/PP:", "/P1:", "/P2:", "/PS:", "/PT:", "/P5:", "/P6:", "/P3:", "/P4:"
 };
 static const char *gs_a_szPadButtonAlias[] =
 {

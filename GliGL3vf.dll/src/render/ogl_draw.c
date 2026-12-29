@@ -2576,3 +2576,301 @@ long __cdecl GLI_GL3_fn_bDrawBitmapRows(const unsigned int *p_ulRows, long lWidt
     fn_vDrawBitmapQuad(lLeft, lTop, lRight, lBottom);
     return 1;
 }
+
+#if defined(PS4)
+/* ---- Procedural PlayStation DualShock 4 button icons (64x64 anti-aliased RGBA) ---- */
+#define C_lPadIconSize  64
+#define C_lNbPadIcons   12
+
+static GLuint gs_a_uiPadIconTex[C_lNbPadIcons];
+static int    gs_bPadIconsReady = 0;
+
+static float fn_fPadClamp01(float x) { return x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x); }
+
+static float fn_fPadSmooth(float e0, float e1, float x)
+{
+    float t = fn_fPadClamp01((x - e0) / (e1 - e0));
+    return t * t * (3.0f - 2.0f * t);
+}
+
+static float fn_fPadDistSeg(float px, float py, float ax, float ay, float bx, float by)
+{
+    float vx = bx - ax, vy = by - ay;
+    float wx = px - ax, wy = py - ay;
+    float c1 = vx * wx + vy * wy;
+    float c2 = vx * vx + vy * vy;
+    float t  = (c2 > 0.0f) ? fn_fPadClamp01(c1 / c2) : 0.0f;
+    float dx = px - (ax + t * vx);
+    float dy = py - (ay + t * vy);
+    return sqrtf(dx * dx + dy * dy);
+}
+
+static float fn_fPadDistRoundBox(float px, float py, float hx, float hy, float r)
+{
+    float qx = fabsf(px) - hx + r;
+    float qy = fabsf(py) - hy + r;
+    float ox = qx > 0.0f ? qx : 0.0f;
+    float oy = qy > 0.0f ? qy : 0.0f;
+    float inside = qx > qy ? qx : qy;
+    if ( inside > 0.0f ) inside = 0.0f;
+    return sqrtf(ox * ox + oy * oy) + inside - r;
+}
+
+static void fn_vPadBlendPx(unsigned char *p_ucBuf, int x, int y,
+                           float r, float g, float b, float a)
+{
+    int idx;
+    float da, oa;
+    if ( x < 0 || x >= C_lPadIconSize || y < 0 || y >= C_lPadIconSize || a <= 0.0f )
+        return;
+    a = fn_fPadClamp01(a);
+    idx = (y * C_lPadIconSize + x) * 4;
+    da = (float)p_ucBuf[idx + 3] / 255.0f;
+    oa = a + da * (1.0f - a);
+    if ( oa > 0.0f )
+    {
+        float dr = (float)p_ucBuf[idx + 0] / 255.0f;
+        float dg = (float)p_ucBuf[idx + 1] / 255.0f;
+        float db = (float)p_ucBuf[idx + 2] / 255.0f;
+        p_ucBuf[idx + 0] = (unsigned char)(fn_fPadClamp01((r * a + dr * da * (1.0f - a)) / oa) * 255.0f + 0.5f);
+        p_ucBuf[idx + 1] = (unsigned char)(fn_fPadClamp01((g * a + dg * da * (1.0f - a)) / oa) * 255.0f + 0.5f);
+        p_ucBuf[idx + 2] = (unsigned char)(fn_fPadClamp01((b * a + db * da * (1.0f - a)) / oa) * 255.0f + 0.5f);
+        p_ucBuf[idx + 3] = (unsigned char)(fn_fPadClamp01(oa) * 255.0f + 0.5f);
+    }
+}
+
+/* 5x7 crisp bitmap font rows for shoulder/trigger/system button labels */
+static const unsigned char *fn_p_ucPadGlyph(char c)
+{
+    static const unsigned char g_L[7] = { 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F };
+    static const unsigned char g_R[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11 };
+    static const unsigned char g_1[7] = { 0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E };
+    static const unsigned char g_2[7] = { 0x0E, 0x11, 0x01, 0x06, 0x08, 0x10, 0x1F };
+    static const unsigned char g_3[7] = { 0x0E, 0x11, 0x01, 0x06, 0x01, 0x11, 0x0E };
+    static const unsigned char g_O[7] = { 0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E };
+    static const unsigned char g_P[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10 };
+    static const unsigned char g_T[7] = { 0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 };
+    static const unsigned char g_A[7] = { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 };
+    static const unsigned char g_D[7] = { 0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E };
+    switch ( c )
+    {
+    case 'L': return g_L; case 'R': return g_R; case '1': return g_1;
+    case '2': return g_2; case '3': return g_3; case 'O': return g_O;
+    case 'P': return g_P; case 'T': return g_T; case 'A': return g_A;
+    case 'D': return g_D; default:  return NULL;
+    }
+}
+
+static void fn_vDrawPadLabel(unsigned char *p_ucBuf, const char *szLabel, int iScale)
+{
+    int iLen = (int)strlen(szLabel);
+    int iGlyphW = 5 * iScale;
+    int iGap    = iScale;
+    int iTotalW = iLen * iGlyphW + (iLen - 1) * iGap;
+    int iStartX = (C_lPadIconSize - iTotalW) / 2;
+    int iStartY = (C_lPadIconSize - 7 * iScale) / 2;
+    int i, row, col, sy, sx;
+
+    for ( i = 0; i < iLen; i++ )
+    {
+        const unsigned char *p_ucRows = fn_p_ucPadGlyph(szLabel[i]);
+        if ( p_ucRows == NULL ) continue;
+        for ( row = 0; row < 7; row++ )
+        {
+            for ( col = 0; col < 5; col++ )
+            {
+                if ( (p_ucRows[row] & (1 << (4 - col))) == 0 ) continue;
+                for ( sy = 0; sy < iScale; sy++ )
+                {
+                    for ( sx = 0; sx < iScale; sx++ )
+                    {
+                        fn_vPadBlendPx(p_ucBuf,
+                                       iStartX + i * (iGlyphW + iGap) + col * iScale + sx,
+                                       iStartY + row * iScale + sy,
+                                       0.96f, 0.97f, 1.0f, 1.0f);
+                    }
+                }
+            }
+        }
+    }
+}
+
+static int fn_iPadIconIndex(int iCode)
+{
+    switch ( iCode )
+    {
+    case 'X': case 'x': return 0;  /* Cross */
+    case 'O': case 'o': return 1;  /* Circle */
+    case 'S': case 's': return 2;  /* Square */
+    case 'T': case 't': return 3;  /* Triangle */
+    case '1':           return 4;  /* L1 */
+    case '2':           return 5;  /* R1 */
+    case '3':           return 6;  /* L2 */
+    case '4':           return 7;  /* R2 */
+    case '5':           return 8;  /* L3 */
+    case '6':           return 9;  /* R3 */
+    case 'P': case 'p': return 10; /* Options */
+    case 'D': case 'd': return 11; /* Touchpad */
+    default:            return -1;
+    }
+}
+
+static void fn_vBuildPadIconTextures(void)
+{
+    unsigned char a_ucBuf[C_lPadIconSize * C_lPadIconSize * 4];
+    int iIcon, x, y;
+
+    if ( gs_bPadIconsReady )
+        return;
+
+    M_GL(GenTextures)(C_lNbPadIcons, gs_a_uiPadIconTex);
+    for ( iIcon = 0; iIcon < C_lNbPadIcons; iIcon++ )
+    {
+        memset(a_ucBuf, 0, sizeof(a_ucBuf));
+        for ( y = 0; y < C_lPadIconSize; y++ )
+        {
+            for ( x = 0; x < C_lPadIconSize; x++ )
+            {
+                float px = ((float)x + 0.5f) - (float)C_lPadIconSize * 0.5f;
+                float py = ((float)y + 0.5f) - (float)C_lPadIconSize * 0.5f;
+                float dBg, dSym = 999.0f;
+                float bgA, rimA, symA;
+                float rr = 0.72f, rg = 0.76f, rb = 0.84f;
+                float sr = 1.0f,  sg = 1.0f,  sb = 1.0f;
+
+                if ( iIcon <= 3 || iIcon == 8 || iIcon == 9 )
+                {
+                    /* Circular DualShock 4 face / stick button */
+                    dBg = sqrtf(px * px + py * py) - 27.5f;
+                }
+                else
+                {
+                    /* Rounded pill for L1/R1/L2/R2/Options/Touchpad */
+                    dBg = fn_fPadDistRoundBox(px, py, 29.0f, 20.5f, 8.0f);
+                }
+
+                if ( iIcon == 0 ) /* Cross - Blue */
+                {
+                    float d1 = fn_fPadDistSeg(px, py, -11.5f, -11.5f, 11.5f, 11.5f);
+                    float d2 = fn_fPadDistSeg(px, py,  11.5f, -11.5f,-11.5f, 11.5f);
+                    dSym = (d1 < d2 ? d1 : d2) - 3.3f;
+                    sr = 0.34f; sg = 0.64f; sb = 1.00f;
+                    rr = 0.30f; rg = 0.56f; rb = 0.94f;
+                }
+                else if ( iIcon == 1 ) /* Circle - Red */
+                {
+                    dSym = fabsf(sqrtf(px * px + py * py) - 12.0f) - 3.2f;
+                    sr = 1.00f; sg = 0.36f; sb = 0.36f;
+                    rr = 0.92f; rg = 0.32f; rb = 0.32f;
+                }
+                else if ( iIcon == 2 ) /* Square - Pink */
+                {
+                    dSym = fabsf(fn_fPadDistRoundBox(px, py, 11.0f, 11.0f, 1.8f)) - 3.0f;
+                    sr = 1.00f; sg = 0.50f; sb = 0.78f;
+                    rr = 0.92f; rg = 0.44f; rb = 0.72f;
+                }
+                else if ( iIcon == 3 ) /* Triangle - Green */
+                {
+                    float ax = 0.0f, ay = -13.0f, bx = 13.0f, by = 9.5f, cx = -13.0f, cy = 9.5f;
+                    float d1 = fn_fPadDistSeg(px, py, ax, ay, bx, by);
+                    float d2 = fn_fPadDistSeg(px, py, bx, by, cx, cy);
+                    float d3 = fn_fPadDistSeg(px, py, cx, cy, ax, ay);
+                    float dm = d1 < d2 ? d1 : d2;
+                    dSym = (dm < d3 ? dm : d3) - 3.0f;
+                    sr = 0.25f; sg = 0.88f; sb = 0.60f;
+                    rr = 0.22f; rg = 0.78f; rb = 0.54f;
+                }
+
+                bgA = 1.0f - fn_fPadSmooth(-0.8f, 0.8f, dBg);
+                rimA = 1.0f - fn_fPadSmooth(-0.6f, 0.8f, fabsf(dBg + 1.5f) - 1.4f);
+                symA = (iIcon <= 3) ? (1.0f - fn_fPadSmooth(-0.7f, 0.7f, dSym)) : 0.0f;
+
+                if ( bgA > 0.0f )
+                    fn_vPadBlendPx(a_ucBuf, x, y, 0.08f, 0.09f, 0.13f, bgA * 0.94f);
+                if ( rimA > 0.0f )
+                    fn_vPadBlendPx(a_ucBuf, x, y, rr, rg, rb, rimA * 0.92f);
+                if ( symA > 0.0f )
+                    fn_vPadBlendPx(a_ucBuf, x, y, sr, sg, sb, symA);
+            }
+        }
+
+        if ( iIcon == 4 )      fn_vDrawPadLabel(a_ucBuf, "L1", 3);
+        else if ( iIcon == 5 ) fn_vDrawPadLabel(a_ucBuf, "R1", 3);
+        else if ( iIcon == 6 ) fn_vDrawPadLabel(a_ucBuf, "L2", 3);
+        else if ( iIcon == 7 ) fn_vDrawPadLabel(a_ucBuf, "R2", 3);
+        else if ( iIcon == 8 ) fn_vDrawPadLabel(a_ucBuf, "L3", 3);
+        else if ( iIcon == 9 ) fn_vDrawPadLabel(a_ucBuf, "R3", 3);
+        else if ( iIcon == 10 ) fn_vDrawPadLabel(a_ucBuf, "OPT", 3);
+        else if ( iIcon == 11 ) fn_vDrawPadLabel(a_ucBuf, "PAD", 3);
+
+        M_GL(BindTexture)(GL_TEXTURE_2D, gs_a_uiPadIconTex[iIcon]);
+        M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        M_GL(TexImage2D)(GL_TEXTURE_2D, 0, GL_RGBA, C_lPadIconSize, C_lPadIconSize,
+                         0, GL_RGBA, GL_UNSIGNED_BYTE, a_ucBuf);
+    }
+    gs_bPadIconsReady = 1;
+}
+
+void PS4_fn_vDrawPadIconPx(float fLeft, float fTop, float fRight, float fBottom,
+                           int iIconCode, unsigned char ucAlpha)
+{
+    GLI_tdstTLVertex a_stQuad[6];
+    DWORD ulColor = ((DWORD)ucAlpha << 24) | 0x00FFFFFFUL;
+    int iIcon = fn_iPadIconIndex(iIconCode);
+    int i;
+
+    if ( iIcon < 0 || gs_uiProgram == 0 )
+        return;
+
+    GLI_fn_vFlushDraws(0);
+    fn_vBuildPadIconTextures();
+
+    for ( i = 0; i < 6; i++ )
+    {
+        a_stQuad[i].sz = 0.0f;
+        a_stQuad[i].rhw = 1.0f;
+        a_stQuad[i].color = ulColor;
+        a_stQuad[i].specular = 0;
+    }
+    a_stQuad[0].sx = fLeft;  a_stQuad[0].sy = fTop;    a_stQuad[0].tu = 0.0f; a_stQuad[0].tv = 0.0f;
+    a_stQuad[1].sx = fRight; a_stQuad[1].sy = fTop;    a_stQuad[1].tu = 1.0f; a_stQuad[1].tv = 0.0f;
+    a_stQuad[2].sx = fRight; a_stQuad[2].sy = fBottom; a_stQuad[2].tu = 1.0f; a_stQuad[2].tv = 1.0f;
+    a_stQuad[3] = a_stQuad[0];
+    a_stQuad[4] = a_stQuad[2];
+    a_stQuad[5].sx = fLeft;  a_stQuad[5].sy = fBottom; a_stQuad[5].tu = 0.0f; a_stQuad[5].tv = 1.0f;
+
+    M_GL(ActiveTexture)(GL_TEXTURE0);
+    M_GL(BindTexture)(GL_TEXTURE_2D, gs_a_uiPadIconTex[iIcon]);
+    M_GL(Disable)(GL_DEPTH_TEST);
+    M_GL(Enable)(GL_BLEND);
+    M_GL(BlendFunc)(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    M_GL(Disable)(GL_SCISSOR_TEST);
+    M_GL(Disable)(GL_CULL_FACE);
+    M_GL(DepthMask)(GL_FALSE);
+    M_GL(Viewport)(0, 0, (GLsizei)gs_lDrawableWidth, (GLsizei)gs_lDrawableHeight);
+    M_GL(Uniform2f)(gs_p_stProgram->iUScreenSize, gs_xScreenWidth, gs_xScreenHeight);
+    M_GL(Uniform1i)(gs_p_stProgram->iUTexture, 0);
+    M_GL(Uniform1i)(gs_p_stProgram->iUHasTexture, 1);
+    M_GL(Uniform1i)(gs_p_stProgram->iUAlphaFormat, 1);
+    M_GL(Uniform1i)(gs_p_stProgram->iUColorOp, GLI_D3DTOP_MODULATE);
+    M_GL(Uniform1i)(gs_p_stProgram->iUAlphaOp, GLI_D3DTOP_MODULATE);
+    M_GL(Uniform1i)(gs_p_stProgram->iUColorKey, 0);
+    M_GL(Uniform1i)(gs_p_stProgram->iUAlphaTest, 0);
+    M_GL(Uniform1i)(gs_p_stProgram->iUFog, 0);
+    M_GL(BindBuffer)(GL_ARRAY_BUFFER, gs_uiVertexBuffer);
+    M_GL(BufferData)(GL_ARRAY_BUFFER, sizeof(a_stQuad), a_stQuad, GL_STREAM_DRAW);
+    if ( GLI_g_bPS4ES2Mode )
+    {
+        fn_vBindTLVertexAttribs();
+    }
+    M_GL(DrawArrays)(GL_TRIANGLES, 0, 6);
+    gs_stCache.bValid = 0;
+    if ( gs_p_stTexture != NULL )
+    {
+        gs_p_stTexture->lAddressMode = -1;
+    }
+}
+#endif /* PS4 */

@@ -3131,6 +3131,25 @@ int __cdecl JFFTXT_iGetStringLength(unsigned char *pt, int dx)
             c = JFFTXT_toupper(pt[++i]);
             if (c == 'L')
                 return Length;
+#if defined(PS4)
+            if (c == 'P')
+            {
+                unsigned char ucIcon = JFFTXT_toupper(pt[++i]);
+                if (ucIcon == '\0')
+                    return Length;
+                while (pt[i] != ':' && pt[i] != '\0')
+                    i++;
+                if (ucIcon == '1' || ucIcon == '2' || ucIcon == '3' || ucIcon == '4'
+                    || ucIcon == 'P' || ucIcon == 'D')
+                    Length += (int)((float)dx * 1.55f);
+                else
+                    Length += (int)((float)dx * 1.15f);
+                if (pt[i] == '\0')
+                    return Length;
+                c = pt[++i];
+                continue;
+            }
+#endif
 
             while (c != ':')
             {
@@ -3250,6 +3269,23 @@ void __cdecl JFFTXT_vGetStringExtents(tdst_JFFTXT *p, MTH3D_tdstVector *x1, MTH3
                 else
                     return;
             }
+#if defined(PS4)
+            else if (c == 'P')
+            {
+                unsigned char ucIcon = JFFTXT_toupper(pt[++i]);
+                int iIconStep;
+                if (ucIcon == '\0')
+                    return;
+                while (pt[i] != ':' && pt[i] != '\0')
+                    i++;
+                iIconStep = (ucIcon == '1' || ucIcon == '2' || ucIcon == '3' || ucIcon == '4'
+                             || ucIcon == 'P' || ucIcon == 'D')
+                            ? (int)((float)dx * 1.55f) : (int)((float)dx * 1.15f);
+                x = MTH_M_xAdd(x, MTH_M_xLongToReal(iIconStep));
+                if (pt[i] == '\0')
+                    return;
+            }
+#endif
         }
         else if (c == 32)
         {
@@ -3420,6 +3456,47 @@ void __cdecl JFFTXT_vDrawString(GLD_tdstViewportAttributes *p_stVpt, tdst_JFFTXT
                 else
                     return;
             }
+#if defined(PS4)
+            else if (c == 'P')
+            {
+                extern void PS4_fn_vDrawPadIconPx(float fLeft, float fTop, float fRight, float fBottom,
+                                                  int iIconCode, unsigned char ucAlpha);
+                unsigned char ucIcon = JFFTXT_toupper(pt[++i]);
+                float fXMinPct, fXMaxPct, fYMinPct, fYMaxPct;
+                float fLeft, fRight, fTop, fBottom, fIconW, fIconH, fYMid;
+                float fStep;
+                if (ucIcon == '\0')
+                    return;
+                while (pt[i] != ':' && pt[i] != '\0')
+                    i++;
+                fStep = (ucIcon == '1' || ucIcon == '2' || ucIcon == '3' || ucIcon == '4'
+                         || ucIcon == 'P' || ucIcon == 'D')
+                        ? ((float)dx * 1.55f) : ((float)dx * 1.15f);
+                fIconH = (float)cy * 1.18f;
+                fIconW = (ucIcon == '1' || ucIcon == '2' || ucIcon == '3' || ucIcon == '4'
+                          || ucIcon == 'P' || ucIcon == 'D')
+                         ? (fIconH * 1.38f) : fIconH;
+                fYMid = (float)(y - Waveeffect) + (float)cy * 0.5f;
+                fXMinPct = (float)x * 0.1f;
+                fXMaxPct = ((float)x + fIconW) * 0.1f;
+                fYMinPct = (fYMid - fIconH * 0.5f) * 0.1f;
+                fYMaxPct = (fYMid + fIconH * 0.5f) * 0.1f;
+                fLeft   = fXMinPct * 0.01f * (float)p_stVpt->dwWidth;
+                fRight  = fXMaxPct * 0.01f * (float)p_stVpt->dwWidth;
+                fTop    = fYMinPct * 0.01f * (float)p_stVpt->dwHeight;
+                fBottom = fYMaxPct * 0.01f * (float)p_stVpt->dwHeight;
+                if (GLI_g_xSafeAreaRatio < MTH_C_ONE)
+                {
+                    fLeft  = GLI_fn_xToSafeArea(fLeft,  (MTH_tdxReal)p_stVpt->dwWidth);
+                    fRight = GLI_fn_xToSafeArea(fRight, (MTH_tdxReal)p_stVpt->dwWidth);
+                }
+                PS4_fn_vDrawPadIconPx(fLeft, fTop, fRight, fBottom, (int)ucIcon, p->ucTransparency);
+                x = MTH_M_xAdd(x, (MTH_tdxReal)fStep);
+                RealChar++;
+                if (pt[i] == '\0')
+                    return;
+            }
+#endif
         }
         else if (c == 32)
         {
