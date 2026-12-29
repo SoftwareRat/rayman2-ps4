@@ -60,11 +60,45 @@ static int                     gs_bInited = 0;
 static int                     gs_bSaveSyncedOnBoot = 0;
 static int                     gs_bSaveServiceReady = 0;
 static int32_t                 gs_iSaveUserId = -1;
+static char                    gs_szUserRoot[C_lMaxFolder];
 static char                    gs_a_szFolder[GAM_C_lNbUserFolders][C_lMaxFolder];
+
+static void fn_vEnsureUserId(void)
+{
+    if ( gs_iSaveUserId >= 0 )
+    {
+        return;
+    }
+
+    sceUserServiceInitialize(NULL);
+    if ( sceUserServiceGetInitialUser(&gs_iSaveUserId) < 0 )
+    {
+        gs_iSaveUserId = -1;
+    }
+}
+
+static const char *fn_szGetPerUserBase(void)
+{
+    if ( gs_szUserRoot[0] != '\0' )
+    {
+        return gs_szUserRoot;
+    }
+
+    fn_vEnsureUserId();
+    if ( gs_iSaveUserId >= 0 )
+    {
+        snprintf(gs_szUserRoot, sizeof(gs_szUserRoot), "%s/%08x", C_szPS4UserBase, (unsigned)gs_iSaveUserId);
+    }
+    else
+    {
+        snprintf(gs_szUserRoot, sizeof(gs_szUserRoot), "%s", C_szPS4UserBase);
+    }
+    return gs_szUserRoot;
+}
 
 const char *PS4_fn_szGetUserRoot(void)
 {
-    return C_szPS4UserBase;
+    return fn_szGetPerUserBase();
 }
 
 static void fn_vCopyTree(const char *szFrom, const char *szTo, int bOverwrite)
@@ -131,7 +165,8 @@ static int fn_bInitSaveService(void)
         return 0;
     }
 
-    if ( sceUserServiceGetInitialUser(&gs_iSaveUserId) < 0 || gs_iSaveUserId < 0 )
+    fn_vEnsureUserId();
+    if ( gs_iSaveUserId < 0 )
     {
         PS4_fn_vLog("PS4 SaveData: no initial user");
         return 0;
@@ -241,6 +276,7 @@ static void fn_vSyncSaveDataOnBoot(void)
     char                    szSaveLocal[LDR_C_lMaxPath];
     char                    szOptLocal[LDR_C_lMaxPath];
     PS4_tdstUserOrbisStat   stStat;
+    const char             *szUserBase = fn_szGetPerUserBase();
 
     if ( gs_bSaveSyncedOnBoot )
     {
@@ -255,8 +291,8 @@ static void fn_vSyncSaveDataOnBoot(void)
 
     snprintf(szSaveMount, sizeof(szSaveMount), "%s/SaveGame", szMountPath);
     snprintf(szOptMount,  sizeof(szOptMount),  "%s/Options",  szMountPath);
-    snprintf(szSaveLocal, sizeof(szSaveLocal), "%s/SaveGame", C_szPS4UserBase);
-    snprintf(szOptLocal,  sizeof(szOptLocal),  "%s/Options",  C_szPS4UserBase);
+    snprintf(szSaveLocal, sizeof(szSaveLocal), "%s/SaveGame", szUserBase);
+    snprintf(szOptLocal,  sizeof(szOptLocal),  "%s/Options",  szUserBase);
 
     if ( stat(szSaveMount, (struct stat *)&stStat) == 0 )
     {
@@ -287,6 +323,7 @@ void PS4_fn_vSyncSaveDataToPS4(void)
     char                    szOptMount[LDR_C_lMaxPath];
     char                    szSaveLocal[LDR_C_lMaxPath];
     char                    szOptLocal[LDR_C_lMaxPath];
+    const char             *szUserBase = fn_szGetPerUserBase();
 
     if ( !fn_bMountSaveDataVolume(&stMountPoint, szMountPath, sizeof(szMountPath)) )
     {
@@ -295,8 +332,8 @@ void PS4_fn_vSyncSaveDataToPS4(void)
 
     snprintf(szSaveMount, sizeof(szSaveMount), "%s/SaveGame", szMountPath);
     snprintf(szOptMount,  sizeof(szOptMount),  "%s/Options",  szMountPath);
-    snprintf(szSaveLocal, sizeof(szSaveLocal), "%s/SaveGame", C_szPS4UserBase);
-    snprintf(szOptLocal,  sizeof(szOptLocal),  "%s/Options",  C_szPS4UserBase);
+    snprintf(szSaveLocal, sizeof(szSaveLocal), "%s/SaveGame", szUserBase);
+    snprintf(szOptLocal,  sizeof(szOptLocal),  "%s/Options",  szUserBase);
 
     fn_vCopyTree(szSaveLocal, szSaveMount, 1);
     fn_vCopyTree(szOptLocal,  szOptMount,  1);
@@ -323,9 +360,11 @@ static void fn_vInitFolders(long lKind)
 
     if ( !gs_bInited )
     {
-        snprintf(gs_a_szFolder[GAM_C_lUserIni],     C_lMaxFolder, "%s", C_szPS4UserBase);
-        snprintf(gs_a_szFolder[GAM_C_lUserOptions], C_lMaxFolder, "%s", C_szPS4UserBase);
-        snprintf(gs_a_szFolder[GAM_C_lUserSave],    C_lMaxFolder, "%s", C_szPS4UserBase);
+        const char *szUserBase = fn_szGetPerUserBase();
+
+        snprintf(gs_a_szFolder[GAM_C_lUserIni],     C_lMaxFolder, "%s", szUserBase);
+        snprintf(gs_a_szFolder[GAM_C_lUserOptions], C_lMaxFolder, "%s", szUserBase);
+        snprintf(gs_a_szFolder[GAM_C_lUserSave],    C_lMaxFolder, "%s", szUserBase);
         snprintf(gs_a_szFolder[GAM_C_lUserLog],     C_lMaxFolder, "%s", C_szPS4LogBase);
 
         for ( i = 0 ; i < GAM_C_lNbUserFolders ; i++ )
