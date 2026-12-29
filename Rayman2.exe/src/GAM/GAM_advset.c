@@ -888,6 +888,13 @@ static void fn_vPressSetting(const tdstSetting *p_stSetting)
     if (p_stSetting->bInactive || (p_stSetting->lQuality == C_lNoQuality && !fn_bSettingAvailable(p_stSetting)))
         return;
     fn_vSetSetting(p_stSetting, fn_lNextValue(p_stSetting));
+#ifdef PS4
+    if ((p_stSetting->hText == GAM_C_hControllerRumbleStrength || p_stSetting->hText == GAM_C_hAdvancedSettingsRumble)
+        && GAM_fn_lGetRumble() != 0)
+    {
+        PS4_fn_vTestRumble();
+    }
+#endif /* PS4 */
     if (p_stSetting->szIniKey == NULL)
         return;
     sprintf(szValue, "%ld", fn_lGetSetting(p_stSetting));

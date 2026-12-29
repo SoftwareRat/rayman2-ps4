@@ -43,6 +43,7 @@ long PS4_fn_lGetLightbarEnabled(void);
 void PS4_fn_vSetLightbarEnabled(long lEnabled);
 long PS4_fn_lGetRumbleStrength(void);
 void PS4_fn_vSetRumbleStrength(long lPercent);
+void PS4_fn_vTestRumble(void);
 
 /* ---- High-Resolution Monotonic Clock (ps4_timer.c) --------------------------------- */
 uint64_t PS4_fn_ullGetTicksMs(void);
