@@ -32,7 +32,7 @@
 #define C_lMaxFolder        160
 #define C_szPS4UserBase     "/data/rayman2/user"
 #define C_szPS4LogBase      "/data/rayman2/logs"
-#define C_szPS4SaveDirName  "RAYMAN2_SAVE"
+#define C_szPS4SaveDirName  "RAYMAN2SAVE"
 
 typedef struct PS4_tdstUserOrbisStat_
 {
@@ -70,13 +70,18 @@ const char *PS4_fn_szGetUserRoot(void)
 
 static void fn_vTryMountNativeSaveData(void)
 {
-    int32_t                 iModRc;
-    int32_t                 iInitRc;
-    int32_t                 iUserId = -1;
-    OrbisSaveDataDirName    stDirName;
-    OrbisSaveDataMount2     stMount;
-    OrbisSaveDataMountResult stResult;
-    int32_t                 iMountRc;
+    int32_t                  iModRc;
+    int32_t                  iInitRc;
+    int32_t                  iUserId = -1;
+    OrbisSaveDataDirName     stDirName;
+    OrbisSaveDataMount2      stMount2;
+    OrbisSaveDataMount       stMount1;
+    union
+    {
+        OrbisSaveDataMountResult stResult;
+        uint8_t                  a_ucPad[64];
+    } uResult;
+    int32_t                  iMountRc = -1;
 
     if ( gs_bSaveDataMounted || gs_bSaveMountTried )
     {
@@ -109,24 +114,75 @@ static void fn_vTryMountNativeSaveData(void)
     memset(&stDirName, 0, sizeof(stDirName));
     snprintf(stDirName.data, sizeof(stDirName.data), "%s", C_szPS4SaveDirName);
 
-    memset(&stMount, 0, sizeof(stMount));
-    stMount.userId    = iUserId;
-    stMount.dirName   = &stDirName;
-    stMount.blocks    = ORBIS_SAVE_DATA_BLOCKS_MIN2; /* 96 blocks = 3 MiB */
-    stMount.mountMode = ORBIS_SAVE_DATA_MOUNT_MODE_RDWR | ORBIS_SAVE_DATA_MOUNT_MODE_CREATE2;
-
-    memset(&stResult, 0, sizeof(stResult));
-    iMountRc = sceSaveDataMount2(&stMount, &stResult);
-    if ( iMountRc < 0 || stResult.mountPathName[0] == '\0' )
+    /* 1. Try sceSaveDataMount2 (CREATE2, then CREATE, then RDWR) */
     {
-        PS4_fn_vLog("PS4 SaveData: Mount2 failed (0x%08x), falling back to %s",
+        static const uint32_t c_a_ulModes[3] = {
+            ORBIS_SAVE_DATA_MOUNT_MODE_RDWR | ORBIS_SAVE_DATA_MOUNT_MODE_CREATE2,
+            ORBIS_SAVE_DATA_MOUNT_MODE_RDWR | ORBIS_SAVE_DATA_MOUNT_MODE_CREATE,
+            ORBIS_SAVE_DATA_MOUNT_MODE_RDWR
+        };
+        int i;
+
+        for ( i = 0 ; i < 3 ; i++ )
+        {
+            memset(&stMount2, 0, sizeof(stMount2));
+            stMount2.userId    = iUserId;
+            stMount2.dirName   = &stDirName;
+            stMount2.blocks    = ORBIS_SAVE_DATA_BLOCKS_MIN2; /* 96 blocks = 3 MiB */
+            stMount2.mountMode = c_a_ulModes[i];
+
+            memset(&uResult, 0, sizeof(uResult));
+            iMountRc = sceSaveDataMount2(&stMount2, &uResult.stResult);
+            if ( iMountRc >= 0 && uResult.stResult.mountPathName[0] != '\0' )
+            {
+                break;
+            }
+            PS4_fn_vLog("PS4 SaveData: Mount2(mode=%u) rc=0x%08x",
+                        (unsigned)c_a_ulModes[i], (unsigned)iMountRc);
+        }
+    }
+
+    /* 2. Fallback to sceSaveDataMount if Mount2 failed */
+    if ( iMountRc < 0 || uResult.stResult.mountPathName[0] == '\0' )
+    {
+        static const uint32_t c_a_ulModes[3] = {
+            ORBIS_SAVE_DATA_MOUNT_MODE_RDWR | ORBIS_SAVE_DATA_MOUNT_MODE_CREATE2,
+            ORBIS_SAVE_DATA_MOUNT_MODE_RDWR | ORBIS_SAVE_DATA_MOUNT_MODE_CREATE,
+            ORBIS_SAVE_DATA_MOUNT_MODE_RDWR
+        };
+        int i;
+
+        for ( i = 0 ; i < 3 ; i++ )
+        {
+            memset(&stMount1, 0, sizeof(stMount1));
+            stMount1.userId      = iUserId;
+            stMount1.titleId     = NULL;
+            stMount1.dirName     = stDirName.data;
+            stMount1.fingerprint = NULL;
+            stMount1.blocks      = ORBIS_SAVE_DATA_BLOCKS_MIN2;
+            stMount1.mountMode   = c_a_ulModes[i];
+
+            memset(&uResult, 0, sizeof(uResult));
+            iMountRc = sceSaveDataMount(&stMount1, &uResult.stResult);
+            if ( iMountRc >= 0 && uResult.stResult.mountPathName[0] != '\0' )
+            {
+                break;
+            }
+            PS4_fn_vLog("PS4 SaveData: Mount(mode=%u) rc=0x%08x",
+                        (unsigned)c_a_ulModes[i], (unsigned)iMountRc);
+        }
+    }
+
+    if ( iMountRc < 0 || uResult.stResult.mountPathName[0] == '\0' )
+    {
+        PS4_fn_vLog("PS4 SaveData: native mount unavailable (last=0x%08x), using %s",
                     (unsigned)iMountRc, C_szPS4UserBase);
         return;
     }
 
     memset(&gs_stSaveMountPoint, 0, sizeof(gs_stSaveMountPoint));
-    snprintf(gs_stSaveMountPoint.data, sizeof(gs_stSaveMountPoint.data), "%s", stResult.mountPathName);
-    snprintf(gs_szSaveBase, sizeof(gs_szSaveBase), "%s", stResult.mountPathName);
+    snprintf(gs_stSaveMountPoint.data, sizeof(gs_stSaveMountPoint.data), "%s", uResult.stResult.mountPathName);
+    snprintf(gs_szSaveBase, sizeof(gs_szSaveBase), "%s", uResult.stResult.mountPathName);
     gs_bSaveDataMounted = 1;
 
     /* Set native PS4 SaveData title/subtitle metadata shown in PS4 Settings */
