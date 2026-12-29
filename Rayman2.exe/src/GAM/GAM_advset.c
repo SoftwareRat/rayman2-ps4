@@ -61,6 +61,9 @@
 #include "GLI/GLI_ratio.h"
 #include "GAM/Basic.h"
 #include "GAM/Specif/Rumble.h"
+#ifdef PS4
+#include "PS4/ps4_platform.h"
+#endif /* PS4 */
 #include "SHW/ShwLevel.h"
 #include "IPT/Specif/sdl_ipt.h"
 #ifdef RAYMAN2_REGRESS
@@ -77,6 +80,7 @@
 #define C_szActionGraphics      "R2:AdvancedSettings:Graphics"
 #define C_szActionLighting      "R2:AdvancedSettings:Lighting"
 #define C_szActionEffects       "R2:AdvancedSettings:Effects"
+#define C_szActionController    "R2:AdvancedSettings:Controller"
 
 #ifdef USE_GLI_VK
 /* the Graphics page's rule without condition (each frame): drawn again once the renderer has changed */
@@ -109,7 +113,7 @@
 #define C_lEntryLastLine        850
 #define C_lMaxEntries           (1 + (C_lEntryLastLine - C_lEntryFirstLine) / C_lEntryLineStepDense)
 
-#define C_lNbPages              6       /* the pages with a behaviour of their own */
+#define C_lNbPages              7       /* the pages with a behaviour of their own */
 #define C_lMaxPatchedTrees      8
 #define C_lMaxPageRules         8
 #define C_lMaxCameraRules       16      /* the camera target's behaviour, the page's rule included */
@@ -176,6 +180,24 @@ static char *const gs_a_szEffectsTitle[] =
     "/C:EFECTOS",
     "/C:EFFETTI",
     "/C:EFFEKTE"
+};
+/* the Controller / DualShock 4 page: its entry on the Port Options page and its title */
+static char gs_szActionController[] = C_szActionController;
+static char *const gs_a_szControllerTitle[] =
+{
+#ifdef PS4
+    "/C:DUALSHOCK 4",
+    "/C:DUALSHOCK 4",
+    "/C:DUALSHOCK 4",
+    "/C:DUALSHOCK 4",
+    "/C:DUALSHOCK 4"
+#else
+    "/C:CONTROLLER",
+    "/C:MANETTE",
+    "/C:MANDO",
+    "/C:CONTROLLER",
+    "/C:CONTROLLER"
+#endif /* PS4 */
 };
 static char *const gs_a_szPadButtonsTitle[] =
 {
@@ -396,12 +418,21 @@ static void fn_vRendererText(char *szValue, long lValue, long lLanguage)
 }
 #endif /* USE_GLI_VK */
 
+static void fn_vPercentText(char *szValue, long lValue, long lLanguage)
+{
+    (void)lLanguage;
+    sprintf(szValue, "%ld%%", lValue);
+}
+
 static const long gs_a_lOnOff[] = { 0, 1 };
 static const long gs_a_lVSyncs[] = { 1, GLD_PC_C_lVerticalSyncLowLatency, 0 };
 static const long gs_a_lFrameLimits[] = { 0, 30, 60, 90, 120, 144 };    /* 0: no limit */
 static const long gs_a_lAnisotropies[] = { 1, 2, 4, 8, 16 };
 static const long gs_a_lRenderScales[] = { 100, 150, 200, 50, 75 };
 static const long gs_a_lAntiAliasings[] = { 1, 2, 4, 8 };
+#ifdef PS4
+static const long gs_a_lRumbleStrengths[] = { 25, 50, 75, 100 };
+#endif /* PS4 */
 
 /* The next frame limit: the first listed above the current one, which may be any number; after
    the last no limit */
@@ -437,6 +468,10 @@ static const tdstSettingKind gs_stKindRenderScale =
     { gs_a_lRenderScales, M_lNbOf(gs_a_lRenderScales), 100, TRUE, fn_lReadListed, NULL, fn_vRenderScaleText };
 static const tdstSettingKind gs_stKindAntiAliasing =
     { gs_a_lAntiAliasings, M_lNbOf(gs_a_lAntiAliasings), 1, TRUE, fn_lReadListed, NULL, fn_vFactorText };
+#ifdef PS4
+static const tdstSettingKind gs_stKindRumbleStrength =
+    { gs_a_lRumbleStrengths, M_lNbOf(gs_a_lRumbleStrengths), 100, FALSE, fn_lReadListed, NULL, fn_vPercentText };
+#endif /* PS4 */
 
 /*----------------------------------------------------------------------------------------*/
 /* Whether a setting can be used now */
@@ -457,6 +492,13 @@ static ACP_tdxBool fn_bHighFrameRate(void)
 {
     return (ACP_tdxBool)(GLI_PC_fn_lGetHighFrameRate() != 0);
 }
+
+#ifdef PS4
+static ACP_tdxBool fn_bRumbleEnabled(void)
+{
+    return (ACP_tdxBool)(GAM_fn_lGetRumble() != 0);
+}
+#endif /* PS4 */
 
 /* The bound driver filters with more than 1 */
 static ACP_tdxBool fn_bAnisotropy(void)
@@ -647,6 +689,16 @@ static tdstSetting gs_a_stSettings[] =
     { GAM_C_hAdvancedSettingsRumble, "R2:AdvancedSettings:Rumble", GAM_C_szIniRumble,
       &gs_stKindOn, NULL, C_lNoQuality, GAM_fn_lGetRumble, GAM_fn_vSetRumble,
       { "/C:RUMBLE - %s", "/C:VIBRATIONS - %s", "/C:VIBRACI\xF3N - %s", "/C:VIBRAZIONE - %s", "/C:VIBRATION - %s" } },
+#ifdef PS4
+    { GAM_C_hControllerRumbleStrength, "R2:AdvancedSettings:RumbleStrength", GAM_C_szIniRumbleStrength,
+      &gs_stKindRumbleStrength, fn_bRumbleEnabled, C_lNoQuality, PS4_fn_lGetRumbleStrength, PS4_fn_vSetRumbleStrength,
+      { "/C:RUMBLE STRENGTH - %s", "/C:INTENSIT\xE9 - %s", "/C:INTENSIDAD - %s", "/C:INTENSIT\xE0 - %s",
+        "/C:VIBRATIONSST\xE4RKE - %s" } },
+    { GAM_C_hControllerLightbar, "R2:AdvancedSettings:PS4Lightbar", GAM_C_szIniPS4Lightbar,
+      &gs_stKindOn, NULL, C_lNoQuality, PS4_fn_lGetLightbarEnabled, PS4_fn_vSetLightbarEnabled,
+      { "/C:LIGHTBAR - %s", "/C:BARRE LUMINEUSE - %s", "/C:BARRA DE LUZ - %s", "/C:BARRA LUMINOSA - %s",
+        "/C:LEUCHTLEISTE - %s" } },
+#endif /* PS4 */
     /* the frame length changes at once (GLI/Init_Gli.c) */
     { GAM_C_hAdvancedSettingsHighFps, "R2:AdvancedSettings:HighFps", GAM_C_szIniHighFrameRate,
       &gs_stKindOn, NULL, C_lNoQuality, GLI_PC_fn_lGetHighFrameRate, GLI_PC_fn_vSetHighFrameRate,
@@ -920,6 +972,17 @@ static const tdstPageEntry gs_a_stEffectsEntries[] =
 };
 static tdstPage gs_stEffects = { gs_a_stEffectsEntries, M_lNbOf(gs_a_stEffectsEntries), GAM_C_hEffectsTitle, TRUE };
 
+/* The Controller / DualShock 4 page */
+static const tdstPageEntry gs_a_stControllerEntries[] =
+{
+    { GAM_C_hAdvancedSettingsRumble, NULL, NULL },
+#ifdef PS4
+    { GAM_C_hControllerRumbleStrength, NULL, NULL },
+    { GAM_C_hControllerLightbar, NULL, NULL }
+#endif /* PS4 */
+};
+static tdstPage gs_stController = { gs_a_stControllerEntries, M_lNbOf(gs_a_stControllerEntries), GAM_C_hControllerTitle, TRUE };
+
 /* The Port Options page: the pages it opens, then its own settings; the Dreamcast levels last
    (inactive without DCDATA/) */
 static const tdstPageEntry gs_a_stEntries[] =
@@ -928,7 +991,7 @@ static const tdstPageEntry gs_a_stEntries[] =
     { GAM_C_hGraphicsTitle, gs_szActionGraphics, &gs_stGraphics },
     { GAM_C_hLightingTitle, gs_szActionLighting, &gs_stLighting },
     { GAM_C_hEffectsTitle, gs_szActionEffects, &gs_stEffects },
-    { GAM_C_hAdvancedSettingsRumble, NULL, NULL },
+    { GAM_C_hControllerTitle, gs_szActionController, &gs_stController },
     { GAM_C_hAdvancedSettingsDreamcast, NULL, NULL }
 };
 static tdstPage gs_stPortOptions = { gs_a_stEntries, M_lNbOf(gs_a_stEntries), GAM_C_hAdvancedSettingsTitle, TRUE };
@@ -988,6 +1051,8 @@ char *GAM_fn_szGetAdvancedSettingsText(long hText)
         return gs_a_szLightingTitle[lLanguage];
     if (hText == GAM_C_hEffectsTitle)
         return gs_a_szEffectsTitle[lLanguage];
+    if (hText == GAM_C_hControllerTitle)
+        return gs_a_szControllerTitle[lLanguage];
     if (hText == GAM_C_hPadButtonsTitle)
         return gs_a_szPadButtonsTitle[lLanguage];
     if (hText >= GAM_C_hFirstPadButton && hText < GAM_C_hFirstPadButton + GAM_C_lNbPadButtonLines)

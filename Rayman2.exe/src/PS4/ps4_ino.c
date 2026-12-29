@@ -71,6 +71,8 @@ static int32_t         gs_iPadHandle = -1;
 /* Rumble expiration & lightbar state */
 static uint64_t        gs_ullRumbleEndMs = 0;
 static int             gs_bRumbleActive = 0;
+static long            gs_lRumbleStrength = 100;
+static int             gs_bLightbarEnabled = 1;
 static uint8_t         gs_ucBaseLedR = C_ucLedPlayR;
 static uint8_t         gs_ucBaseLedG = C_ucLedPlayG;
 static uint8_t         gs_ucBaseLedB = C_ucLedPlayB;
@@ -82,6 +84,13 @@ static int             gs_bLedApplied = 0;
 static void fn_vApplyLightBar(uint8_t ucR, uint8_t ucG, uint8_t ucB)
 {
     OrbisPadColor stColor;
+
+    if ( !gs_bLightbarEnabled )
+    {
+        ucR = 0;
+        ucG = 0;
+        ucB = 0;
+    }
 
     if ( gs_iPadHandle < 0 )
         return;
@@ -97,6 +106,34 @@ static void fn_vApplyLightBar(uint8_t ucR, uint8_t ucG, uint8_t ucB)
     gs_ucCurrLedG = ucG;
     gs_ucCurrLedB = ucB;
     gs_bLedApplied = 1;
+}
+
+long PS4_fn_lGetLightbarEnabled(void)
+{
+    return gs_bLightbarEnabled ? 1 : 0;
+}
+
+void PS4_fn_vSetLightbarEnabled(long lEnabled)
+{
+    gs_bLightbarEnabled = (lEnabled != 0) ? 1 : 0;
+    if ( gs_bLightbarEnabled )
+        fn_vApplyLightBar(gs_ucBaseLedR, gs_ucBaseLedG, gs_ucBaseLedB);
+    else
+        fn_vApplyLightBar(0, 0, 0);
+}
+
+long PS4_fn_lGetRumbleStrength(void)
+{
+    return gs_lRumbleStrength;
+}
+
+void PS4_fn_vSetRumbleStrength(long lPercent)
+{
+    if ( lPercent < 25 )
+        lPercent = 25;
+    else if ( lPercent > 100 )
+        lPercent = 100;
+    gs_lRumbleStrength = lPercent;
 }
 
 void PS4_fn_vSetPadLightBar(uint8_t ucR, uint8_t ucG, uint8_t ucB)
@@ -516,11 +553,19 @@ void INO_fn_vRumble(unsigned short uwLow, unsigned short uwHigh, unsigned long u
 {
     OrbisPadVibeParam stVibe;
 
+    unsigned long ulLowScaled;
+    unsigned long ulHighScaled;
+
     if ( gs_iPadHandle < 0 )
         return;
 
-    stVibe.lgMotor = (uint8_t)(uwLow >> 8);
-    stVibe.smMotor = (uint8_t)(uwHigh >> 8);
+    ulLowScaled  = ((unsigned long)uwLow  * (unsigned long)gs_lRumbleStrength) / 100UL;
+    ulHighScaled = ((unsigned long)uwHigh * (unsigned long)gs_lRumbleStrength) / 100UL;
+    if ( ulLowScaled > 0xFFFFUL )  ulLowScaled  = 0xFFFFUL;
+    if ( ulHighScaled > 0xFFFFUL ) ulHighScaled = 0xFFFFUL;
+
+    stVibe.lgMotor = (uint8_t)(ulLowScaled >> 8);
+    stVibe.smMotor = (uint8_t)(ulHighScaled >> 8);
     scePadSetVibration(gs_iPadHandle, &stVibe);
 
     if ( (stVibe.lgMotor != 0 || stVibe.smMotor != 0) && ulDuration > 0 )
