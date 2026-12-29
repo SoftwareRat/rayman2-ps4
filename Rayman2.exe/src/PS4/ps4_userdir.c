@@ -57,196 +57,17 @@ typedef struct PS4_tdstUserOrbisStat_
 } PS4_tdstUserOrbisStat;
 
 static int                     gs_bInited = 0;
-static int                     gs_bSaveMountTried = 0;
-static int                     gs_bSaveDataMounted = 0;
-static OrbisSaveDataMountPoint gs_stSaveMountPoint;
-static char                    gs_szSaveBase[C_lMaxFolder] = C_szPS4UserBase;
+static int                     gs_bSaveSyncedOnBoot = 0;
+static int                     gs_bSaveServiceReady = 0;
+static int32_t                 gs_iSaveUserId = -1;
 static char                    gs_a_szFolder[GAM_C_lNbUserFolders][C_lMaxFolder];
 
 const char *PS4_fn_szGetUserRoot(void)
 {
-    return gs_szSaveBase;
+    return C_szPS4UserBase;
 }
 
-static void fn_vTryMountNativeSaveData(void)
-{
-    int32_t                  iModRc;
-    int32_t                  iInitRc;
-    int32_t                  iUserId = -1;
-    OrbisSaveDataDirName     stDirName;
-    OrbisSaveDataMount2      stMount2;
-    OrbisSaveDataMount       stMount1;
-    union
-    {
-        OrbisSaveDataMountResult stResult;
-        uint8_t                  a_ucPad[64];
-    } uResult;
-    int32_t                  iMountRc = -1;
-
-    if ( gs_bSaveDataMounted || gs_bSaveMountTried )
-    {
-        return;
-    }
-    gs_bSaveMountTried = 1;
-
-    sceUserServiceInitialize(NULL);
-
-    iModRc = sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_SAVE_DATA);
-    if ( iModRc < 0 && iModRc != (int32_t)0x805A1002 )
-    {
-        PS4_fn_vLog("PS4 SaveData: LoadModuleInternal failed (0x%08x), using %s", (unsigned)iModRc, C_szPS4UserBase);
-        return;
-    }
-
-    iInitRc = sceSaveDataInitialize3(0);
-    if ( iInitRc < 0 && iInitRc != (int32_t)0x809F0002 ) /* already initialized */
-    {
-        PS4_fn_vLog("PS4 SaveData: Initialize3 failed (0x%08x), using %s", (unsigned)iInitRc, C_szPS4UserBase);
-        return;
-    }
-
-    if ( sceUserServiceGetInitialUser(&iUserId) < 0 || iUserId < 0 )
-    {
-        PS4_fn_vLog("PS4 SaveData: no initial user, using %s", C_szPS4UserBase);
-        return;
-    }
-
-    memset(&stDirName, 0, sizeof(stDirName));
-    snprintf(stDirName.data, sizeof(stDirName.data), "%s", C_szPS4SaveDirName);
-
-    /* 1. Try sceSaveDataMount2 (CREATE2, then CREATE, then RDWR) */
-    {
-        static const uint32_t c_a_ulModes[3] = {
-            ORBIS_SAVE_DATA_MOUNT_MODE_RDWR | ORBIS_SAVE_DATA_MOUNT_MODE_CREATE2,
-            ORBIS_SAVE_DATA_MOUNT_MODE_RDWR | ORBIS_SAVE_DATA_MOUNT_MODE_CREATE,
-            ORBIS_SAVE_DATA_MOUNT_MODE_RDWR
-        };
-        int i;
-
-        for ( i = 0 ; i < 3 ; i++ )
-        {
-            memset(&stMount2, 0, sizeof(stMount2));
-            stMount2.userId    = iUserId;
-            stMount2.dirName   = &stDirName;
-            stMount2.blocks    = ORBIS_SAVE_DATA_BLOCKS_MIN2; /* 96 blocks = 3 MiB */
-            stMount2.mountMode = c_a_ulModes[i];
-
-            memset(&uResult, 0, sizeof(uResult));
-            iMountRc = sceSaveDataMount2(&stMount2, &uResult.stResult);
-            if ( iMountRc >= 0 && uResult.stResult.mountPathName[0] != '\0' )
-            {
-                break;
-            }
-            PS4_fn_vLog("PS4 SaveData: Mount2(mode=%u) rc=0x%08x",
-                        (unsigned)c_a_ulModes[i], (unsigned)iMountRc);
-        }
-    }
-
-    /* 2. Fallback to sceSaveDataMount if Mount2 failed */
-    if ( iMountRc < 0 || uResult.stResult.mountPathName[0] == '\0' )
-    {
-        static const uint32_t c_a_ulModes[3] = {
-            ORBIS_SAVE_DATA_MOUNT_MODE_RDWR | ORBIS_SAVE_DATA_MOUNT_MODE_CREATE2,
-            ORBIS_SAVE_DATA_MOUNT_MODE_RDWR | ORBIS_SAVE_DATA_MOUNT_MODE_CREATE,
-            ORBIS_SAVE_DATA_MOUNT_MODE_RDWR
-        };
-        int i;
-
-        for ( i = 0 ; i < 3 ; i++ )
-        {
-            memset(&stMount1, 0, sizeof(stMount1));
-            stMount1.userId      = iUserId;
-            stMount1.titleId     = NULL;
-            stMount1.dirName     = stDirName.data;
-            stMount1.fingerprint = NULL;
-            stMount1.blocks      = ORBIS_SAVE_DATA_BLOCKS_MIN2;
-            stMount1.mountMode   = c_a_ulModes[i];
-
-            memset(&uResult, 0, sizeof(uResult));
-            iMountRc = sceSaveDataMount(&stMount1, &uResult.stResult);
-            if ( iMountRc >= 0 && uResult.stResult.mountPathName[0] != '\0' )
-            {
-                break;
-            }
-            PS4_fn_vLog("PS4 SaveData: Mount(mode=%u) rc=0x%08x",
-                        (unsigned)c_a_ulModes[i], (unsigned)iMountRc);
-        }
-    }
-
-    if ( iMountRc < 0 || uResult.stResult.mountPathName[0] == '\0' )
-    {
-        PS4_fn_vLog("PS4 SaveData: native mount unavailable (last=0x%08x), using %s",
-                    (unsigned)iMountRc, C_szPS4UserBase);
-        return;
-    }
-
-    memset(&gs_stSaveMountPoint, 0, sizeof(gs_stSaveMountPoint));
-    snprintf(gs_stSaveMountPoint.data, sizeof(gs_stSaveMountPoint.data), "%s", uResult.stResult.mountPathName);
-    snprintf(gs_szSaveBase, sizeof(gs_szSaveBase), "%s", uResult.stResult.mountPathName);
-    gs_bSaveDataMounted = 1;
-
-    /* Set native PS4 SaveData title/subtitle metadata shown in PS4 Settings */
-    {
-        OrbisSaveDataParam stParam;
-        memset(&stParam, 0, sizeof(stParam));
-        snprintf(stParam.title, sizeof(stParam.title), "Rayman 2: The Great Escape");
-        snprintf(stParam.subtitle, sizeof(stParam.subtitle), "Save Data");
-        snprintf(stParam.details, sizeof(stParam.details), "Rayman 2 PS4 Port Save Slots & Options");
-        sceSaveDataSetParam(&gs_stSaveMountPoint, ORBIS_SAVE_DATA_PARAM_TYPE_ALL, &stParam, sizeof(stParam));
-    }
-
-    PS4_fn_vLog("PS4 SaveData: native save volume mounted at %s", gs_szSaveBase);
-}
-
-void PS4_fn_vShutdownSaveData(void)
-{
-    if ( gs_bSaveDataMounted )
-    {
-        sceSaveDataUmount(&gs_stSaveMountPoint);
-        gs_bSaveDataMounted = 0;
-        PS4_fn_vLog("PS4 SaveData: unmounted %s cleanly", gs_stSaveMountPoint.data);
-    }
-}
-
-static const char *fn_szGameFolder(long lKind)
-{
-    if ( lKind == GAM_C_lUserLog )
-        return "logs";
-    return (lKind == GAM_C_lUserIni) ? "." : fn_szGetGameDataPath();
-}
-
-static void fn_vInitFolders(long lKind)
-{
-    long i;
-
-    if ( !gs_bInited )
-    {
-        snprintf(gs_a_szFolder[GAM_C_lUserIni],     C_lMaxFolder, "%s", C_szPS4UserBase);
-        snprintf(gs_a_szFolder[GAM_C_lUserOptions], C_lMaxFolder, "%s", gs_szSaveBase);
-        snprintf(gs_a_szFolder[GAM_C_lUserSave],    C_lMaxFolder, "%s", gs_szSaveBase);
-        snprintf(gs_a_szFolder[GAM_C_lUserLog],     C_lMaxFolder, "%s", C_szPS4LogBase);
-
-        for ( i = 0 ; i < GAM_C_lNbUserFolders ; i++ )
-        {
-            PS4_fn_bEnsureDirectoryRecursive(gs_a_szFolder[i]);
-        }
-        gs_bInited = 1;
-    }
-
-    /* Defer native PS4 SaveData mount until Save/Options are requested (after log file
-       and UserService are ready). */
-    if ( !gs_bSaveMountTried && (lKind == GAM_C_lUserSave || lKind == GAM_C_lUserOptions) )
-    {
-        fn_vTryMountNativeSaveData();
-        if ( gs_bSaveDataMounted )
-        {
-            snprintf(gs_a_szFolder[GAM_C_lUserOptions], C_lMaxFolder, "%s", gs_szSaveBase);
-            snprintf(gs_a_szFolder[GAM_C_lUserSave],    C_lMaxFolder, "%s", gs_szSaveBase);
-        }
-    }
-}
-
-static void fn_vCopyTree(const char *szFrom, const char *szTo)
+static void fn_vCopyTree(const char *szFrom, const char *szTo, int bOverwrite)
 {
     PS4_tdstUserOrbisStat stInfo;
 
@@ -273,14 +94,250 @@ static void fn_vCopyTree(const char *szFrom, const char *szTo)
                     continue;
                 snprintf(szChildFrom, sizeof(szChildFrom), "%s/%s", szFrom, p_stEntry->d_name);
                 snprintf(szChildTo, sizeof(szChildTo), "%s/%s", szTo, p_stEntry->d_name);
-                fn_vCopyTree(szChildFrom, szChildTo);
+                fn_vCopyTree(szChildFrom, szChildTo, bOverwrite);
             }
             closedir(p_stDir);
         }
     }
     else if ( S_ISREG(stInfo.st_mode) )
     {
-        FIL_fn_bCopyFile(szFrom, szTo, 1);
+        FIL_fn_bCopyFile(szFrom, szTo, bOverwrite ? 0 : 1);
+    }
+}
+
+static int fn_bInitSaveService(void)
+{
+    int32_t iModRc;
+    int32_t iInitRc;
+
+    if ( gs_bSaveServiceReady )
+    {
+        return 1;
+    }
+
+    sceUserServiceInitialize(NULL);
+
+    iModRc = sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_SAVE_DATA);
+    if ( iModRc < 0 && iModRc != (int32_t)0x805A1002 )
+    {
+        PS4_fn_vLog("PS4 SaveData: LoadModuleInternal failed (0x%08x)", (unsigned)iModRc);
+        return 0;
+    }
+
+    iInitRc = sceSaveDataInitialize3(0);
+    if ( iInitRc < 0 && iInitRc != (int32_t)0x809F0002 )
+    {
+        PS4_fn_vLog("PS4 SaveData: Initialize3 failed (0x%08x)", (unsigned)iInitRc);
+        return 0;
+    }
+
+    if ( sceUserServiceGetInitialUser(&gs_iSaveUserId) < 0 || gs_iSaveUserId < 0 )
+    {
+        PS4_fn_vLog("PS4 SaveData: no initial user");
+        return 0;
+    }
+
+    gs_bSaveServiceReady = 1;
+    return 1;
+}
+
+static int fn_bMountSaveDataVolume(OrbisSaveDataMountPoint *p_stOutPoint, char *szOutPath, size_t ulPathSize)
+{
+    static const uint32_t c_a_ulModes[3] = {
+        ORBIS_SAVE_DATA_MOUNT_MODE_RDWR | ORBIS_SAVE_DATA_MOUNT_MODE_CREATE2,
+        ORBIS_SAVE_DATA_MOUNT_MODE_RDWR | ORBIS_SAVE_DATA_MOUNT_MODE_CREATE,
+        ORBIS_SAVE_DATA_MOUNT_MODE_RDWR
+    };
+    OrbisSaveDataDirName stDirName;
+    OrbisSaveDataMount2  stMount;
+    union
+    {
+        OrbisSaveDataMountResult stResult;
+        uint8_t                  a_ucPad[64];
+    } uResult;
+    int32_t iMountRc = -1;
+    int     bSawBroken = 0;
+    int     i;
+
+    if ( !fn_bInitSaveService() )
+    {
+        return 0;
+    }
+
+    memset(&stDirName, 0, sizeof(stDirName));
+    snprintf(stDirName.data, sizeof(stDirName.data), "%s", C_szPS4SaveDirName);
+
+    for ( i = 0 ; i < 3 ; i++ )
+    {
+        memset(&stMount, 0, sizeof(stMount));
+        stMount.userId    = gs_iSaveUserId;
+        stMount.dirName   = &stDirName;
+        stMount.blocks    = ORBIS_SAVE_DATA_BLOCKS_MIN2; /* 96 blocks = 3 MiB */
+        stMount.mountMode = c_a_ulModes[i];
+
+        memset(&uResult, 0, sizeof(uResult));
+        iMountRc = sceSaveDataMount2(&stMount, &uResult.stResult);
+        if ( iMountRc >= 0 && uResult.stResult.mountPathName[0] != '\0' )
+        {
+            break;
+        }
+        if ( iMountRc == (int32_t)0x809f000f ) /* SCE_SAVE_DATA_ERROR_BROKEN */
+        {
+            bSawBroken = 1;
+        }
+    }
+
+    /* Recover from a dirty/broken volume left by an abrupt PS-button exit */
+    if ( (iMountRc < 0 || uResult.stResult.mountPathName[0] == '\0') && bSawBroken )
+    {
+        OrbisSaveDataDelete stDel;
+        int32_t             iDelRc;
+
+        memset(&stDel, 0, sizeof(stDel));
+        stDel.userId  = gs_iSaveUserId;
+        stDel.dirName = &stDirName;
+        iDelRc = sceSaveDataDelete(&stDel);
+        PS4_fn_vLog("PS4 SaveData: recovering broken volume (delete=0x%08x)", (unsigned)iDelRc);
+
+        memset(&stMount, 0, sizeof(stMount));
+        stMount.userId    = gs_iSaveUserId;
+        stMount.dirName   = &stDirName;
+        stMount.blocks    = ORBIS_SAVE_DATA_BLOCKS_MIN2;
+        stMount.mountMode = ORBIS_SAVE_DATA_MOUNT_MODE_RDWR | ORBIS_SAVE_DATA_MOUNT_MODE_CREATE2;
+
+        memset(&uResult, 0, sizeof(uResult));
+        iMountRc = sceSaveDataMount2(&stMount, &uResult.stResult);
+    }
+
+    if ( iMountRc < 0 || uResult.stResult.mountPathName[0] == '\0' )
+    {
+        PS4_fn_vLog("PS4 SaveData: mount failed (0x%08x)", (unsigned)iMountRc);
+        return 0;
+    }
+
+    memset(p_stOutPoint, 0, sizeof(*p_stOutPoint));
+    snprintf(p_stOutPoint->data, sizeof(p_stOutPoint->data), "%s", uResult.stResult.mountPathName);
+    snprintf(szOutPath, ulPathSize, "%s", uResult.stResult.mountPathName);
+    return 1;
+}
+
+static void fn_vSetSaveDataMetadata(const OrbisSaveDataMountPoint *p_stPoint)
+{
+    OrbisSaveDataParam stParam;
+
+    memset(&stParam, 0, sizeof(stParam));
+    snprintf(stParam.title, sizeof(stParam.title), "Rayman 2: The Great Escape");
+    snprintf(stParam.subtitle, sizeof(stParam.subtitle), "Save Data");
+    snprintf(stParam.details, sizeof(stParam.details), "Rayman 2 PS4 Port Save Slots & Options");
+    sceSaveDataSetParam(p_stPoint, ORBIS_SAVE_DATA_PARAM_TYPE_ALL, &stParam, sizeof(stParam));
+}
+
+static void fn_vSyncSaveDataOnBoot(void)
+{
+    OrbisSaveDataMountPoint stMountPoint;
+    char                    szMountPath[C_lMaxFolder];
+    char                    szSaveMount[LDR_C_lMaxPath];
+    char                    szOptMount[LDR_C_lMaxPath];
+    char                    szSaveLocal[LDR_C_lMaxPath];
+    char                    szOptLocal[LDR_C_lMaxPath];
+    PS4_tdstUserOrbisStat   stStat;
+
+    if ( gs_bSaveSyncedOnBoot )
+    {
+        return;
+    }
+    gs_bSaveSyncedOnBoot = 1;
+
+    if ( !fn_bMountSaveDataVolume(&stMountPoint, szMountPath, sizeof(szMountPath)) )
+    {
+        return;
+    }
+
+    snprintf(szSaveMount, sizeof(szSaveMount), "%s/SaveGame", szMountPath);
+    snprintf(szOptMount,  sizeof(szOptMount),  "%s/Options",  szMountPath);
+    snprintf(szSaveLocal, sizeof(szSaveLocal), "%s/SaveGame", C_szPS4UserBase);
+    snprintf(szOptLocal,  sizeof(szOptLocal),  "%s/Options",  C_szPS4UserBase);
+
+    if ( stat(szSaveMount, (struct stat *)&stStat) == 0 )
+    {
+        if ( stat(szSaveLocal, (struct stat *)&stStat) != 0 )
+        {
+            fn_vCopyTree(szSaveMount, szSaveLocal, 0);
+            fn_vCopyTree(szOptMount,  szOptLocal,  0);
+            PS4_fn_vLog("PS4 SaveData: restored saves from %s", szMountPath);
+        }
+    }
+    else if ( stat(szSaveLocal, (struct stat *)&stStat) == 0 )
+    {
+        fn_vCopyTree(szSaveLocal, szSaveMount, 1);
+        fn_vCopyTree(szOptLocal,  szOptMount,  1);
+        fn_vSetSaveDataMetadata(&stMountPoint);
+        PS4_fn_vLog("PS4 SaveData: seeded %s from local saves", szMountPath);
+    }
+
+    sceSaveDataUmount(&stMountPoint);
+    PS4_fn_vLog("PS4 SaveData: boot sync complete (%s unmounted safely)", szMountPath);
+}
+
+void PS4_fn_vSyncSaveDataToPS4(void)
+{
+    OrbisSaveDataMountPoint stMountPoint;
+    char                    szMountPath[C_lMaxFolder];
+    char                    szSaveMount[LDR_C_lMaxPath];
+    char                    szOptMount[LDR_C_lMaxPath];
+    char                    szSaveLocal[LDR_C_lMaxPath];
+    char                    szOptLocal[LDR_C_lMaxPath];
+
+    if ( !fn_bMountSaveDataVolume(&stMountPoint, szMountPath, sizeof(szMountPath)) )
+    {
+        return;
+    }
+
+    snprintf(szSaveMount, sizeof(szSaveMount), "%s/SaveGame", szMountPath);
+    snprintf(szOptMount,  sizeof(szOptMount),  "%s/Options",  szMountPath);
+    snprintf(szSaveLocal, sizeof(szSaveLocal), "%s/SaveGame", C_szPS4UserBase);
+    snprintf(szOptLocal,  sizeof(szOptLocal),  "%s/Options",  C_szPS4UserBase);
+
+    fn_vCopyTree(szSaveLocal, szSaveMount, 1);
+    fn_vCopyTree(szOptLocal,  szOptMount,  1);
+    fn_vSetSaveDataMetadata(&stMountPoint);
+    sceSaveDataUmount(&stMountPoint);
+    PS4_fn_vLog("PS4 SaveData: synced saves to %s and unmounted cleanly", szMountPath);
+}
+
+void PS4_fn_vShutdownSaveData(void)
+{
+    PS4_fn_vSyncSaveDataToPS4();
+}
+
+static const char *fn_szGameFolder(long lKind)
+{
+    if ( lKind == GAM_C_lUserLog )
+        return "logs";
+    return (lKind == GAM_C_lUserIni) ? "." : fn_szGetGameDataPath();
+}
+
+static void fn_vInitFolders(long lKind)
+{
+    long i;
+
+    if ( !gs_bInited )
+    {
+        snprintf(gs_a_szFolder[GAM_C_lUserIni],     C_lMaxFolder, "%s", C_szPS4UserBase);
+        snprintf(gs_a_szFolder[GAM_C_lUserOptions], C_lMaxFolder, "%s", C_szPS4UserBase);
+        snprintf(gs_a_szFolder[GAM_C_lUserSave],    C_lMaxFolder, "%s", C_szPS4UserBase);
+        snprintf(gs_a_szFolder[GAM_C_lUserLog],     C_lMaxFolder, "%s", C_szPS4LogBase);
+
+        for ( i = 0 ; i < GAM_C_lNbUserFolders ; i++ )
+        {
+            PS4_fn_bEnsureDirectoryRecursive(gs_a_szFolder[i]);
+        }
+        gs_bInited = 1;
+    }
+
+    if ( !gs_bSaveSyncedOnBoot && (lKind == GAM_C_lUserSave || lKind == GAM_C_lUserOptions) )
+    {
+        fn_vSyncSaveDataOnBoot();
     }
 }
 
@@ -308,21 +365,9 @@ void GAM_fn_vGetUserPath(long lKind, const char *szName, char *szPath)
         return;
     }
 
-    /* If native SaveData is mounted, first migrate any existing saves/options from /data/rayman2/user */
-    if ( gs_bSaveDataMounted && (lKind == GAM_C_lUserSave || lKind == GAM_C_lUserOptions) )
-    {
-        snprintf(szGame, sizeof(szGame), "%s%s", C_szPS4UserBase, szName);
-        LDR_fn_szSystemPath(szGame, szSystemFrom);
-        if ( stat(szSystemFrom, (struct stat *)&stStat) == 0 )
-        {
-            fn_vCopyTree(szSystemFrom, szSystemTo);
-            return;
-        }
-    }
-
     snprintf(szGame, sizeof(szGame), "%s%s", fn_szGameFolder(lKind), szName);
     LDR_fn_szSystemPath(szGame, szSystemFrom);
-    fn_vCopyTree(szSystemFrom, szSystemTo);
+    fn_vCopyTree(szSystemFrom, szSystemTo, 0);
 }
 
 #endif /* PS4 && RAYMAN2_USER_FOLDER */
