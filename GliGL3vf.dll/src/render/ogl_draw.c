@@ -21,7 +21,8 @@
     CULLMODE (none), DITHERENABLE, SPECULARENABLE (off), filters (linear): fixed
 
   The hardware branch's resident elements (ogl_hw.c) are drawn here too, under the same
-  states, by a second program (GLI_HwElement.vert with the same fragment shader): their
+  states, by a second program (GLI_HwElement.vert with the same fragment shader; with
+  per-pixel lighting on, a third: GLI_HwElement.vert and .frag built with GLI_HW_PIXEL): their
   per-draw data goes into a ring buffer, its header read as a uniform block and its points
   and lights as a texture buffer. The element draws are kept back, their data staged, until
   the next draw of the PC branch or the end of the frame: one upload for all of them (an upload
@@ -100,6 +101,7 @@ typedef struct GLI_tdstGLProgram_
 
 static GLI_tdstGLProgram gs_stTLProgram;    /* the PC branch's pre-transformed vertices */
 static GLI_tdstGLProgram gs_stHwProgram;    /* the resident elements (ogl_hw.c) */
+static GLI_tdstGLProgram gs_stHwPixelProgram;   /* the same, lit per pixel */
 static GLI_tdstGLProgram *gs_p_stProgram = &gs_stTLProgram;     /* the one in use */
 
 /* the resident elements' draws: their vertex array, the ring of per-draw data */
@@ -113,6 +115,7 @@ static GLI_tdstGLProgram *gs_p_stProgram = &gs_stTLProgram;     /* the one in us
 #define C_lHwPointsUnit     1           /* the texture unit of the points (the texture's is 0) */
 #define C_lHwPoints4Unit    2           /* the same words four at a time */
 #define C_ulHwRingSize      0x400000u   /* 4 MB, begun anew (orphaned) when full */
+/* the engine's quality of per-pixel lighting (GLD_PC_C_lQualityPixelLighting, as the Vulkan driver): 1, the resident elements lit per pixel */
 static GLuint gs_uiHwVertexArray = 0;
 static GLuint gs_uiHwRing = 0;
 static GLuint gs_uiHwPoints = 0;        /* the ring as a texture buffer of 32-bit words */
@@ -121,12 +124,68 @@ static GLsizeiptr gs_ulHwRingSize = 0;
 static GLsizeiptr gs_ulHwRingUsed = 0;
 static GLint gs_iHwRingAlign = 256;     /* GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT */
 
+/* the drawn actors' shadow map: the element draws flagged casters drawn from above into a
+   depth texture at the flush, before the frame's draws (GLI_fn_vFlushDraws) */
+#define C_lShadowMapSize    GLI_C_lHwShadowMapSize
+#define C_lShadowMapUnit    3           /* the texture unit the elements' shaders read it from */
+static long gs_bShadowed = 0;           /* the elements' programs read the map (u_Shadowed) */
+/* the squares of the map (view x, y) the casters' shadows can fall in (GLI_fn_lHwAddShadowRect);
+   the points outside every one read no texel of the map */
+static float gs_a4_xShadowRect[GLI_C_lHwNbShadowRects][4];  /* x min, y min, x max, y max */
+static long gs_lNbShadowRects = 0;
+static GLI_tdstGLProgram gs_stHwShadowProgram;
+static GLint gs_iUShadow = -1;          /* the program's u_Shadow */
+static GLint gs_iUShadowAlphaRef = -1;  /* its u_AlphaRef (GLI_HwShadow.frag) */
+static GLuint gs_uiShadowFramebuffer = 0;
+static GLuint gs_uiShadowMap = 0;       /* the depth texture */
+static long gs_bShadowMapFailed = 0;    /* the target could not be made: no map */
+static float gs_a16_xShadow[16];        /* GLI_GL3_fn_vSetShadowView */
+/* the moving lights' shadow maps (GLI_GL3_fn_vSetPointShadows): a depth cube each, the distance
+   over the far radius, read per pixel (GLI_HwLight.glsl, GLI_HW_POINT_SHADOW) */
+#define C_lPointShadowSize  256         /* a face's texels */
+#define C_lPointShadowUnit  4           /* the first's texture unit, the next one's beside */
+static float gs_a_a4_xPointShadow[GLI_C_lHwNbPointShadows][4];
+static float gs_a_xPointShadowNear[GLI_C_lHwNbPointShadows];
+static GLuint gs_a_uiPointShadowMap[GLI_C_lHwNbPointShadows];
+static GLuint gs_uiPointShadowFramebuffer = 0;
+static long gs_bPointShadowFailed = 0;
+static long gs_bPointShadowed = 0;      /* the per-pixel program reads a map */
+static GLint gs_iUShadowCube = -1;      /* the shadow program's u_Cube, u_PointLight, u_PointNear */
+static GLint gs_iUShadowPointLight = -1;
+static GLint gs_iUShadowPointNear = -1;
+
 /* Size of the screen the engine draws in (the client rect), the coordinate space of the
    vertices; the drawable may be larger (high-DPI): the viewport scales */
 static float gs_xScreenWidth = 640.0f;
 static float gs_xScreenHeight = 480.0f;
 static long gs_lDrawableWidth = 640;
 static long gs_lDrawableHeight = 480;
+
+/* the tone map (GLD_PC_C_lQualityToneMap, as the Vulkan driver): the
+   frame drawn into a floating-point picture of the drawable's size, which keeps what additive
+   blending puts above white, brought into the window's range before the swap by the Vulkan
+   driver's curve (GLI_fn_vToneMap); gs_uiTargetFramebuffer 0: the window is the target */
+#define C_lToneMapUnit      6           /* the picture's texture unit in the pass */
+static GLI_tdstGLProgram gs_stToneMapProgram;
+static GLuint gs_uiToneMapVertexArray = 0;  /* none: the triangle comes from the vertex index */
+static GLuint gs_uiTargetFramebuffer = 0;
+static GLuint gs_uiTargetColor = 0;
+static GLuint gs_uiTargetDepth = 0;
+static long gs_lTargetWidth = 0;
+static long gs_lTargetHeight = 0;
+static long gs_bTargetFailed = 0;       /* GL cannot draw into it: the window, not asked again */
+/* the bloom (GLD_PC_C_lQualityBloom, with the tone map): what the frame drew above white drawn
+   into an image of half the picture's size (GLI_Bloom.frag), its mips made by GL, all added
+   back blurred by the tone map (GLI_ToneMap.frag with GLI_BLOOM) */
+#define C_lBloomUnit        7           /* the image's texture unit in the tone map pass */
+#define C_lNbBloomLevels    6           /* GLI_ToneMap.glsl's */
+static GLI_tdstGLProgram gs_stBloomProgram;
+static GLI_tdstGLProgram gs_stToneMapBloomProgram;
+static GLuint gs_uiBloomFramebuffer = 0;
+static GLuint gs_uiBloomImage = 0;
+static long gs_lBloomWidth = 0;
+static long gs_lBloomHeight = 0;
+static long gs_bBloomFailed = 0;
 
 #if defined(USE_PROFILER)
 /* draws and vertices of the frame, plotted at each flip (GLI_GL3_fn_vSwapBuffers) */
@@ -266,11 +325,16 @@ typedef struct GLI_tdstGLHwDraw_
     GLsizeiptr         ulHeaderBytes;
     long               lCull;
     GLint              a4_iScissor[4];      /* x, y, width, height */
+    long               bCaster;             /* a drawn actor's: casts the actors' shadow */
+    float              a4_xSphere[4];       /* its bounding sphere, object space */
+    GLuint             uiCutTexture;        /* a cut-out's texture (0: it casts whole) */
+    float              xCutAlphaRef;        /* the alpha its texels cast from */
     long               lFrameDraw;          /* the PC branch's draws kept back before it */
 } GLI_tdstGLHwDraw;
 
 #define C_lNbHwDraws        0x400           /* element draws kept back */
 static GLI_tdstGLHwDraw gs_a_stHwDraw[C_lNbHwDraws];
+static unsigned char gs_a_ucPointShadowFaces[C_lNbHwDraws];    /* per draw, the faces a moving light's map shows it in */
 static long gs_lNbHwDraws = 0;
 static uint32_t gs_a_ulHwStage[C_ulHwRingSize / 4];     /* the ring's words, staged */
 static GLsizeiptr gs_ulHwStageFirst = 0;    /* the first staged byte, up to gs_ulHwRingUsed */
@@ -289,6 +353,10 @@ static void fn_vResetHwBound(GLI_tdstGLHwBound *p_stBound);
 #if defined(PS4)
 static void fn_vBindTLVertexAttribs(void);
 #endif /* PS4 */
+static void fn_vDrawShadowMap(void);
+static void fn_vDrawPointShadows(void);
+static void fn_vDrawIntoShadow(const struct GLI_tdstGLHwDraw_ *p_stHwDraw, GLuint *p_uiBuffer, GLuint *p_uiCutTexture);
+static void fn_vSetShadowed(long bShadowed, const float *a16_xShadow);
 static void fn_vUploadHwDraws(void);
 static void fn_vDrawHwDraw(const GLI_tdstGLHwDraw *p_stHwDraw, GLI_tdstGLHwBound *p_stBound);
 
@@ -359,6 +427,8 @@ void __cdecl GLI_fn_vFlushDraws(long bInvalidate)
 #endif
         }
         fn_vUploadHwDraws();
+        fn_vDrawShadowMap();
+        fn_vDrawPointShadows();
         fn_vResetHwBound(&stBound);
         for ( i = 0 ; i <= gs_lNbFrameDraws ; i++ )
         {
@@ -673,6 +743,16 @@ static long fn_bLoadGLFunctions(void)
     GLI_g_stGL.p_fn_DrawElements            = fn_ps4_DrawElements;
     GLI_g_stGL.p_fn_CullFace                = fn_ps4_CullFace;
     GLI_g_stGL.p_fn_TexBuffer               = fn_vPS4TexBufferStub;
+    GLI_g_stGL.p_fn_Uniform4fv              = fn_ps4_Uniform4fv;
+    GLI_g_stGL.p_fn_UniformMatrix4fv        = fn_ps4_UniformMatrix4fv;
+    GLI_g_stGL.p_fn_PolygonOffset           = fn_ps4_PolygonOffset;
+    GLI_g_stGL.p_fn_ColorMask               = fn_ps4_ColorMask;
+    GLI_g_stGL.p_fn_DrawBuffer              = fn_vPS4DrawBuffer;
+    GLI_g_stGL.p_fn_GenFramebuffers         = fn_ps4_GenFramebuffers;
+    GLI_g_stGL.p_fn_DeleteFramebuffers      = fn_ps4_DeleteFramebuffers;
+    GLI_g_stGL.p_fn_BindFramebuffer         = fn_ps4_BindFramebuffer;
+    GLI_g_stGL.p_fn_FramebufferTexture2D    = fn_ps4_FramebufferTexture2D;
+    GLI_g_stGL.p_fn_CheckFramebufferStatus  = fn_ps4_CheckFramebufferStatus;
     GLI_g_stGL.p_fn_GenerateMipmap          = fn_ps4_GenerateMipmap;
 
     /* OpenGL ES 3.0 entry points — resolved dynamically via eglGetProcAddress so 4.74
@@ -684,11 +764,14 @@ static long fn_bLoadGLFunctions(void)
     *(void (**)(void))&GLI_g_stGL.p_fn_BindBufferRange      = (void (*)(void))eglGetProcAddress("glBindBufferRange");
     *(void (**)(void))&GLI_g_stGL.p_fn_GetUniformBlockIndex = (void (*)(void))eglGetProcAddress("glGetUniformBlockIndex");
     *(void (**)(void))&GLI_g_stGL.p_fn_UniformBlockBinding  = (void (*)(void))eglGetProcAddress("glUniformBlockBinding");
+    *(void (**)(void))&GLI_g_stGL.p_fn_ReadBuffer           = (void (*)(void))eglGetProcAddress("glReadBuffer");
+    *(void (**)(void))&gs_p_fn_PS4DrawBuffers               = (void (*)(void))eglGetProcAddress("glDrawBuffers");
 
     if ( !GLI_g_stGL.p_fn_GenVertexArrays || !GLI_g_stGL.p_fn_DeleteVertexArrays
          || !GLI_g_stGL.p_fn_BindVertexArray || !GLI_g_stGL.p_fn_VertexAttribIPointer
          || !GLI_g_stGL.p_fn_BindBufferRange || !GLI_g_stGL.p_fn_GetUniformBlockIndex
-         || !GLI_g_stGL.p_fn_UniformBlockBinding )
+         || !GLI_g_stGL.p_fn_UniformBlockBinding || !GLI_g_stGL.p_fn_ReadBuffer
+         || !gs_p_fn_PS4DrawBuffers )
     {
         if ( !GLI_g_bPS4ES2Mode )
         {
@@ -818,6 +901,7 @@ static void fn_vInitHwRenderer(void)
                                                   "a_EndPosition", "a_EndNormal" };
     GLint iMaxTexels = 0;
     GLuint uiBlock;
+    long lProgram;
 
     gs_ulHwRingSize = C_ulHwRingSize;
 #if !defined(PS4)
@@ -832,16 +916,90 @@ static void fn_vInitHwRenderer(void)
     (void)iMaxTexels;
 #endif /* !PS4 */
     if ( !fn_bLinkProgram(&gs_stHwProgram,
-                          fn_uiCompileShader(GL_VERTEX_SHADER, "#define GLI_GL\n", gs_szHwLightShader, gs_szHwElementShader, NULL),
-                          fn_uiCompileShader(GL_FRAGMENT_SHADER, gs_szTLFragmentShader, NULL), a_szAttribute, 7) )
+#if defined(PS4)
+                          fn_uiCompileShader(GL_VERTEX_SHADER, "#define GLI_GL\n#define GLI_GLES3\n#define GLI_HW_SHADOW_MAP\n",
+                                             gs_szHwLightShader, gs_szHwShadowShade, gs_szHwElementShader, NULL),
+                          fn_uiCompileShader(GL_FRAGMENT_SHADER, "#define GLI_GL\n#define GLI_GLES3\n#define GLI_HW_CLIP\n#define GLI_HW_SHADOW_MAP\n",
+                                             gs_szHwShadowShade, gs_szTLFragmentShader, NULL), a_szAttribute, 7) )
+#else
+                          fn_uiCompileShader(GL_VERTEX_SHADER, "#define GLI_GL\n#define GLI_HW_SHADOW_MAP\n",
+                                             gs_szHwLightShader, gs_szHwShadowShade, gs_szHwElementShader, NULL),
+                          fn_uiCompileShader(GL_FRAGMENT_SHADER, "#define GLI_GL\n#define GLI_HW_SHADOW_MAP\n",
+                                             gs_szHwShadowShade, gs_szTLFragmentShader, NULL), a_szAttribute, 7) )
+#endif /* PS4 */
     {
         SDL_Log("GliGL3: the elements' shaders do not build: the PC branch draws them");
         return;
     }
-    uiBlock = M_GL(GetUniformBlockIndex)(gs_stHwProgram.uiProgram, "GLI_tdstHwDrawData");
-    M_GL(UniformBlockBinding)(gs_stHwProgram.uiProgram, uiBlock, 0);
-    M_GL(Uniform1i)(M_GL(GetUniformLocation)(gs_stHwProgram.uiProgram, "u_Points"), C_lHwPointsUnit);
-    M_GL(Uniform1i)(M_GL(GetUniformLocation)(gs_stHwProgram.uiProgram, "u_Points4"), C_lHwPoints4Unit);
+    if ( !fn_bLinkProgram(&gs_stHwPixelProgram,
+#if defined(PS4)
+                          fn_uiCompileShader(GL_VERTEX_SHADER, "#define GLI_GL\n#define GLI_GLES3\n#define GLI_HW_PIXEL\n#define GLI_HW_SHADOW_MAP\n",
+                                             gs_szHwLightShader, gs_szHwShadowShade, gs_szHwElementShader, NULL),
+                          fn_uiCompileShader(GL_FRAGMENT_SHADER, "#define GLI_GL\n#define GLI_GLES3\n#define GLI_HW_PIXEL\n#define GLI_HW_SHADOW_MAP\n#define GLI_HW_POINT_SHADOW\n",
+                                             gs_szHwLightShader, gs_szHwShadowShade, gs_szHwFragmentShader, NULL),
+                          a_szAttribute, 7) )
+#else
+                          fn_uiCompileShader(GL_VERTEX_SHADER, "#define GLI_GL\n#define GLI_HW_PIXEL\n#define GLI_HW_SHADOW_MAP\n",
+                                             gs_szHwLightShader, gs_szHwShadowShade, gs_szHwElementShader, NULL),
+                          fn_uiCompileShader(GL_FRAGMENT_SHADER, "#define GLI_GL\n#define GLI_HW_PIXEL\n#define GLI_HW_SHADOW_MAP\n#define GLI_HW_POINT_SHADOW\n",
+                                             gs_szHwLightShader, gs_szHwShadowShade, gs_szHwFragmentShader, NULL),
+                          a_szAttribute, 7) )
+#endif /* PS4 */
+    {
+        SDL_Log("GliGL3: the per-pixel lighting shaders do not build: the elements are lit per point");
+    }
+    for ( lProgram = 0 ; lProgram < 2 ; lProgram++ )
+    {
+        GLuint uiProgram = lProgram == 0 ? gs_stHwProgram.uiProgram : gs_stHwPixelProgram.uiProgram;
+
+        if ( uiProgram == 0 )
+        {
+            continue;
+        }
+        M_GL(UseProgram)(uiProgram);
+        uiBlock = M_GL(GetUniformBlockIndex)(uiProgram, "GLI_tdstHwDrawData");
+        M_GL(UniformBlockBinding)(uiProgram, uiBlock, 0);
+#if !defined(PS4)
+        M_GL(Uniform1i)(M_GL(GetUniformLocation)(uiProgram, "u_Points"), C_lHwPointsUnit);
+#endif
+        M_GL(Uniform1i)(M_GL(GetUniformLocation)(uiProgram, "u_Points4"), C_lHwPoints4Unit);
+        M_GL(Uniform1i)(M_GL(GetUniformLocation)(uiProgram, "u_ShadowMap"), C_lShadowMapUnit);
+        M_GL(Uniform1i)(M_GL(GetUniformLocation)(uiProgram, "u_Shadowed"), 0);
+    }
+    if ( gs_stHwPixelProgram.uiProgram != 0 )
+    {
+        M_GL(UseProgram)(gs_stHwPixelProgram.uiProgram);
+        M_GL(Uniform1i)(M_GL(GetUniformLocation)(gs_stHwPixelProgram.uiProgram, "u_PointShadowMap0"), C_lPointShadowUnit);
+        M_GL(Uniform1i)(M_GL(GetUniformLocation)(gs_stHwPixelProgram.uiProgram, "u_PointShadowMap1"), C_lPointShadowUnit + 1);
+    }
+    if ( fn_bLinkProgram(&gs_stHwShadowProgram,
+#if defined(PS4)
+                         fn_uiCompileShader(GL_VERTEX_SHADER, "#define GLI_GL\n#define GLI_GLES3\n", gs_szHwLightShader,
+                                            gs_szHwShadowShader, NULL),
+#else
+                         fn_uiCompileShader(GL_VERTEX_SHADER, "#define GLI_GL\n", gs_szHwLightShader,
+                                            gs_szHwShadowShader, NULL),
+#endif /* PS4 */
+                         fn_uiCompileShader(GL_FRAGMENT_SHADER, gs_szHwShadowFragmentShader, NULL), a_szAttribute, 7) )
+    {
+        uiBlock = M_GL(GetUniformBlockIndex)(gs_stHwShadowProgram.uiProgram, "GLI_tdstHwDrawData");
+        M_GL(UniformBlockBinding)(gs_stHwShadowProgram.uiProgram, uiBlock, 0);
+        gs_iUShadow = M_GL(GetUniformLocation)(gs_stHwShadowProgram.uiProgram, "u_Shadow");
+        gs_iUShadowAlphaRef = M_GL(GetUniformLocation)(gs_stHwShadowProgram.uiProgram, "u_AlphaRef");
+        gs_iUShadowCube = M_GL(GetUniformLocation)(gs_stHwShadowProgram.uiProgram, "u_Cube");
+        gs_iUShadowPointLight = M_GL(GetUniformLocation)(gs_stHwShadowProgram.uiProgram, "u_PointLight");
+        gs_iUShadowPointNear = M_GL(GetUniformLocation)(gs_stHwShadowProgram.uiProgram, "u_PointNear");
+        M_GL(UseProgram)(gs_stHwShadowProgram.uiProgram);
+        M_GL(Uniform1i)(M_GL(GetUniformLocation)(gs_stHwShadowProgram.uiProgram, "u_Texture"), 0);
+    }
+    else
+    {
+        SDL_Log("GliGL3: the shadow map's shaders do not build: no shadow map");
+    }
+    /* the Lighting page's shadows row: active with the program that draws the map */
+    GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityShadows, gs_stHwShadowProgram.uiProgram != 0 ? 1 : 0);
+    /* the Lighting page's per-pixel row: active with the program that lights per pixel */
+    GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityPixelLighting, gs_stHwPixelProgram.uiProgram != 0 ? 1 : 0);
     M_GL(GetIntegerv)(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &gs_iHwRingAlign);
     if ( gs_iHwRingAlign < 16 )
     {
@@ -891,6 +1049,208 @@ static void fn_vInitHwRenderer(void)
         SDL_Log("GliGL3: the elements' buffers fail: the PC branch draws them");
         fn_vCloseHwRenderer();
     }
+}
+
+/* the tone map's picture and depth gone; the window is the target */
+static void fn_vDestroyBloom(void)
+{
+    if ( gs_uiBloomFramebuffer != 0 )
+    {
+        M_GL(DeleteFramebuffers)(1, &gs_uiBloomFramebuffer);
+    }
+    if ( gs_uiBloomImage != 0 )
+    {
+        M_GL(DeleteTextures)(1, &gs_uiBloomImage);
+    }
+    gs_uiBloomFramebuffer = gs_uiBloomImage = 0;
+}
+
+static void fn_vDestroyFrameTarget(void)
+{
+    fn_vDestroyBloom();
+    if ( gs_uiTargetFramebuffer != 0 )
+    {
+        M_GL(BindFramebuffer)(GL_FRAMEBUFFER, 0);
+        M_GL(DeleteFramebuffers)(1, &gs_uiTargetFramebuffer);
+    }
+    if ( gs_uiTargetColor != 0 )
+    {
+        M_GL(DeleteTextures)(1, &gs_uiTargetColor);
+    }
+    if ( gs_uiTargetDepth != 0 )
+    {
+        M_GL(DeleteTextures)(1, &gs_uiTargetDepth);
+    }
+    gs_uiTargetFramebuffer = gs_uiTargetColor = gs_uiTargetDepth = 0;
+    gs_lTargetWidth = gs_lTargetHeight = 0;
+}
+
+/* a texture of the target (on the pass's unit: unit 0's binding is the draws'), one level */
+static GLuint fn_uiMakeTargetTexture(GLint iFormat, GLenum eFormat, GLenum eType)
+{
+    GLuint uiTexture = 0;
+
+    M_GL(GenTextures)(1, &uiTexture);
+    M_GL(ActiveTexture)(GL_TEXTURE0 + C_lToneMapUnit);
+    M_GL(BindTexture)(GL_TEXTURE_2D, uiTexture);
+    M_GL(TexImage2D)(GL_TEXTURE_2D, 0, iFormat, gs_lDrawableWidth, gs_lDrawableHeight, 0, eFormat, eType, NULL);
+    M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+    M_GL(ActiveTexture)(GL_TEXTURE0);
+    return uiTexture;
+}
+
+/* the tone map's picture (16-bit floats) and depth at the drawable's size; 0 when GL cannot */
+static long fn_bMakeFrameTarget(void)
+{
+    gs_uiTargetColor = fn_uiMakeTargetTexture(GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT);
+    gs_uiTargetDepth = fn_uiMakeTargetTexture(GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT);
+    M_GL(GenFramebuffers)(1, &gs_uiTargetFramebuffer);
+    M_GL(BindFramebuffer)(GL_FRAMEBUFFER, gs_uiTargetFramebuffer);
+    M_GL(FramebufferTexture2D)(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, gs_uiTargetColor, 0);
+    M_GL(FramebufferTexture2D)(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, gs_uiTargetDepth, 0);
+    M_GL(DrawBuffer)(GL_COLOR_ATTACHMENT0);
+    M_GL(ReadBuffer)(GL_COLOR_ATTACHMENT0);
+    if ( M_GL(CheckFramebufferStatus)(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE || M_GL(GetError)() != GL_NO_ERROR )
+    {
+        SDL_Log("GliGL3: the tone map's picture is not complete: no tone map");
+        fn_vDestroyFrameTarget();
+        return 0;
+    }
+    gs_lTargetWidth = gs_lDrawableWidth;
+    gs_lTargetHeight = gs_lDrawableHeight;
+    return 1;
+}
+
+/* the bloom's image of half the picture's size with its mips and its target; 0 when GL cannot
+   (the frame's target is bound again) */
+static long fn_bMakeBloom(void)
+{
+    long lLevel, lW, lH;
+
+    gs_lBloomWidth = (gs_lTargetWidth + 1) / 2;
+    gs_lBloomHeight = (gs_lTargetHeight + 1) / 2;
+    M_GL(GenTextures)(1, &gs_uiBloomImage);
+    M_GL(ActiveTexture)(GL_TEXTURE0 + C_lBloomUnit);
+    M_GL(BindTexture)(GL_TEXTURE_2D, gs_uiBloomImage);
+    for ( lLevel = 0, lW = gs_lBloomWidth, lH = gs_lBloomHeight ; lLevel < C_lNbBloomLevels ; lLevel++ )
+    {
+        M_GL(TexImage2D)(GL_TEXTURE_2D, (GLint)lLevel, GL_RGBA16F, lW, lH, 0, GL_RGBA, GL_HALF_FLOAT, NULL);
+        lW = lW > 1 ? lW / 2 : 1;
+        lH = lH > 1 ? lH / 2 : 1;
+    }
+    M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_NEAREST);
+    M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+    M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, C_lNbBloomLevels - 1);
+    M_GL(ActiveTexture)(GL_TEXTURE0);
+    M_GL(GenFramebuffers)(1, &gs_uiBloomFramebuffer);
+    M_GL(BindFramebuffer)(GL_FRAMEBUFFER, gs_uiBloomFramebuffer);
+    M_GL(FramebufferTexture2D)(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, gs_uiBloomImage, 0);
+    M_GL(DrawBuffer)(GL_COLOR_ATTACHMENT0);
+    M_GL(ReadBuffer)(GL_COLOR_ATTACHMENT0);
+    if ( M_GL(CheckFramebufferStatus)(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE || M_GL(GetError)() != GL_NO_ERROR )
+    {
+        SDL_Log("GliGL3: the bloom's image is not complete: no bloom");
+        fn_vDestroyBloom();
+        M_GL(BindFramebuffer)(GL_FRAMEBUFFER, gs_uiTargetFramebuffer);
+        return 0;
+    }
+    M_GL(BindFramebuffer)(GL_FRAMEBUFFER, gs_uiTargetFramebuffer);
+    return 1;
+}
+
+/*
+ ----------------------------------------------------------------------------------------
+  Description : the frame's target bound: with the tone map asked (and its pass built), the
+                floating-point picture, made again when the drawable's size changed;
+                otherwise the window
+ ----------------------------------------------------------------------------------------
+ */
+void __cdecl GLI_fn_vBindFrameTarget(void)
+{
+    long bToneMap = gs_stToneMapProgram.uiProgram != 0 && !gs_bTargetFailed
+                    && GLD_PC_lGetQuality(GLD_PC_C_lQualityToneMap) == 1;
+    long bBloom;
+
+    if ( gs_uiProgram == 0 )
+    {
+        return;
+    }
+    if ( gs_uiTargetFramebuffer != 0
+         && (!bToneMap || gs_lTargetWidth != gs_lDrawableWidth || gs_lTargetHeight != gs_lDrawableHeight) )
+    {
+        fn_vDestroyFrameTarget();
+    }
+    if ( bToneMap && gs_uiTargetFramebuffer == 0 && !fn_bMakeFrameTarget() )
+    {
+        gs_bTargetFailed = 1;
+        GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityToneMap, 0);
+    }
+    M_GL(BindFramebuffer)(GL_FRAMEBUFFER, gs_uiTargetFramebuffer);
+    /* the bloom: with the picture, made or dropped as asked */
+    bBloom = gs_uiTargetFramebuffer != 0 && gs_stToneMapBloomProgram.uiProgram != 0 && !gs_bBloomFailed
+             && GLD_PC_lGetQuality(GLD_PC_C_lQualityBloom) == 1;
+    if ( !bBloom && gs_uiBloomImage != 0 )
+    {
+        fn_vDestroyBloom();
+    }
+    if ( bBloom && gs_uiBloomImage == 0 && !fn_bMakeBloom() )
+    {
+        gs_bBloomFailed = 1;
+        GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityBloom, 0);
+    }
+}
+
+/*
+ ----------------------------------------------------------------------------------------
+  Description : with the tone map, the frame's picture brought into the window by one
+                triangle over it (no depth, no blending); the window stays bound until the
+                next GLI_fn_vBindFrameTarget, and every state the draws set is set again
+ ----------------------------------------------------------------------------------------
+ */
+void __cdecl GLI_fn_vToneMap(void)
+{
+    if ( gs_uiTargetFramebuffer == 0 )
+    {
+        return;
+    }
+    M_GL(BindVertexArray)(gs_uiToneMapVertexArray);
+    M_GL(Disable)(GL_DEPTH_TEST);
+    M_GL(Disable)(GL_BLEND);
+    M_GL(Disable)(GL_SCISSOR_TEST);
+    M_GL(Disable)(GL_CULL_FACE);
+#if !defined(PS4)
+    M_GL(Disable)(GL_CLIP_DISTANCE0);
+#endif
+    M_GL(ColorMask)(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    M_GL(ActiveTexture)(GL_TEXTURE0 + C_lToneMapUnit);
+    M_GL(BindTexture)(GL_TEXTURE_2D, gs_uiTargetColor);
+    if ( gs_uiBloomImage != 0 )
+    {
+        /* what the picture drew above white into the bloom's first mip, the others made from it */
+        M_GL(BindFramebuffer)(GL_FRAMEBUFFER, gs_uiBloomFramebuffer);
+        M_GL(Viewport)(0, 0, gs_lBloomWidth, gs_lBloomHeight);
+        M_GL(UseProgram)(gs_stBloomProgram.uiProgram);
+        M_GL(DrawArrays)(GL_TRIANGLES, 0, 3);
+        M_GL(ActiveTexture)(GL_TEXTURE0 + C_lBloomUnit);
+        M_GL(BindTexture)(GL_TEXTURE_2D, gs_uiBloomImage);
+        M_GL(GenerateMipmap)(GL_TEXTURE_2D);
+    }
+    M_GL(ActiveTexture)(GL_TEXTURE0);
+    M_GL(BindFramebuffer)(GL_FRAMEBUFFER, 0);
+    M_GL(Viewport)(0, 0, gs_lTargetWidth, gs_lTargetHeight);
+    M_GL(UseProgram)(gs_uiBloomImage != 0 ? gs_stToneMapBloomProgram.uiProgram : gs_stToneMapProgram.uiProgram);
+    M_GL(DrawArrays)(GL_TRIANGLES, 0, 3);
+    gs_p_stProgram = &gs_stToneMapProgram;  /* the next draw's program is selected anew */
+    M_GL(Viewport)(0, 0, gs_lDrawableWidth, gs_lDrawableHeight);
+    gs_stCache.bValid = 0;
+    gs_bStatesChanged = 1;
 }
 
 /*
@@ -1006,6 +1366,12 @@ long __cdecl GLI_GL3_fn_bInitRenderer(void)
     if ( GLI_g_bPS4ES2Mode )
     {
         /* OpenGL ES 2.0 path: PC TLVertex renderer (100% compatible with 4.74 Piglet/Shacc) */
+        GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityShadows, 0);
+        GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityPixelLighting, 0);
+        GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityToneMap, 0);
+        GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityBloom, 0);
+        gs_bTargetFailed = 1;
+        gs_bBloomFailed = 1;
         M_GL(UseProgram)(gs_uiProgram);
         GLI_GL3_fn_vResetRenderStates();
         return 1;
@@ -1013,6 +1379,41 @@ long __cdecl GLI_GL3_fn_bInitRenderer(void)
 #endif /* PS4 */
 
     fn_vInitHwRenderer();
+    /* the tone map's pass; none: the window stays the target */
+    if ( fn_bLinkProgram(&gs_stToneMapProgram, fn_uiCompileShader(GL_VERTEX_SHADER, gs_szToneMapVertexShader, NULL),
+                         fn_uiCompileShader(GL_FRAGMENT_SHADER, gs_szToneMapCurve, gs_szToneMapFragmentShader, NULL),
+                         NULL, 0) )
+    {
+        M_GL(Uniform1i)(gs_stToneMapProgram.iUTexture, C_lToneMapUnit);
+        M_GL(GenVertexArrays)(1, &gs_uiToneMapVertexArray);
+    }
+    else
+    {
+        SDL_Log("GliGL3: the tone map's shaders do not build: no tone map");
+    }
+    /* the bloom's passes, with the tone map's */
+    if ( gs_stToneMapProgram.uiProgram != 0
+         && fn_bLinkProgram(&gs_stBloomProgram, fn_uiCompileShader(GL_VERTEX_SHADER, gs_szToneMapVertexShader, NULL),
+                            fn_uiCompileShader(GL_FRAGMENT_SHADER, gs_szToneMapCurve, gs_szBloomFragmentShader, NULL),
+                            NULL, 0) )
+    {
+        M_GL(Uniform1i)(gs_stBloomProgram.iUTexture, C_lToneMapUnit);
+        if ( fn_bLinkProgram(&gs_stToneMapBloomProgram, fn_uiCompileShader(GL_VERTEX_SHADER, gs_szToneMapVertexShader, NULL),
+                             fn_uiCompileShader(GL_FRAGMENT_SHADER, "#define GLI_BLOOM\n", gs_szToneMapCurve,
+                                                gs_szToneMapFragmentShader, NULL), NULL, 0) )
+        {
+            M_GL(Uniform1i)(gs_stToneMapBloomProgram.iUTexture, C_lToneMapUnit);
+            M_GL(Uniform1i)(M_GL(GetUniformLocation)(gs_stToneMapBloomProgram.uiProgram, "u_Bloom"), C_lBloomUnit);
+        }
+    }
+    if ( gs_stToneMapProgram.uiProgram != 0 && gs_stToneMapBloomProgram.uiProgram == 0 )
+    {
+        SDL_Log("GliGL3: the bloom's shaders do not build: no bloom");
+    }
+    GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityToneMap, gs_stToneMapProgram.uiProgram != 0 ? 1 : 0);
+    GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityBloom, gs_stToneMapBloomProgram.uiProgram != 0 ? 1 : 0);
+    gs_bTargetFailed = 0;
+    gs_bBloomFailed = 0;
     M_GL(UseProgram)(gs_uiProgram);
     GLI_GL3_fn_vResetRenderStates();
     return 1;
@@ -1025,6 +1426,24 @@ void __cdecl GLI_GL3_fn_vCloseRenderer(void)
     if ( gs_uiProgram != 0 )
     {
         fn_vCloseHwRenderer();
+        fn_vDestroyFrameTarget();
+        if ( gs_stToneMapProgram.uiProgram != 0 )
+        {
+            M_GL(DeleteProgram)(gs_stToneMapProgram.uiProgram);
+            M_GL(DeleteVertexArrays)(1, &gs_uiToneMapVertexArray);
+        }
+        if ( gs_stBloomProgram.uiProgram != 0 )
+        {
+            M_GL(DeleteProgram)(gs_stBloomProgram.uiProgram);
+        }
+        if ( gs_stToneMapBloomProgram.uiProgram != 0 )
+        {
+            M_GL(DeleteProgram)(gs_stToneMapBloomProgram.uiProgram);
+        }
+        memset(&gs_stToneMapProgram, 0, sizeof(gs_stToneMapProgram));
+        memset(&gs_stBloomProgram, 0, sizeof(gs_stBloomProgram));
+        memset(&gs_stToneMapBloomProgram, 0, sizeof(gs_stToneMapBloomProgram));
+        gs_uiToneMapVertexArray = 0;
         M_GL(DeleteProgram)(gs_uiProgram);
         M_GL(DeleteBuffers)(1, &gs_uiVertexBuffer);
         if ( gs_uiVertexArray != 0 && M_GL(DeleteVertexArrays) != NULL )
@@ -1094,6 +1513,7 @@ void __cdecl GLI_GL3_fn_vSetViewport(long lScreenWidth, long lScreenHeight, long
     gs_xScreenHeight = (float)(lScreenHeight > 0 ? lScreenHeight : 1);
     gs_lDrawableWidth = lDrawableWidth;
     gs_lDrawableHeight = lDrawableHeight;
+    GLI_fn_vBindFrameTarget();
     M_GL(Viewport)(0, 0, lDrawableWidth, lDrawableHeight);
     M_GL(Uniform2f)(gs_p_stProgram->iUScreenSize, gs_xScreenWidth, gs_xScreenHeight);
 }
@@ -1315,7 +1735,9 @@ void __cdecl GLI_GL3_fn_vDrawPrimitive(DWORD ulType, DWORD ulVertexType, void *p
                 per-draw data (p_ulData, ulBytes: the header, then the points and lights)
                 into the ring, the element's vertices and 16-bit indices from its buffer
                 at their offsets, culled as asked, inside the clip window; kept back with its
-                states and staged data until GLI_fn_vFlushDraws. A morph's end element (uiEndBuffer, ulEndVertexOffset; 0: not one)
+                states and staged data until GLI_fn_vFlushDraws (bCaster: a drawn actor's,
+                which casts the actors' shadow; a4_xSphere, the element's bounding sphere, for
+                the moving lights' maps). A morph's end element (uiEndBuffer, ulEndVertexOffset; 0: not one)
                 has the start element's vertices in the same order, the ratio in the
                 data. 0: not drawn (no element program, data too large), the PC branch
                 draws it.
@@ -1324,7 +1746,7 @@ void __cdecl GLI_GL3_fn_vDrawPrimitive(DWORD ulType, DWORD ulVertexType, void *p
 long __cdecl GLI_GL3_fn_bDrawHwElement(GLuint uiBuffer, GLintptr ulVertexOffset, GLintptr ulIndexOffset, long lNbIndices,
                                    GLuint uiEndBuffer, GLintptr ulEndVertexOffset,
                                    uint32_t *p_ulData, GLsizeiptr ulBytes, GLsizeiptr ulHeaderBytes, long lCull,
-                                   const float *a4_xClipWindow)
+                                   const float *a4_xClipWindow, const float *a4_xSphere, long bCaster)
 {
     GLI_tdstGLHwDraw *p_stHwDraw;
     GLintptr ulOffset;
@@ -1377,6 +1799,11 @@ long __cdecl GLI_GL3_fn_bDrawHwElement(GLuint uiBuffer, GLintptr ulVertexOffset,
     p_stHwDraw->lFrameDraw = gs_lNbFrameDraws;
     gs_bStatesChanged = 1;      /* the PC branch's next draw comes after it, not in the one before */
     p_stHwDraw->p_stProgram = &gs_stHwProgram;
+    if ( gs_stHwPixelProgram.uiProgram != 0
+         && GLD_PC_lGetQuality(GLD_PC_C_lQualityPixelLighting) == 1 )
+    {
+        p_stHwDraw->p_stProgram = &gs_stHwPixelProgram;
+    }
     p_stHwDraw->uiBuffer = uiBuffer;
     p_stHwDraw->ulVertexOffset = ulVertexOffset;
     p_stHwDraw->uiEndBuffer = uiEndBuffer;
@@ -1386,6 +1813,23 @@ long __cdecl GLI_GL3_fn_bDrawHwElement(GLuint uiBuffer, GLintptr ulVertexOffset,
     p_stHwDraw->ulDataOffset = ulOffset;
     p_stHwDraw->ulHeaderBytes = ulHeaderBytes;
     p_stHwDraw->lCull = lCull;
+    p_stHwDraw->bCaster = bCaster;
+    p_stHwDraw->uiCutTexture = 0;
+    memcpy(p_stHwDraw->a4_xSphere, a4_xSphere, sizeof(p_stHwDraw->a4_xSphere));
+    {
+        /* a cut-out (alpha test, colour key) casts the texels the element shader keeps */
+        if ( gs_p_stTexture != NULL && gs_p_stTexture->bAlphaFormat
+             && (gs_a_ulRenderState[GLI_D3DRS_ALPHATESTENABLE] || gs_a_ulRenderState[GLI_D3DRS_COLORKEYENABLE]) )
+        {
+            p_stHwDraw->uiCutTexture = gs_p_stTexture->uiName;
+            p_stHwDraw->xCutAlphaRef = 0.5f / 255.0f;
+            if ( gs_a_ulRenderState[GLI_D3DRS_ALPHATESTENABLE]
+                 && (float)(gs_a_ulRenderState[GLI_D3DRS_ALPHAREF] & 0xff) / 255.0f > p_stHwDraw->xCutAlphaRef )
+            {
+                p_stHwDraw->xCutAlphaRef = (float)(gs_a_ulRenderState[GLI_D3DRS_ALPHAREF] & 0xff) / 255.0f;
+            }
+        }
+    }
     p_stHwDraw->a4_iScissor[0] = (GLint)lLeft;
     p_stHwDraw->a4_iScissor[1] = (GLint)(gs_lDrawableHeight - lBottom);
     p_stHwDraw->a4_iScissor[2] = (GLint)(lRight - lLeft);
@@ -1403,6 +1847,377 @@ static void fn_vResetHwBound(GLI_tdstGLHwBound *p_stBound)
     p_stBound->a4_iScissor[2] = p_stBound->a4_iScissor[3] = -1;
     /* FIX(BUGS.md#51) */
     p_stBound->lMorph = -1;
+}
+
+void __cdecl GLI_GL3_fn_vSetShadowView(const float *a16_xShadow)
+{
+    memcpy(gs_a16_xShadow, a16_xShadow, sizeof(gs_a16_xShadow));
+}
+
+void __cdecl GLI_GL3_fn_vSetPointShadows(const float *a_xLights, const float *a_xNear)
+{
+    memcpy(gs_a_a4_xPointShadow, a_xLights, sizeof(gs_a_a4_xPointShadow));
+    memcpy(gs_a_xPointShadowNear, a_xNear, sizeof(gs_a_xPointShadowNear));
+}
+
+/* the moving lights' depth cubes and their target, made at the first map; 0 when GL cannot */
+static long fn_bMakePointShadowMaps(void)
+{
+    long lLight, lFace;
+
+    if ( gs_uiPointShadowFramebuffer != 0 )
+    {
+        return 1;
+    }
+    if ( gs_bPointShadowFailed )
+    {
+        return 0;
+    }
+    M_GL(GenTextures)(GLI_C_lHwNbPointShadows, gs_a_uiPointShadowMap);
+    for ( lLight = 0 ; lLight < GLI_C_lHwNbPointShadows ; lLight++ )
+    {
+        M_GL(ActiveTexture)(GL_TEXTURE0 + C_lPointShadowUnit + lLight);    /* read there per pixel */
+        M_GL(BindTexture)(GL_TEXTURE_CUBE_MAP, gs_a_uiPointShadowMap[lLight]);
+        for ( lFace = 0 ; lFace < 6 ; lFace++ )
+        {
+            M_GL(TexImage2D)(GL_TEXTURE_CUBE_MAP_POSITIVE_X + (GLenum)lFace, 0, GL_DEPTH_COMPONENT24,
+                             C_lPointShadowSize, C_lPointShadowSize, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL);
+        }
+        /* compared and filtered (2 x 2 texels): a soft edge */
+        M_GL(TexParameteri)(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        M_GL(TexParameteri)(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        M_GL(TexParameteri)(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        M_GL(TexParameteri)(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        M_GL(TexParameteri)(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+        M_GL(TexParameteri)(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAX_LEVEL, 0);
+        M_GL(TexParameteri)(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+        M_GL(TexParameteri)(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+    }
+    M_GL(ActiveTexture)(GL_TEXTURE0);
+    M_GL(GenFramebuffers)(1, &gs_uiPointShadowFramebuffer);
+    M_GL(BindFramebuffer)(GL_FRAMEBUFFER, gs_uiPointShadowFramebuffer);
+    M_GL(FramebufferTexture2D)(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_CUBE_MAP_POSITIVE_X,
+                               gs_a_uiPointShadowMap[0], 0);
+    M_GL(DrawBuffer)(GL_NONE);
+    M_GL(ReadBuffer)(GL_NONE);
+    if ( M_GL(CheckFramebufferStatus)(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE )
+    {
+        SDL_Log("GliGL3: the moving lights' shadow maps' target is not complete: no such maps");
+        M_GL(BindFramebuffer)(GL_FRAMEBUFFER, gs_uiTargetFramebuffer);
+        M_GL(DeleteFramebuffers)(1, &gs_uiPointShadowFramebuffer);
+        M_GL(DeleteTextures)(GLI_C_lHwNbPointShadows, gs_a_uiPointShadowMap);
+        gs_uiPointShadowFramebuffer = 0;
+        memset(gs_a_uiPointShadowMap, 0, sizeof(gs_a_uiPointShadowMap));
+        gs_bPointShadowFailed = 1;
+        return 0;
+    }
+    M_GL(BindFramebuffer)(GL_FRAMEBUFFER, gs_uiTargetFramebuffer);
+    return 1;
+}
+
+/* the per-pixel program told which moving lights' maps it reads (far 0: none) */
+static void fn_vSetPointShadowed(long bShadowed, const float *a_xLights)
+{
+    static const float a_xNone[GLI_C_lHwNbPointShadows * 4] = { 0.0f };
+
+    if ( (!bShadowed && !gs_bPointShadowed) || gs_stHwPixelProgram.uiProgram == 0 )
+    {
+        return;
+    }
+    M_GL(UseProgram)(gs_stHwPixelProgram.uiProgram);
+    M_GL(Uniform4fv)(M_GL(GetUniformLocation)(gs_stHwPixelProgram.uiProgram, "u_PointShadow"),
+                     GLI_C_lHwNbPointShadows, bShadowed ? a_xLights : a_xNone);
+    gs_p_stProgram = &gs_stHwShadowProgram;     /* the next draw selects its own */
+    gs_stCache.bValid = 0;
+    gs_bPointShadowed = bShadowed;
+}
+
+/* each moving light's map: per cube face, the element draws kept back whose bounding sphere
+   may show in it within the light's far radius, both faces, the distance to the light; only with the per-pixel program
+   (the map is read per pixel) */
+static void fn_vDrawPointShadows(void)
+{
+    float a_a4_xLight[GLI_C_lHwNbPointShadows][4];
+    float a16_xFace[16];
+    GLuint uiBuffer = 0;
+    GLuint uiCutTexture = 0;
+    long lLight, lFace, i, bAny = 0;
+
+    memcpy(a_a4_xLight, gs_a_a4_xPointShadow, sizeof(a_a4_xLight));
+    for ( lLight = 0 ; lLight < GLI_C_lHwNbPointShadows ; lLight++ )
+    {
+        if ( a_a4_xLight[lLight][3] > GLI_C_xHwPointShadowNear )
+        {
+            bAny = 1;
+        }
+        else
+        {
+            a_a4_xLight[lLight][3] = 0.0f;
+        }
+    }
+    if ( !bAny || gs_stHwShadowProgram.uiProgram == 0 || gs_stHwPixelProgram.uiProgram == 0 || gs_lNbHwDraws == 0
+         || GLD_PC_lGetQuality(GLD_PC_C_lQualityPixelLighting) != 1 || !fn_bMakePointShadowMaps() )
+    {
+        fn_vSetPointShadowed(0, NULL);
+        return;
+    }
+    M_GL(BindFramebuffer)(GL_FRAMEBUFFER, gs_uiPointShadowFramebuffer);
+    M_GL(Viewport)(0, 0, C_lPointShadowSize, C_lPointShadowSize);
+    M_GL(UseProgram)(gs_stHwShadowProgram.uiProgram);
+    M_GL(ActiveTexture)(GL_TEXTURE0);         /* the cut-outs' textures (u_Texture) */
+    gs_p_stProgram = &gs_stHwShadowProgram;
+    M_GL(Uniform1i)(gs_iUShadowCube, 1);
+    M_GL(BindVertexArray)(gs_uiHwVertexArray);
+    M_GL(Disable)(GL_SCISSOR_TEST);
+#if !defined(PS4)
+    M_GL(Disable)(GL_CLIP_DISTANCE0);
+#endif
+    M_GL(Disable)(GL_CULL_FACE);
+    M_GL(Disable)(GL_BLEND);
+    M_GL(Enable)(GL_DEPTH_TEST);
+    M_GL(DepthFunc)(GL_LESS);
+    M_GL(DepthMask)(GL_TRUE);
+    M_GL(ColorMask)(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    M_GL(ClearDepth)(1.0);
+    for ( lLight = 0 ; lLight < GLI_C_lHwNbPointShadows ; lLight++ )
+    {
+        if ( a_a4_xLight[lLight][3] <= 0.0f )
+        {
+            continue;
+        }
+        for ( i = 0 ; i < gs_lNbHwDraws ; i++ )
+        {
+            gs_a_ucPointShadowFaces[i] = (unsigned char)GLI_fn_ulHwSphereLightFaces(
+                (const float *)((const unsigned char *)gs_a_ulHwStage + gs_a_stHwDraw[i].ulDataOffset),
+                gs_a_stHwDraw[i].a4_xSphere, a_a4_xLight[lLight]);
+        }
+        M_GL(Uniform4fv)(gs_iUShadowPointLight, 1, a_a4_xLight[lLight]);
+        M_GL(Uniform1f)(gs_iUShadowPointNear, gs_a_xPointShadowNear[lLight]);
+        for ( lFace = 0 ; lFace < 6 ; lFace++ )
+        {
+            M_GL(FramebufferTexture2D)(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_CUBE_MAP_POSITIVE_X + (GLenum)lFace,
+                                       gs_a_uiPointShadowMap[lLight], 0);
+            M_GL(Clear)(GL_DEPTH_BUFFER_BIT);
+            GLI_fn_vHwPointShadowFace(a_a4_xLight[lLight], lFace, a16_xFace);
+            M_GL(UniformMatrix4fv)(gs_iUShadow, 1, GL_FALSE, a16_xFace);
+            for ( i = 0 ; i < gs_lNbHwDraws ; i++ )
+            {
+                const GLI_tdstGLHwDraw *p_stHwDraw = &gs_a_stHwDraw[i];
+
+                if ( (gs_a_ucPointShadowFaces[i] & (1u << lFace)) == 0 )
+                {
+                    continue;
+                }
+                fn_vDrawIntoShadow(p_stHwDraw, &uiBuffer, &uiCutTexture);
+            }
+        }
+    }
+    /* the frame's target again; every state the draws set is set again (the cache unknown) */
+    M_GL(Uniform1i)(gs_iUShadowCube, 0);
+    M_GL(Uniform4f)(gs_iUShadowPointLight, 0.0f, 0.0f, 0.0f, 0.0f);
+    M_GL(DisableVertexAttribArray)(C_lAttribHwEndPosition);
+    M_GL(ColorMask)(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    M_GL(BindFramebuffer)(GL_FRAMEBUFFER, gs_uiTargetFramebuffer);
+    M_GL(Viewport)(0, 0, gs_lDrawableWidth, gs_lDrawableHeight);
+    gs_stCache.bValid = 0;
+    fn_vSetPointShadowed(1, &a_a4_xLight[0][0]);
+}
+
+/* the elements' programs told whether the frame's draws read the map, and its view */
+static void fn_vSetShadowed(long bShadowed, const float *a16_xShadow)
+{
+    GLI_tdstGLProgram *a_p_stProgram[2];
+    long lProgram;
+
+    if ( !bShadowed && !gs_bShadowed )
+    {
+        return;
+    }
+    a_p_stProgram[0] = &gs_stHwProgram;
+    a_p_stProgram[1] = &gs_stHwPixelProgram;
+    for ( lProgram = 0 ; lProgram < 2 ; lProgram++ )
+    {
+        GLuint uiProgram = a_p_stProgram[lProgram]->uiProgram;
+
+        if ( uiProgram == 0 )
+        {
+            continue;
+        }
+        M_GL(UseProgram)(uiProgram);
+        M_GL(Uniform1i)(M_GL(GetUniformLocation)(uiProgram, "u_Shadowed"), bShadowed ? 1 : 0);
+        if ( bShadowed )
+        {
+            M_GL(UniformMatrix4fv)(M_GL(GetUniformLocation)(uiProgram, "u_Shadow"), 1, GL_FALSE, a16_xShadow);
+            M_GL(Uniform4fv)(M_GL(GetUniformLocation)(uiProgram, "u_ShadowRects"), (GLsizei)gs_lNbShadowRects,
+                             &gs_a4_xShadowRect[0][0]);
+            M_GL(Uniform1i)(M_GL(GetUniformLocation)(uiProgram, "u_NbShadowRects"), (GLint)gs_lNbShadowRects);
+        }
+    }
+    gs_p_stProgram = &gs_stHwShadowProgram;     /* the next draw selects its own */
+    gs_stCache.bValid = 0;
+    gs_bShadowed = bShadowed;
+}
+
+/* the shadow map's depth texture and its target, made at the first map; 0 when GL cannot */
+static long fn_bMakeShadowMap(void)
+{
+    if ( gs_uiShadowFramebuffer != 0 )
+    {
+        return 1;
+    }
+    if ( gs_bShadowMapFailed )
+    {
+        return 0;
+    }
+    M_GL(GenTextures)(1, &gs_uiShadowMap);
+    M_GL(BindTexture)(GL_TEXTURE_2D, gs_uiShadowMap);
+    M_GL(TexImage2D)(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, C_lShadowMapSize, C_lShadowMapSize, 0,
+                     GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL);
+    M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+    M_GL(BindTexture)(GL_TEXTURE_2D, 0);
+    gs_p_stTexture = NULL;
+    gs_stCache.bValid = 0;
+    M_GL(GenFramebuffers)(1, &gs_uiShadowFramebuffer);
+    M_GL(BindFramebuffer)(GL_FRAMEBUFFER, gs_uiShadowFramebuffer);
+    M_GL(FramebufferTexture2D)(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, gs_uiShadowMap, 0);
+    M_GL(ActiveTexture)(GL_TEXTURE0 + C_lShadowMapUnit);  /* read there by the elements' shaders */
+    M_GL(BindTexture)(GL_TEXTURE_2D, gs_uiShadowMap);
+    M_GL(ActiveTexture)(GL_TEXTURE0);
+    M_GL(DrawBuffer)(GL_NONE);
+    M_GL(ReadBuffer)(GL_NONE);
+    if ( M_GL(CheckFramebufferStatus)(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE )
+    {
+        SDL_Log("GliGL3: the shadow map's target is not complete: no shadow map");
+        M_GL(BindFramebuffer)(GL_FRAMEBUFFER, gs_uiTargetFramebuffer);
+        M_GL(DeleteFramebuffers)(1, &gs_uiShadowFramebuffer);
+        M_GL(DeleteTextures)(1, &gs_uiShadowMap);
+        gs_uiShadowFramebuffer = gs_uiShadowMap = 0;
+        gs_bShadowMapFailed = 1;
+        return 0;
+    }
+    M_GL(BindFramebuffer)(GL_FRAMEBUFFER, gs_uiTargetFramebuffer);
+    return 1;
+}
+
+/* an element draw kept back drawn into the bound shadow target with the shadow program (its
+   data, vertices, a cut-out's texture; the buffer and texture bound last kept) */
+static void fn_vDrawIntoShadow(const GLI_tdstGLHwDraw *p_stHwDraw, GLuint *p_uiBuffer, GLuint *p_uiCutTexture)
+{
+    M_GL(BindBufferRange)(GL_UNIFORM_BUFFER, 0, gs_uiHwRing, p_stHwDraw->ulDataOffset, p_stHwDraw->ulHeaderBytes);
+    if ( p_stHwDraw->uiEndBuffer != 0 )
+    {
+        M_GL(EnableVertexAttribArray)(C_lAttribHwEndPosition);
+        M_GL(BindBuffer)(GL_ARRAY_BUFFER, p_stHwDraw->uiEndBuffer);
+        M_GL(VertexAttribPointer)(C_lAttribHwEndPosition, 3, GL_FLOAT, GL_FALSE, (GLsizei)GLI_C_ulHwVertexBytes,
+                                  (const void *)(p_stHwDraw->ulEndVertexOffset + 0));
+    }
+    else
+    {
+        M_GL(DisableVertexAttribArray)(C_lAttribHwEndPosition);
+    }
+    M_GL(BindBuffer)(GL_ARRAY_BUFFER, p_stHwDraw->uiBuffer);
+    M_GL(VertexAttribPointer)(C_lAttribHwPosition, 3, GL_FLOAT, GL_FALSE, (GLsizei)GLI_C_ulHwVertexBytes,
+                              (const void *)(p_stHwDraw->ulVertexOffset + 0));
+    M_GL(VertexAttribPointer)(C_lAttribHwUV, 2, GL_FLOAT, GL_FALSE, (GLsizei)GLI_C_ulHwVertexBytes,
+                              (const void *)(p_stHwDraw->ulVertexOffset + 24));
+    if ( p_stHwDraw->uiCutTexture != *p_uiCutTexture )
+    {
+        *p_uiCutTexture = p_stHwDraw->uiCutTexture;
+        if ( *p_uiCutTexture != 0 )
+        {
+            M_GL(BindTexture)(GL_TEXTURE_2D, *p_uiCutTexture);
+        }
+    }
+    M_GL(Uniform1f)(gs_iUShadowAlphaRef, *p_uiCutTexture != 0 ? p_stHwDraw->xCutAlphaRef : -1.0f);
+    if ( p_stHwDraw->uiBuffer != *p_uiBuffer )
+    {
+        *p_uiBuffer = p_stHwDraw->uiBuffer;
+        M_GL(BindBuffer)(GL_ELEMENT_ARRAY_BUFFER, *p_uiBuffer);
+    }
+    M_GL(DrawElements)(GL_TRIANGLES, (GLsizei)p_stHwDraw->lNbIndices, GL_UNSIGNED_SHORT,
+                       (const void *)p_stHwDraw->ulIndexOffset);
+#if defined(USE_PROFILER)
+    gs_lNbDraws++;
+    gs_lNbVertices += p_stHwDraw->lNbIndices;
+#endif /* USE_PROFILER */
+}
+
+/* the element draws kept back that are casters drawn into the shadow map, from the frame's
+   view: nearest depth (0 above, 1 below), both faces; the view's centre moved to whole texels,
+   so that a still caster keeps its texels while the main actor moves */
+static void fn_vDrawShadowMap(void)
+{
+    float a16_xShadow[16];
+    GLuint uiBuffer = 0;
+    GLuint uiCutTexture = 0;
+    long i;
+
+    if ( gs_stHwShadowProgram.uiProgram == 0 || gs_a16_xShadow[15] == 0.0f || gs_lNbHwDraws == 0 )
+    {
+        fn_vSetShadowed(0, NULL);
+        return;
+    }
+    for ( i = 0 ; i < gs_lNbHwDraws && !gs_a_stHwDraw[i].bCaster ; i++ )
+    {
+    }
+    if ( i == gs_lNbHwDraws || !fn_bMakeShadowMap() )
+    {
+        fn_vSetShadowed(0, NULL);
+        return;
+    }
+    memcpy(a16_xShadow, gs_a16_xShadow, sizeof(a16_xShadow));
+    GLI_fn_vHwSnapShadowView(a16_xShadow);
+
+    M_GL(BindFramebuffer)(GL_FRAMEBUFFER, gs_uiShadowFramebuffer);
+    M_GL(Viewport)(0, 0, C_lShadowMapSize, C_lShadowMapSize);
+    M_GL(UseProgram)(gs_stHwShadowProgram.uiProgram);
+    M_GL(ActiveTexture)(GL_TEXTURE0);         /* the cut-outs' textures (u_Texture) */
+    gs_p_stProgram = &gs_stHwShadowProgram;
+    M_GL(UniformMatrix4fv)(gs_iUShadow, 1, GL_FALSE, a16_xShadow);
+    M_GL(Uniform1i)(gs_iUShadowCube, 0);
+    M_GL(Uniform4f)(gs_iUShadowPointLight, 0.0f, 0.0f, 0.0f, 0.0f);
+    M_GL(BindVertexArray)(gs_uiHwVertexArray);
+    M_GL(Disable)(GL_SCISSOR_TEST);
+#if !defined(PS4)
+    M_GL(Disable)(GL_CLIP_DISTANCE0);
+#endif
+    M_GL(Disable)(GL_CULL_FACE);
+    M_GL(Disable)(GL_BLEND);
+    M_GL(Enable)(GL_DEPTH_TEST);
+    M_GL(DepthFunc)(GL_LESS);
+    M_GL(DepthMask)(GL_TRUE);
+    M_GL(ColorMask)(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    M_GL(Enable)(GL_POLYGON_OFFSET_FILL);      /* steep faces kept off the points they cover */
+    M_GL(PolygonOffset)(2.0f, 4.0f);
+    gs_lNbShadowRects = 0;
+    M_GL(ClearDepth)(1.0);
+    M_GL(Clear)(GL_DEPTH_BUFFER_BIT);
+    for ( ; i < gs_lNbHwDraws ; i++ )
+    {
+        GLI_tdstGLHwDraw *p_stHwDraw = &gs_a_stHwDraw[i];
+
+        if ( !p_stHwDraw->bCaster )
+        {
+            continue;
+        }
+        fn_vDrawIntoShadow(p_stHwDraw, &uiBuffer, &uiCutTexture);
+        gs_lNbShadowRects = GLI_fn_lHwAddShadowRect(gs_a4_xShadowRect, gs_lNbShadowRects,
+                                                    (const float *)((const unsigned char *)gs_a_ulHwStage
+                                                                    + p_stHwDraw->ulDataOffset),
+                                                    p_stHwDraw->a4_xSphere, a16_xShadow);
+    }
+    /* the frame's target again; every state the draws set is set again (the cache unknown) */
+    M_GL(DisableVertexAttribArray)(C_lAttribHwEndPosition);
+    M_GL(ColorMask)(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    M_GL(Disable)(GL_POLYGON_OFFSET_FILL);
+    M_GL(BindFramebuffer)(GL_FRAMEBUFFER, gs_uiTargetFramebuffer);
+    M_GL(Viewport)(0, 0, gs_lDrawableWidth, gs_lDrawableHeight);
+    gs_stCache.bValid = 0;
+    fn_vSetShadowed(1, a16_xShadow);
 }
 
 /* the element draws' staged data in one upload */
@@ -1522,6 +2337,37 @@ static void fn_vCloseHwRenderer(void)
     {
         M_GL(DeleteProgram)(gs_stHwProgram.uiProgram);
     }
+    if ( gs_stHwPixelProgram.uiProgram != 0 )
+    {
+        M_GL(DeleteProgram)(gs_stHwPixelProgram.uiProgram);
+    }
+    if ( gs_stHwShadowProgram.uiProgram != 0 )
+    {
+        M_GL(DeleteProgram)(gs_stHwShadowProgram.uiProgram);
+    }
+    if ( gs_uiShadowFramebuffer != 0 )
+    {
+        M_GL(DeleteFramebuffers)(1, &gs_uiShadowFramebuffer);
+    }
+    if ( gs_uiShadowMap != 0 )
+    {
+        M_GL(DeleteTextures)(1, &gs_uiShadowMap);
+    }
+    gs_uiShadowFramebuffer = gs_uiShadowMap = 0;
+    gs_bShadowMapFailed = 0;
+    gs_bShadowed = 0;
+    gs_iUShadow = -1;
+    gs_iUShadowAlphaRef = -1;
+    gs_iUShadowCube = gs_iUShadowPointLight = gs_iUShadowPointNear = -1;
+    if ( gs_uiPointShadowFramebuffer != 0 )
+    {
+        M_GL(DeleteFramebuffers)(1, &gs_uiPointShadowFramebuffer);
+        M_GL(DeleteTextures)(GLI_C_lHwNbPointShadows, gs_a_uiPointShadowMap);
+    }
+    gs_uiPointShadowFramebuffer = 0;
+    memset(gs_a_uiPointShadowMap, 0, sizeof(gs_a_uiPointShadowMap));
+    gs_bPointShadowFailed = 0;
+    gs_bPointShadowed = 0;
     if ( gs_uiHwVertexArray != 0 )
     {
         M_GL(DeleteVertexArrays)(1, &gs_uiHwVertexArray);
@@ -1539,6 +2385,8 @@ static void fn_vCloseHwRenderer(void)
         M_GL(DeleteBuffers)(1, &gs_uiHwRing);
     }
     memset(&gs_stHwProgram, 0, sizeof(gs_stHwProgram));
+    memset(&gs_stHwPixelProgram, 0, sizeof(gs_stHwPixelProgram));
+    memset(&gs_stHwShadowProgram, 0, sizeof(gs_stHwShadowProgram));
     gs_uiHwVertexArray = gs_uiHwPoints = gs_uiHwPoints4 = gs_uiHwRing = 0;
     gs_ulHwRingSize = gs_ulHwRingUsed = 0;
 }
@@ -1728,3 +2576,301 @@ long __cdecl GLI_GL3_fn_bDrawBitmapRows(const unsigned int *p_ulRows, long lWidt
     fn_vDrawBitmapQuad(lLeft, lTop, lRight, lBottom);
     return 1;
 }
+
+#if defined(PS4)
+/* ---- Procedural PlayStation DualShock 4 button icons (64x64 anti-aliased RGBA) ---- */
+#define C_lPadIconSize  64
+#define C_lNbPadIcons   12
+
+static GLuint gs_a_uiPadIconTex[C_lNbPadIcons];
+static int    gs_bPadIconsReady = 0;
+
+static float fn_fPadClamp01(float x) { return x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x); }
+
+static float fn_fPadSmooth(float e0, float e1, float x)
+{
+    float t = fn_fPadClamp01((x - e0) / (e1 - e0));
+    return t * t * (3.0f - 2.0f * t);
+}
+
+static float fn_fPadDistSeg(float px, float py, float ax, float ay, float bx, float by)
+{
+    float vx = bx - ax, vy = by - ay;
+    float wx = px - ax, wy = py - ay;
+    float c1 = vx * wx + vy * wy;
+    float c2 = vx * vx + vy * vy;
+    float t  = (c2 > 0.0f) ? fn_fPadClamp01(c1 / c2) : 0.0f;
+    float dx = px - (ax + t * vx);
+    float dy = py - (ay + t * vy);
+    return sqrtf(dx * dx + dy * dy);
+}
+
+static float fn_fPadDistRoundBox(float px, float py, float hx, float hy, float r)
+{
+    float qx = fabsf(px) - hx + r;
+    float qy = fabsf(py) - hy + r;
+    float ox = qx > 0.0f ? qx : 0.0f;
+    float oy = qy > 0.0f ? qy : 0.0f;
+    float inside = qx > qy ? qx : qy;
+    if ( inside > 0.0f ) inside = 0.0f;
+    return sqrtf(ox * ox + oy * oy) + inside - r;
+}
+
+static void fn_vPadBlendPx(unsigned char *p_ucBuf, int x, int y,
+                           float r, float g, float b, float a)
+{
+    int idx;
+    float da, oa;
+    if ( x < 0 || x >= C_lPadIconSize || y < 0 || y >= C_lPadIconSize || a <= 0.0f )
+        return;
+    a = fn_fPadClamp01(a);
+    idx = (y * C_lPadIconSize + x) * 4;
+    da = (float)p_ucBuf[idx + 3] / 255.0f;
+    oa = a + da * (1.0f - a);
+    if ( oa > 0.0f )
+    {
+        float dr = (float)p_ucBuf[idx + 0] / 255.0f;
+        float dg = (float)p_ucBuf[idx + 1] / 255.0f;
+        float db = (float)p_ucBuf[idx + 2] / 255.0f;
+        p_ucBuf[idx + 0] = (unsigned char)(fn_fPadClamp01((r * a + dr * da * (1.0f - a)) / oa) * 255.0f + 0.5f);
+        p_ucBuf[idx + 1] = (unsigned char)(fn_fPadClamp01((g * a + dg * da * (1.0f - a)) / oa) * 255.0f + 0.5f);
+        p_ucBuf[idx + 2] = (unsigned char)(fn_fPadClamp01((b * a + db * da * (1.0f - a)) / oa) * 255.0f + 0.5f);
+        p_ucBuf[idx + 3] = (unsigned char)(fn_fPadClamp01(oa) * 255.0f + 0.5f);
+    }
+}
+
+/* 5x7 crisp bitmap font rows for shoulder/trigger/system button labels */
+static const unsigned char *fn_p_ucPadGlyph(char c)
+{
+    static const unsigned char g_L[7] = { 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F };
+    static const unsigned char g_R[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11 };
+    static const unsigned char g_1[7] = { 0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E };
+    static const unsigned char g_2[7] = { 0x0E, 0x11, 0x01, 0x06, 0x08, 0x10, 0x1F };
+    static const unsigned char g_3[7] = { 0x0E, 0x11, 0x01, 0x06, 0x01, 0x11, 0x0E };
+    static const unsigned char g_O[7] = { 0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E };
+    static const unsigned char g_P[7] = { 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10 };
+    static const unsigned char g_T[7] = { 0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 };
+    static const unsigned char g_A[7] = { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 };
+    static const unsigned char g_D[7] = { 0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E };
+    switch ( c )
+    {
+    case 'L': return g_L; case 'R': return g_R; case '1': return g_1;
+    case '2': return g_2; case '3': return g_3; case 'O': return g_O;
+    case 'P': return g_P; case 'T': return g_T; case 'A': return g_A;
+    case 'D': return g_D; default:  return NULL;
+    }
+}
+
+static void fn_vDrawPadLabel(unsigned char *p_ucBuf, const char *szLabel, int iScale)
+{
+    int iLen = (int)strlen(szLabel);
+    int iGlyphW = 5 * iScale;
+    int iGap    = iScale;
+    int iTotalW = iLen * iGlyphW + (iLen - 1) * iGap;
+    int iStartX = (C_lPadIconSize - iTotalW) / 2;
+    int iStartY = (C_lPadIconSize - 7 * iScale) / 2;
+    int i, row, col, sy, sx;
+
+    for ( i = 0; i < iLen; i++ )
+    {
+        const unsigned char *p_ucRows = fn_p_ucPadGlyph(szLabel[i]);
+        if ( p_ucRows == NULL ) continue;
+        for ( row = 0; row < 7; row++ )
+        {
+            for ( col = 0; col < 5; col++ )
+            {
+                if ( (p_ucRows[row] & (1 << (4 - col))) == 0 ) continue;
+                for ( sy = 0; sy < iScale; sy++ )
+                {
+                    for ( sx = 0; sx < iScale; sx++ )
+                    {
+                        fn_vPadBlendPx(p_ucBuf,
+                                       iStartX + i * (iGlyphW + iGap) + col * iScale + sx,
+                                       iStartY + row * iScale + sy,
+                                       0.96f, 0.97f, 1.0f, 1.0f);
+                    }
+                }
+            }
+        }
+    }
+}
+
+static int fn_iPadIconIndex(int iCode)
+{
+    switch ( iCode )
+    {
+    case 'X': case 'x': return 0;  /* Cross */
+    case 'O': case 'o': return 1;  /* Circle */
+    case 'S': case 's': return 2;  /* Square */
+    case 'T': case 't': return 3;  /* Triangle */
+    case '1':           return 4;  /* L1 */
+    case '2':           return 5;  /* R1 */
+    case '3':           return 6;  /* L2 */
+    case '4':           return 7;  /* R2 */
+    case '5':           return 8;  /* L3 */
+    case '6':           return 9;  /* R3 */
+    case 'P': case 'p': return 10; /* Options */
+    case 'D': case 'd': return 11; /* Touchpad */
+    default:            return -1;
+    }
+}
+
+static void fn_vBuildPadIconTextures(void)
+{
+    unsigned char a_ucBuf[C_lPadIconSize * C_lPadIconSize * 4];
+    int iIcon, x, y;
+
+    if ( gs_bPadIconsReady )
+        return;
+
+    M_GL(GenTextures)(C_lNbPadIcons, gs_a_uiPadIconTex);
+    for ( iIcon = 0; iIcon < C_lNbPadIcons; iIcon++ )
+    {
+        memset(a_ucBuf, 0, sizeof(a_ucBuf));
+        for ( y = 0; y < C_lPadIconSize; y++ )
+        {
+            for ( x = 0; x < C_lPadIconSize; x++ )
+            {
+                float px = ((float)x + 0.5f) - (float)C_lPadIconSize * 0.5f;
+                float py = ((float)y + 0.5f) - (float)C_lPadIconSize * 0.5f;
+                float dBg, dSym = 999.0f;
+                float bgA, rimA, symA;
+                float rr = 0.72f, rg = 0.76f, rb = 0.84f;
+                float sr = 1.0f,  sg = 1.0f,  sb = 1.0f;
+
+                if ( iIcon <= 3 || iIcon == 8 || iIcon == 9 )
+                {
+                    /* Circular DualShock 4 face / stick button */
+                    dBg = sqrtf(px * px + py * py) - 27.5f;
+                }
+                else
+                {
+                    /* Rounded pill for L1/R1/L2/R2/Options/Touchpad */
+                    dBg = fn_fPadDistRoundBox(px, py, 29.0f, 20.5f, 8.0f);
+                }
+
+                if ( iIcon == 0 ) /* Cross - Blue */
+                {
+                    float d1 = fn_fPadDistSeg(px, py, -11.5f, -11.5f, 11.5f, 11.5f);
+                    float d2 = fn_fPadDistSeg(px, py,  11.5f, -11.5f,-11.5f, 11.5f);
+                    dSym = (d1 < d2 ? d1 : d2) - 3.3f;
+                    sr = 0.34f; sg = 0.64f; sb = 1.00f;
+                    rr = 0.30f; rg = 0.56f; rb = 0.94f;
+                }
+                else if ( iIcon == 1 ) /* Circle - Red */
+                {
+                    dSym = fabsf(sqrtf(px * px + py * py) - 12.0f) - 3.2f;
+                    sr = 1.00f; sg = 0.36f; sb = 0.36f;
+                    rr = 0.92f; rg = 0.32f; rb = 0.32f;
+                }
+                else if ( iIcon == 2 ) /* Square - Pink */
+                {
+                    dSym = fabsf(fn_fPadDistRoundBox(px, py, 11.0f, 11.0f, 1.8f)) - 3.0f;
+                    sr = 1.00f; sg = 0.50f; sb = 0.78f;
+                    rr = 0.92f; rg = 0.44f; rb = 0.72f;
+                }
+                else if ( iIcon == 3 ) /* Triangle - Green */
+                {
+                    float ax = 0.0f, ay = -13.0f, bx = 13.0f, by = 9.5f, cx = -13.0f, cy = 9.5f;
+                    float d1 = fn_fPadDistSeg(px, py, ax, ay, bx, by);
+                    float d2 = fn_fPadDistSeg(px, py, bx, by, cx, cy);
+                    float d3 = fn_fPadDistSeg(px, py, cx, cy, ax, ay);
+                    float dm = d1 < d2 ? d1 : d2;
+                    dSym = (dm < d3 ? dm : d3) - 3.0f;
+                    sr = 0.25f; sg = 0.88f; sb = 0.60f;
+                    rr = 0.22f; rg = 0.78f; rb = 0.54f;
+                }
+
+                bgA = 1.0f - fn_fPadSmooth(-0.8f, 0.8f, dBg);
+                rimA = 1.0f - fn_fPadSmooth(-0.6f, 0.8f, fabsf(dBg + 1.5f) - 1.4f);
+                symA = (iIcon <= 3) ? (1.0f - fn_fPadSmooth(-0.7f, 0.7f, dSym)) : 0.0f;
+
+                if ( bgA > 0.0f )
+                    fn_vPadBlendPx(a_ucBuf, x, y, 0.08f, 0.09f, 0.13f, bgA * 0.94f);
+                if ( rimA > 0.0f )
+                    fn_vPadBlendPx(a_ucBuf, x, y, rr, rg, rb, rimA * 0.92f);
+                if ( symA > 0.0f )
+                    fn_vPadBlendPx(a_ucBuf, x, y, sr, sg, sb, symA);
+            }
+        }
+
+        if ( iIcon == 4 )      fn_vDrawPadLabel(a_ucBuf, "L1", 3);
+        else if ( iIcon == 5 ) fn_vDrawPadLabel(a_ucBuf, "R1", 3);
+        else if ( iIcon == 6 ) fn_vDrawPadLabel(a_ucBuf, "L2", 3);
+        else if ( iIcon == 7 ) fn_vDrawPadLabel(a_ucBuf, "R2", 3);
+        else if ( iIcon == 8 ) fn_vDrawPadLabel(a_ucBuf, "L3", 3);
+        else if ( iIcon == 9 ) fn_vDrawPadLabel(a_ucBuf, "R3", 3);
+        else if ( iIcon == 10 ) fn_vDrawPadLabel(a_ucBuf, "OPT", 3);
+        else if ( iIcon == 11 ) fn_vDrawPadLabel(a_ucBuf, "PAD", 3);
+
+        M_GL(BindTexture)(GL_TEXTURE_2D, gs_a_uiPadIconTex[iIcon]);
+        M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        M_GL(TexImage2D)(GL_TEXTURE_2D, 0, GL_RGBA, C_lPadIconSize, C_lPadIconSize,
+                         0, GL_RGBA, GL_UNSIGNED_BYTE, a_ucBuf);
+    }
+    gs_bPadIconsReady = 1;
+}
+
+void PS4_fn_vDrawPadIconPx(float fLeft, float fTop, float fRight, float fBottom,
+                           int iIconCode, unsigned char ucAlpha)
+{
+    GLI_tdstTLVertex a_stQuad[6];
+    DWORD ulColor = ((DWORD)ucAlpha << 24) | 0x00FFFFFFUL;
+    int iIcon = fn_iPadIconIndex(iIconCode);
+    int i;
+
+    if ( iIcon < 0 || gs_uiProgram == 0 )
+        return;
+
+    GLI_fn_vFlushDraws(0);
+    fn_vBuildPadIconTextures();
+
+    for ( i = 0; i < 6; i++ )
+    {
+        a_stQuad[i].sz = 0.0f;
+        a_stQuad[i].rhw = 1.0f;
+        a_stQuad[i].color = ulColor;
+        a_stQuad[i].specular = 0;
+    }
+    a_stQuad[0].sx = fLeft;  a_stQuad[0].sy = fTop;    a_stQuad[0].tu = 0.0f; a_stQuad[0].tv = 0.0f;
+    a_stQuad[1].sx = fRight; a_stQuad[1].sy = fTop;    a_stQuad[1].tu = 1.0f; a_stQuad[1].tv = 0.0f;
+    a_stQuad[2].sx = fRight; a_stQuad[2].sy = fBottom; a_stQuad[2].tu = 1.0f; a_stQuad[2].tv = 1.0f;
+    a_stQuad[3] = a_stQuad[0];
+    a_stQuad[4] = a_stQuad[2];
+    a_stQuad[5].sx = fLeft;  a_stQuad[5].sy = fBottom; a_stQuad[5].tu = 0.0f; a_stQuad[5].tv = 1.0f;
+
+    M_GL(ActiveTexture)(GL_TEXTURE0);
+    M_GL(BindTexture)(GL_TEXTURE_2D, gs_a_uiPadIconTex[iIcon]);
+    M_GL(Disable)(GL_DEPTH_TEST);
+    M_GL(Enable)(GL_BLEND);
+    M_GL(BlendFunc)(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    M_GL(Disable)(GL_SCISSOR_TEST);
+    M_GL(Disable)(GL_CULL_FACE);
+    M_GL(DepthMask)(GL_FALSE);
+    M_GL(Viewport)(0, 0, (GLsizei)gs_lDrawableWidth, (GLsizei)gs_lDrawableHeight);
+    M_GL(Uniform2f)(gs_p_stProgram->iUScreenSize, gs_xScreenWidth, gs_xScreenHeight);
+    M_GL(Uniform1i)(gs_p_stProgram->iUTexture, 0);
+    M_GL(Uniform1i)(gs_p_stProgram->iUHasTexture, 1);
+    M_GL(Uniform1i)(gs_p_stProgram->iUAlphaFormat, 1);
+    M_GL(Uniform1i)(gs_p_stProgram->iUColorOp, GLI_D3DTOP_MODULATE);
+    M_GL(Uniform1i)(gs_p_stProgram->iUAlphaOp, GLI_D3DTOP_MODULATE);
+    M_GL(Uniform1i)(gs_p_stProgram->iUColorKey, 0);
+    M_GL(Uniform1i)(gs_p_stProgram->iUAlphaTest, 0);
+    M_GL(Uniform1i)(gs_p_stProgram->iUFog, 0);
+    M_GL(BindBuffer)(GL_ARRAY_BUFFER, gs_uiVertexBuffer);
+    M_GL(BufferData)(GL_ARRAY_BUFFER, sizeof(a_stQuad), a_stQuad, GL_STREAM_DRAW);
+    if ( GLI_g_bPS4ES2Mode )
+    {
+        fn_vBindTLVertexAttribs();
+    }
+    M_GL(DrawArrays)(GL_TRIANGLES, 0, 6);
+    gs_stCache.bValid = 0;
+    if ( gs_p_stTexture != NULL )
+    {
+        gs_p_stTexture->lAddressMode = -1;
+    }
+}
+#endif /* PS4 */
