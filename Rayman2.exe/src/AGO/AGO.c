@@ -3198,6 +3198,7 @@ static unsigned char *fn_p_ucRewritePS4Prompts(unsigned char *p_ucSrc,
     };
     size_t i = 0, o = 0;
     int bChanged = 0;
+    unsigned int ulColorOffset = 0;
 
     if (p_ucSrc == NULL)
         return NULL;
@@ -3207,10 +3208,33 @@ static unsigned char *fn_p_ucRewritePS4Prompts(unsigned char *p_ucSrc,
         if (o + 8 >= ulDstSize)
             return p_ucSrc;
 
-        /* Copy existing escape sequences (/C:, /L:, /O200:, /PX:) verbatim */
+        /* Copy existing escape sequences (/C:, /L:, /O200:, /PX:) verbatim,
+           and track /O<offset>: so red button highlights (/O200:) can safely
+           match single-letter keys like A (Jump), Q (L1), W (R1), F1 (Murfy). */
         if (p_ucSrc[i] == '/')
         {
+            size_t startO = o;
             p_ucDst[o++] = p_ucSrc[i++];
+            if (p_ucSrc[i] == 'O' || p_ucSrc[i] == 'o')
+            {
+                unsigned int ulVal = 0;
+                p_ucDst[o++] = p_ucSrc[i++];
+                while (p_ucSrc[i] >= '0' && p_ucSrc[i] <= '9' && o + 2 < ulDstSize)
+                {
+                    ulVal = ulVal * 10U + (unsigned int)(p_ucSrc[i] - '0');
+                    p_ucDst[o++] = p_ucSrc[i++];
+                }
+                while (p_ucSrc[i] != '\0' && o + 2 < ulDstSize)
+                {
+                    unsigned char uc = p_ucSrc[i++];
+                    p_ucDst[o++] = uc;
+                    if (uc == ':')
+                        break;
+                }
+                ulColorOffset = ulVal;
+                (void)startO;
+                continue;
+            }
             while (p_ucSrc[i] != '\0' && o + 2 < ulDstSize)
             {
                 unsigned char uc = p_ucSrc[i++];
@@ -3223,25 +3247,60 @@ static unsigned char *fn_p_ucRewritePS4Prompts(unsigned char *p_ucSrc,
 
         if (i == 0 || !fn_bIsPromptWordChar(p_ucSrc[i - 1]))
         {
-            size_t k;
-            int bMatched = 0;
-            for (k = 0; k < sizeof(c_a_stMap) / sizeof(c_a_stMap[0]); k++)
+            /* Inside red button highlight (/O200:), match single-letter/short PC keys safely */
+            if (ulColorOffset == 200)
             {
-                if (fn_bMatchPromptToken(&p_ucSrc[i], c_a_stMap[k].szPcKey))
+                static const tdstPromptMap c_a_stRedMap[] =
                 {
-                    size_t n = strlen(c_a_stMap[k].szPs4Icon);
-                    if (o + n + 1 >= ulDstSize)
-                        return p_ucSrc;
-                    memcpy(&p_ucDst[o], c_a_stMap[k].szPs4Icon, n);
-                    o += n;
-                    i += strlen(c_a_stMap[k].szPcKey);
-                    bChanged = 1;
-                    bMatched = 1;
-                    break;
+                    { "F1",    "/PD:" }, /* Call Murfy -> Touchpad */
+                    { "A",     "/PX:" }, /* Jump       -> Cross */
+                    { "Q",     "/P1:" }, /* Cam Left   -> L1 */
+                    { "W",     "/P2:" }, /* Cam Right  -> R1 */
+                    { "0",     "/PT:" }, /* Look       -> Triangle */
+                    { "1",     "/PS:" }, /* Shoot      -> Square */
+                };
+                size_t k;
+                int bMatched = 0;
+                for (k = 0; k < sizeof(c_a_stRedMap) / sizeof(c_a_stRedMap[0]); k++)
+                {
+                    if (fn_bMatchPromptToken(&p_ucSrc[i], c_a_stRedMap[k].szPcKey))
+                    {
+                        size_t n = strlen(c_a_stRedMap[k].szPs4Icon);
+                        if (o + n + 1 >= ulDstSize)
+                            return p_ucSrc;
+                        memcpy(&p_ucDst[o], c_a_stRedMap[k].szPs4Icon, n);
+                        o += n;
+                        i += strlen(c_a_stRedMap[k].szPcKey);
+                        bChanged = 1;
+                        bMatched = 1;
+                        break;
+                    }
                 }
+                if (bMatched)
+                    continue;
             }
-            if (bMatched)
-                continue;
+
+            {
+                size_t k;
+                int bMatched = 0;
+                for (k = 0; k < sizeof(c_a_stMap) / sizeof(c_a_stMap[0]); k++)
+                {
+                    if (fn_bMatchPromptToken(&p_ucSrc[i], c_a_stMap[k].szPcKey))
+                    {
+                        size_t n = strlen(c_a_stMap[k].szPs4Icon);
+                        if (o + n + 1 >= ulDstSize)
+                            return p_ucSrc;
+                        memcpy(&p_ucDst[o], c_a_stMap[k].szPs4Icon, n);
+                        o += n;
+                        i += strlen(c_a_stMap[k].szPcKey);
+                        bChanged = 1;
+                        bMatched = 1;
+                        break;
+                    }
+                }
+                if (bMatched)
+                    continue;
+            }
         }
 
         p_ucDst[o++] = p_ucSrc[i++];
@@ -3487,6 +3546,13 @@ void __cdecl JFFTXT_vDrawString(GLD_tdstViewportAttributes *p_stVpt, tdst_JFFTXT
 #if defined(PS4)
     {
         static unsigned char s_a_ucPS4DrawBuf[512];
+        static unsigned char *s_p_ucLastLogged = NULL;
+        if ((p->bOther & JFFTXT_AUTOFRAME) && p->pString != s_p_ucLastLogged && p->pString != NULL)
+        {
+            extern void PS4_fn_vLog(const char *szFmt, ...);
+            s_p_ucLastLogged = p->pString;
+            PS4_fn_vLog("PS4 Dialog raw: %s", (const char *)p->pString);
+        }
         pt = fn_p_ucRewritePS4Prompts(pt, s_a_ucPS4DrawBuf, sizeof(s_a_ucPS4DrawBuf));
     }
 #endif
