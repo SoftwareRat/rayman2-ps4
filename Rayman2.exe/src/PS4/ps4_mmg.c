@@ -80,4 +80,76 @@ unsigned long __cdecl MMG_fn_ulGetCurrentThreadId(void)
     return (unsigned long)(uintptr_t)pthread_self();
 }
 
+/* OpenOrbis static musl libc.a only enables internal malloc locking when musl's own
+   pthread_create() increments libc.threads_minus_1. Because PS4 uses Orbis libkernel
+   pthreads, multi-threaded allocations (e.g. sdl_sndahead + level loading) would race
+   on musl's heap bins without a global recursive lock around malloc/calloc/realloc/free. */
+extern void *__real_malloc(size_t ulSize);
+extern void *__real_calloc(size_t ulCount, size_t ulSize);
+extern void *__real_realloc(void *pPtr, size_t ulSize);
+extern void  __real_free(void *pPtr);
+
+static pthread_mutex_t gs_stMallocMutex;
+static volatile int    gs_bMallocMutexReady = 0;
+
+void PS4_fn_vInitMallocLock(void)
+{
+    union
+    {
+        pthread_mutexattr_t stAttr;
+        void               *p_vOrbisPtr;
+        uint64_t            a_ullPad[4];
+    } uAttr;
+    int iRc;
+
+    if ( gs_bMallocMutexReady )
+    {
+        return;
+    }
+    memset(&gs_stMallocMutex, 0, sizeof(gs_stMallocMutex));
+    memset(&uAttr, 0, sizeof(uAttr));
+    pthread_mutexattr_init(&uAttr.stAttr);
+    pthread_mutexattr_settype(&uAttr.stAttr, PTHREAD_MUTEX_RECURSIVE);
+    iRc = pthread_mutex_init(&gs_stMallocMutex, &uAttr.stAttr);
+    pthread_mutexattr_destroy(&uAttr.stAttr);
+    if ( iRc == 0 )
+    {
+        gs_bMallocMutexReady = 1;
+    }
+}
+
+void *__wrap_malloc(size_t ulSize)
+{
+    void *pRes;
+    if ( gs_bMallocMutexReady ) pthread_mutex_lock(&gs_stMallocMutex);
+    pRes = __real_malloc(ulSize);
+    if ( gs_bMallocMutexReady ) pthread_mutex_unlock(&gs_stMallocMutex);
+    return pRes;
+}
+
+void *__wrap_calloc(size_t ulCount, size_t ulSize)
+{
+    void *pRes;
+    if ( gs_bMallocMutexReady ) pthread_mutex_lock(&gs_stMallocMutex);
+    pRes = __real_calloc(ulCount, ulSize);
+    if ( gs_bMallocMutexReady ) pthread_mutex_unlock(&gs_stMallocMutex);
+    return pRes;
+}
+
+void *__wrap_realloc(void *pPtr, size_t ulSize)
+{
+    void *pRes;
+    if ( gs_bMallocMutexReady ) pthread_mutex_lock(&gs_stMallocMutex);
+    pRes = __real_realloc(pPtr, ulSize);
+    if ( gs_bMallocMutexReady ) pthread_mutex_unlock(&gs_stMallocMutex);
+    return pRes;
+}
+
+void __wrap_free(void *pPtr)
+{
+    if ( gs_bMallocMutexReady ) pthread_mutex_lock(&gs_stMallocMutex);
+    __real_free(pPtr);
+    if ( gs_bMallocMutexReady ) pthread_mutex_unlock(&gs_stMallocMutex);
+}
+
 #endif /* PS4 */

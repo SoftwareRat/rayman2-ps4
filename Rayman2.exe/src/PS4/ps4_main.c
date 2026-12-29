@@ -632,8 +632,10 @@ void GAM_fn_vShellExecute(const char *szFile)
 
 int main(int argc, char **argv)
 {
+    extern void PS4_fn_vInitMallocLock(void);
     (void)argc;
     (void)argv;
+    PS4_fn_vInitMallocLock();
     return GAM_PC_fn_WinMain(NULL, NULL, "", 1);
 }
 
