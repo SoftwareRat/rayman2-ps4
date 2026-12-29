@@ -84,6 +84,7 @@ static int             gs_bLedApplied = 0;
 static void fn_vApplyLightBar(uint8_t ucR, uint8_t ucG, uint8_t ucB)
 {
     OrbisPadColor stColor;
+    int32_t       iRc;
 
     if ( !gs_bLightbarEnabled )
     {
@@ -100,8 +101,11 @@ static void fn_vApplyLightBar(uint8_t ucR, uint8_t ucG, uint8_t ucB)
     stColor.r = ucR;
     stColor.g = ucG;
     stColor.b = ucB;
-    stColor.a = 255;
-    scePadSetLightBar(gs_iPadHandle, &stColor);
+    stColor.a = (ucR == 0 && ucG == 0 && ucB == 0) ? 0 : 255;
+    iRc = scePadSetLightBar(gs_iPadHandle, &stColor);
+    PS4_fn_vLog("PS4 Lightbar: set (%u,%u,%u,a=%u) -> rc=0x%08x",
+                (unsigned)stColor.r, (unsigned)stColor.g, (unsigned)stColor.b,
+                (unsigned)stColor.a, (unsigned)iRc);
     gs_ucCurrLedR = ucR;
     gs_ucCurrLedG = ucG;
     gs_ucCurrLedB = ucB;
@@ -116,6 +120,7 @@ long PS4_fn_lGetLightbarEnabled(void)
 void PS4_fn_vSetLightbarEnabled(long lEnabled)
 {
     gs_bLightbarEnabled = (lEnabled != 0) ? 1 : 0;
+    gs_bLedApplied = 0;
     if ( gs_bLightbarEnabled )
         fn_vApplyLightBar(gs_ucBaseLedR, gs_ucBaseLedG, gs_ucBaseLedB);
     else
@@ -134,6 +139,14 @@ void PS4_fn_vSetRumbleStrength(long lPercent)
     else if ( lPercent > 100 )
         lPercent = 100;
     gs_lRumbleStrength = lPercent;
+}
+
+void PS4_fn_vTestRumble(void)
+{
+#if defined(RAYMAN2_RUMBLE)
+    PS4_fn_vLog("PS4 Rumble: test pulse at %ld%%", gs_lRumbleStrength);
+    INO_fn_vRumble(0xFFFF, 0xFFFF, 180);
+#endif
 }
 
 void PS4_fn_vSetPadLightBar(uint8_t ucR, uint8_t ucG, uint8_t ucB)

@@ -1033,6 +1033,13 @@ static void fn_vChangeSetting(const tdstSetting *p_stSetting, long lValue)
     char szValue[16];
 
     fn_vSetSetting(p_stSetting, lValue);
+#ifdef PS4
+    if ((p_stSetting->hText == GAM_C_hControllerRumbleStrength || p_stSetting->hText == GAM_C_hAdvancedSettingsRumble)
+        && GAM_fn_lGetRumble() != 0)
+    {
+        PS4_fn_vTestRumble();
+    }
+#endif /* PS4 */
     if (p_stSetting->szIniKey == NULL)
         return;
     sprintf(szValue, "%ld", fn_lGetSetting(p_stSetting));
