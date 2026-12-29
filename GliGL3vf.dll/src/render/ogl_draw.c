@@ -34,7 +34,17 @@
 #include "GliDX6vf/GLI_DX6Constants.h"
 #include "GliDX6vf/GLI_HwShared.h"
 
+#if defined(PS4)
+#include "PS4/ps4_platform.h"
+#include <math.h>
+#define SDL_Log(...)                PS4_fn_vLog(__VA_ARGS__)
+#define SDL_LogError(cat, ...)      PS4_fn_vLogError(__VA_ARGS__)
+#define SDL_SetError(...)           PS4_fn_vSetLastError(__VA_ARGS__)
+#define SDL_GetError()              PS4_fn_szGetLastError()
+#define SDL_ceilf(x)                ceilf(x)
+#else
 #include <SDL3/SDL.h>
+#endif /* PS4 */
 #include "PRF.h"
 #include <stdarg.h>
 #include <string.h>
@@ -60,6 +70,12 @@ static GLuint gs_uiProgram = 0;         /* the PC branch's (gs_stTLProgram's), 0
 static GLuint gs_uiVertexArray = 0;
 static GLuint gs_uiVertexBuffer = 0;
 static GLuint gs_uiBitmapTexture = 0;
+#if defined(PS4)
+static long gs_lPS4BitmapPotW = 0;
+static long gs_lPS4BitmapPotH = 0;
+static long gs_lPS4BitmapSrcW = 0;
+static long gs_lPS4BitmapSrcH = 0;
+#endif /* PS4 */
 /* the size of the bitmap the bitmap texture holds (0: none) */
 static long gs_lBitmapWidth = 0;
 static long gs_lBitmapHeight = 0;
@@ -270,6 +286,9 @@ typedef struct GLI_tdstGLHwBound_
 } GLI_tdstGLHwBound;
 
 static void fn_vResetHwBound(GLI_tdstGLHwBound *p_stBound);
+#if defined(PS4)
+static void fn_vBindTLVertexAttribs(void);
+#endif /* PS4 */
 static void fn_vUploadHwDraws(void);
 static void fn_vDrawHwDraw(const GLI_tdstGLHwDraw *p_stHwDraw, GLI_tdstGLHwBound *p_stBound);
 
@@ -285,15 +304,26 @@ static void fn_vSelectProgram(GLI_tdstGLProgram *p_stProgram)
     if ( p_stProgram != &gs_stTLProgram )
     {
         M_GL(BindVertexArray)(gs_uiHwVertexArray);
+#if !defined(PS4)
         M_GL(Enable)(GL_CLIP_DISTANCE0);
+#endif
         M_GL(Enable)(GL_SCISSOR_TEST);
     }
     else
     {
         M_GL(Disable)(GL_CULL_FACE);
+#if !defined(PS4)
         M_GL(Disable)(GL_CLIP_DISTANCE0);
+#endif
         M_GL(Disable)(GL_SCISSOR_TEST);
+#if defined(PS4)
+        if ( !GLI_g_bPS4ES2Mode && gs_uiVertexArray != 0 )
+        {
+            M_GL(BindVertexArray)(gs_uiVertexArray);
+        }
+#else
         M_GL(BindVertexArray)(gs_uiVertexArray);
+#endif
         M_GL(BindBuffer)(GL_ARRAY_BUFFER, gs_uiVertexBuffer);
     }
     gs_p_stProgram = p_stProgram;
@@ -321,6 +351,12 @@ void __cdecl GLI_fn_vFlushDraws(long bInvalidate)
             /* a new store with the frame's vertices (the driver keeps the old one for the GPU) */
             M_GL(BufferData)(GL_ARRAY_BUFFER, (GLsizeiptr)(gs_lNbFrameVertices * sizeof(GLI_tdstTLVertex)),
                              gs_a_stFrameVertex, GL_STREAM_DRAW);
+#if defined(PS4)
+            if ( GLI_g_bPS4ES2Mode )
+            {
+                fn_vBindTLVertexAttribs();
+            }
+#endif
         }
         fn_vUploadHwDraws();
         fn_vResetHwBound(&stBound);
@@ -367,6 +403,302 @@ void __cdecl GLI_fn_vFlushDraws(long bInvalidate)
    gs_szTLFragmentShader, without #version: this driver passes its own first */
 #include "GliGL3vf/GLI_Shaders.h"
 
+#if defined(PS4)
+static const char gs_szGLSLVersion[] =
+    "#version 300 es\n"
+    "precision highp float;\n"
+    "precision highp int;\n"
+    "precision highp sampler2D;\n";
+
+/* GLSL ES 1.00 (#version 100) TLVertex shaders for PS4 OpenGL ES 2.0 Piglet/Shacc */
+static const char gs_szPS4ES2TLVertexShader[] =
+    "#version 100\n"
+    "precision highp float;\n"
+    "attribute vec4 a_Position;\n"
+    "attribute vec4 a_Color;\n"
+    "attribute vec4 a_Specular;\n"
+    "attribute vec2 a_UV;\n"
+    "uniform vec2 u_ScreenSize;\n"
+    "varying vec4 v_Color;\n"
+    "varying vec2 v_UV;\n"
+    "varying float v_Fog;\n"
+    "void main()\n"
+    "{\n"
+    "    float w = 1.0 / a_Position.w;\n"
+    "    vec2 ndc = vec2((a_Position.x + 0.5) / u_ScreenSize.x * 2.0 - 1.0,\n"
+    "                    1.0 - (a_Position.y + 0.5) / u_ScreenSize.y * 2.0);\n"
+    "    gl_Position = vec4(ndc * w, (a_Position.z * 2.0 - 1.0) * w, w);\n"
+    "    v_Color = a_Color.zyxw;\n"
+    "    v_UV = a_UV;\n"
+    "    v_Fog = a_Specular.w;\n"
+    "}\n";
+
+static const char gs_szPS4ES2TLFragmentShader[] =
+    "#version 100\n"
+    "#ifdef GL_FRAGMENT_PRECISION_HIGH\n"
+    "precision highp float;\n"
+    "#else\n"
+    "precision mediump float;\n"
+    "#endif\n"
+    "varying vec4 v_Color;\n"
+    "varying vec2 v_UV;\n"
+    "varying float v_Fog;\n"
+    "uniform sampler2D u_Texture;\n"
+    "uniform int u_HasTexture;\n"
+    "uniform int u_AlphaFormat;\n"
+    "uniform int u_ColorOp;\n"
+    "uniform int u_AlphaOp;\n"
+    "uniform int u_ColorKey;\n"
+    "uniform int u_AlphaTest;\n"
+    "uniform float u_AlphaRef;\n"
+    "uniform int u_Fog;\n"
+    "uniform vec4 u_FogColor;\n"
+    "void main()\n"
+    "{\n"
+    "    vec4 t;\n"
+    "    vec4 c = v_Color;\n"
+    "    if (u_HasTexture != 0) {\n"
+    "        t = texture2D(u_Texture, v_UV);\n"
+    "        if (u_ColorKey != 0 && t.a < 0.5 / 255.0) discard;\n"
+    "        if (u_AlphaFormat == 0) t.a = 1.0;\n"
+    "        if (u_ColorOp == 2) c.rgb = t.rgb;\n"
+    "        else if (u_ColorOp == 4) c.rgb = t.rgb * v_Color.rgb;\n"
+    "        if (u_AlphaOp == 2) c.a = t.a;\n"
+    "        else if (u_AlphaOp == 4) c.a = t.a * v_Color.a;\n"
+    "    }\n"
+    "    if (u_AlphaTest != 0 && c.a < u_AlphaRef) discard;\n"
+    "    if (u_Fog != 0) c.rgb = mix(u_FogColor.rgb, c.rgb, v_Fog);\n"
+    "    gl_FragColor = c;\n"
+    "}\n";
+
+typedef void   (GLI_GL_CALL *tdfn_PS4DrawBuffers)(GLsizei n, const GLenum *bufs);
+static tdfn_PS4DrawBuffers gs_p_fn_PS4DrawBuffers = NULL;
+
+static void GLI_GL_CALL fn_vPS4ClearDepth(GLdouble d)
+{
+    glClearDepthf((GLfloat)d);
+}
+
+static void GLI_GL_CALL fn_vPS4DrawBuffer(GLenum buf)
+{
+    if ( gs_p_fn_PS4DrawBuffers != NULL )
+    {
+        GLenum eBuf = buf;
+        gs_p_fn_PS4DrawBuffers(1, &eBuf);
+    }
+}
+
+static void GLI_GL_CALL fn_vPS4TexBufferStub(GLenum target, GLenum ifmt, GLuint buffer)
+{
+    (void)target;
+    (void)ifmt;
+    (void)buffer;
+}
+
+static GLint gs_iPS4AttribPosition = C_lAttribPosition;
+static GLint gs_iPS4AttribColor    = C_lAttribColor;
+static GLint gs_iPS4AttribSpecular = C_lAttribSpecular;
+static GLint gs_iPS4AttribUV       = C_lAttribUV;
+
+static void fn_vBindTLVertexAttribs(void)
+{
+    M_GL(BindBuffer)(GL_ARRAY_BUFFER, gs_uiVertexBuffer);
+    if ( gs_iPS4AttribPosition >= 0 )
+    {
+        M_GL(VertexAttribPointer)((GLuint)gs_iPS4AttribPosition, 4, GL_FLOAT, GL_FALSE, sizeof(GLI_tdstTLVertex),
+                                  (const void *)offsetof(GLI_tdstTLVertex, sx));
+        M_GL(EnableVertexAttribArray)((GLuint)gs_iPS4AttribPosition);
+    }
+    if ( gs_iPS4AttribColor >= 0 )
+    {
+        M_GL(VertexAttribPointer)((GLuint)gs_iPS4AttribColor, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(GLI_tdstTLVertex),
+                                  (const void *)offsetof(GLI_tdstTLVertex, color));
+        M_GL(EnableVertexAttribArray)((GLuint)gs_iPS4AttribColor);
+    }
+    if ( gs_iPS4AttribSpecular >= 0 )
+    {
+        M_GL(VertexAttribPointer)((GLuint)gs_iPS4AttribSpecular, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(GLI_tdstTLVertex),
+                                  (const void *)offsetof(GLI_tdstTLVertex, specular));
+        M_GL(EnableVertexAttribArray)((GLuint)gs_iPS4AttribSpecular);
+    }
+    if ( gs_iPS4AttribUV >= 0 )
+    {
+        M_GL(VertexAttribPointer)((GLuint)gs_iPS4AttribUV, 2, GL_FLOAT, GL_FALSE, sizeof(GLI_tdstTLVertex),
+                                  (const void *)offsetof(GLI_tdstTLVertex, tu));
+        M_GL(EnableVertexAttribArray)((GLuint)gs_iPS4AttribUV);
+    }
+}
+
+static GLuint fn_uiCompileRawShader(GLenum eType, const char *szFullSource)
+{
+    GLuint uiShader;
+    GLint  iStatus = 0;
+    char   szLog[512];
+
+    uiShader = M_GL(CreateShader)(eType);
+    M_GL(ShaderSource)(uiShader, 1, &szFullSource, NULL);
+    M_GL(CompileShader)(uiShader);
+    M_GL(GetShaderiv)(uiShader, GL_COMPILE_STATUS, &iStatus);
+    if ( !iStatus )
+    {
+        M_GL(GetShaderInfoLog)(uiShader, sizeof(szLog), NULL, szLog);
+        SDL_LogError(SDL_LOG_CATEGORY_RENDER, "GliGL3 ES2 shader: %s", szLog);
+        M_GL(DeleteShader)(uiShader);
+        return 0;
+    }
+    return uiShader;
+}
+
+/* PS4 Piglet GLES 2.0 call thunks:
+   IMPORTANT — On PS4, libScePigletv2VSH.sprx is NOT loaded at process launch (it is loaded
+   later via sceKernelLoadStartModule). Taking the address of a gl* symbol directly creates
+   an eager R_AMD64_GLOB_DAT relocation in .rela.dyn, causing an instant CE-34878-0 crash
+   before main() executes. Calling gl*() inside local static thunks emits only lazy
+   R_AMD64_JUMP_SLOT PLT entries resolved AFTER Piglet is loaded. */
+static void GLI_GL_CALL fn_ps4_Viewport(GLint x, GLint y, GLsizei w, GLsizei h) { glViewport(x, y, w, h); }
+static void GLI_GL_CALL fn_ps4_Scissor(GLint x, GLint y, GLsizei w, GLsizei h) { glScissor(x, y, w, h); }
+static void GLI_GL_CALL fn_ps4_Enable(GLenum cap) { glEnable(cap); }
+static void GLI_GL_CALL fn_ps4_Disable(GLenum cap) { glDisable(cap); }
+static void GLI_GL_CALL fn_ps4_ClearColor(GLfloat r, GLfloat g, GLfloat b, GLfloat a) { glClearColor(r, g, b, a); }
+static void GLI_GL_CALL fn_ps4_Clear(GLbitfield mask) { glClear(mask); }
+static void GLI_GL_CALL fn_ps4_Finish(void) { glFinish(); }
+static void GLI_GL_CALL fn_ps4_DepthFunc(GLenum func) { glDepthFunc(func); }
+static void GLI_GL_CALL fn_ps4_DepthMask(GLboolean flag) { glDepthMask(flag); }
+static void GLI_GL_CALL fn_ps4_BlendFunc(GLenum s, GLenum d) { glBlendFunc(s, d); }
+static void GLI_GL_CALL fn_ps4_PixelStorei(GLenum name, GLint param) { glPixelStorei(name, param); }
+static void GLI_GL_CALL fn_ps4_GetIntegerv(GLenum name, GLint *data) { glGetIntegerv(name, data); }
+static const GLubyte *GLI_GL_CALL fn_ps4_GetString(GLenum name) { return glGetString(name); }
+static GLenum GLI_GL_CALL fn_ps4_GetError(void) { return glGetError(); }
+static void GLI_GL_CALL fn_ps4_GenTextures(GLsizei n, GLuint *names) { glGenTextures(n, names); }
+static void GLI_GL_CALL fn_ps4_DeleteTextures(GLsizei n, const GLuint *names) { glDeleteTextures(n, names); }
+static void GLI_GL_CALL fn_ps4_BindTexture(GLenum target, GLuint name) { glBindTexture(target, name); }
+static void GLI_GL_CALL fn_ps4_TexImage2D(GLenum target, GLint level, GLint ifmt, GLsizei w, GLsizei h, GLint border, GLenum fmt, GLenum type, const void *data) { glTexImage2D(target, level, ifmt, w, h, border, fmt, type, data); }
+static void GLI_GL_CALL fn_ps4_TexSubImage2D(GLenum target, GLint level, GLint x, GLint y, GLsizei w, GLsizei h, GLenum fmt, GLenum type, const void *data) { glTexSubImage2D(target, level, x, y, w, h, fmt, type, data); }
+static void GLI_GL_CALL fn_ps4_TexParameteri(GLenum target, GLenum name, GLint param) { glTexParameteri(target, name, param); }
+static void GLI_GL_CALL fn_ps4_ActiveTexture(GLenum unit) { glActiveTexture(unit); }
+static GLuint GLI_GL_CALL fn_ps4_CreateShader(GLenum type) { return glCreateShader(type); }
+static void GLI_GL_CALL fn_ps4_ShaderSource(GLuint s, GLsizei n, const GLchar *const *src, const GLint *len) { glShaderSource(s, n, src, len); }
+static void GLI_GL_CALL fn_ps4_CompileShader(GLuint s) { glCompileShader(s); }
+static void GLI_GL_CALL fn_ps4_GetShaderiv(GLuint s, GLenum name, GLint *param) { glGetShaderiv(s, name, param); }
+static void GLI_GL_CALL fn_ps4_GetShaderInfoLog(GLuint s, GLsizei max, GLsizei *len, GLchar *log) { glGetShaderInfoLog(s, max, len, log); }
+static void GLI_GL_CALL fn_ps4_DeleteShader(GLuint s) { glDeleteShader(s); }
+static GLuint GLI_GL_CALL fn_ps4_CreateProgram(void) { return glCreateProgram(); }
+static void GLI_GL_CALL fn_ps4_AttachShader(GLuint p, GLuint s) { glAttachShader(p, s); }
+static void GLI_GL_CALL fn_ps4_BindAttribLocation(GLuint p, GLuint index, const GLchar *name) { glBindAttribLocation(p, index, name); }
+static void GLI_GL_CALL fn_ps4_LinkProgram(GLuint p) { glLinkProgram(p); }
+static void GLI_GL_CALL fn_ps4_GetProgramiv(GLuint p, GLenum name, GLint *param) { glGetProgramiv(p, name, param); }
+static void GLI_GL_CALL fn_ps4_GetProgramInfoLog(GLuint p, GLsizei max, GLsizei *len, GLchar *log) { glGetProgramInfoLog(p, max, len, log); }
+static void GLI_GL_CALL fn_ps4_DeleteProgram(GLuint p) { glDeleteProgram(p); }
+static void GLI_GL_CALL fn_ps4_UseProgram(GLuint p) { glUseProgram(p); }
+static GLint GLI_GL_CALL fn_ps4_GetUniformLocation(GLuint p, const GLchar *name) { return glGetUniformLocation(p, name); }
+static void GLI_GL_CALL fn_ps4_Uniform1i(GLint loc, GLint v) { glUniform1i(loc, v); }
+static void GLI_GL_CALL fn_ps4_Uniform1f(GLint loc, GLfloat v) { glUniform1f(loc, v); }
+static void GLI_GL_CALL fn_ps4_Uniform2f(GLint loc, GLfloat v0, GLfloat v1) { glUniform2f(loc, v0, v1); }
+static void GLI_GL_CALL fn_ps4_Uniform4f(GLint loc, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3) { glUniform4f(loc, v0, v1, v2, v3); }
+static void GLI_GL_CALL fn_ps4_GenBuffers(GLsizei n, GLuint *buffers) { glGenBuffers(n, buffers); }
+static void GLI_GL_CALL fn_ps4_DeleteBuffers(GLsizei n, const GLuint *buffers) { glDeleteBuffers(n, buffers); }
+static void GLI_GL_CALL fn_ps4_BindBuffer(GLenum target, GLuint buffer) { glBindBuffer(target, buffer); }
+static void GLI_GL_CALL fn_ps4_BufferData(GLenum target, GLsizeiptr size, const void *data, GLenum usage) { glBufferData(target, size, data, usage); }
+static void GLI_GL_CALL fn_ps4_BufferSubData(GLenum target, GLintptr offset, GLsizeiptr size, const void *data) { glBufferSubData(target, offset, size, data); }
+static void GLI_GL_CALL fn_ps4_VertexAttribPointer(GLuint index, GLint size, GLenum type, GLboolean norm, GLsizei stride, const void *ptr) { glVertexAttribPointer(index, size, type, norm, stride, ptr); }
+static void GLI_GL_CALL fn_ps4_EnableVertexAttribArray(GLuint index) { glEnableVertexAttribArray(index); }
+static void GLI_GL_CALL fn_ps4_DisableVertexAttribArray(GLuint index) { glDisableVertexAttribArray(index); }
+static void GLI_GL_CALL fn_ps4_DrawArrays(GLenum mode, GLint first, GLsizei count) { glDrawArrays(mode, first, count); }
+static void GLI_GL_CALL fn_ps4_DrawElements(GLenum mode, GLsizei count, GLenum type, const void *indices) { glDrawElements(mode, count, type, indices); }
+static void GLI_GL_CALL fn_ps4_CullFace(GLenum mode) { glCullFace(mode); }
+static void GLI_GL_CALL fn_ps4_Uniform4fv(GLint loc, GLsizei n, const GLfloat *v) { glUniform4fv(loc, n, v); }
+static void GLI_GL_CALL fn_ps4_UniformMatrix4fv(GLint loc, GLsizei n, GLboolean transpose, const GLfloat *v) { glUniformMatrix4fv(loc, n, transpose, v); }
+static void GLI_GL_CALL fn_ps4_PolygonOffset(GLfloat factor, GLfloat units) { glPolygonOffset(factor, units); }
+static void GLI_GL_CALL fn_ps4_ColorMask(GLboolean r, GLboolean g, GLboolean b, GLboolean a) { glColorMask(r, g, b, a); }
+static void GLI_GL_CALL fn_ps4_GenFramebuffers(GLsizei n, GLuint *ids) { glGenFramebuffers(n, ids); }
+static void GLI_GL_CALL fn_ps4_DeleteFramebuffers(GLsizei n, const GLuint *ids) { glDeleteFramebuffers(n, ids); }
+static void GLI_GL_CALL fn_ps4_BindFramebuffer(GLenum target, GLuint fb) { glBindFramebuffer(target, fb); }
+static void GLI_GL_CALL fn_ps4_FramebufferTexture2D(GLenum target, GLenum att, GLenum textarget, GLuint tex, GLint level) { glFramebufferTexture2D(target, att, textarget, tex, level); }
+static GLenum GLI_GL_CALL fn_ps4_CheckFramebufferStatus(GLenum target) { return glCheckFramebufferStatus(target); }
+static void GLI_GL_CALL fn_ps4_GenerateMipmap(GLenum target) { glGenerateMipmap(target); }
+
+static long fn_bLoadGLFunctions(void)
+{
+    /* Core OpenGL ES 2.0 entry points via lazy-PLT thunks (ZERO eager GLOB_DAT relocs) */
+    GLI_g_stGL.p_fn_Viewport                = fn_ps4_Viewport;
+    GLI_g_stGL.p_fn_Scissor                 = fn_ps4_Scissor;
+    GLI_g_stGL.p_fn_Enable                  = fn_ps4_Enable;
+    GLI_g_stGL.p_fn_Disable                 = fn_ps4_Disable;
+    GLI_g_stGL.p_fn_ClearColor              = fn_ps4_ClearColor;
+    GLI_g_stGL.p_fn_ClearDepth              = fn_vPS4ClearDepth;
+    GLI_g_stGL.p_fn_Clear                   = fn_ps4_Clear;
+    GLI_g_stGL.p_fn_Finish                  = fn_ps4_Finish;
+    GLI_g_stGL.p_fn_DepthFunc               = fn_ps4_DepthFunc;
+    GLI_g_stGL.p_fn_DepthMask               = fn_ps4_DepthMask;
+    GLI_g_stGL.p_fn_BlendFunc               = fn_ps4_BlendFunc;
+    GLI_g_stGL.p_fn_PixelStorei             = fn_ps4_PixelStorei;
+    GLI_g_stGL.p_fn_GetIntegerv             = fn_ps4_GetIntegerv;
+    GLI_g_stGL.p_fn_GetString               = fn_ps4_GetString;
+    GLI_g_stGL.p_fn_GetError                = fn_ps4_GetError;
+    GLI_g_stGL.p_fn_GenTextures             = fn_ps4_GenTextures;
+    GLI_g_stGL.p_fn_DeleteTextures          = fn_ps4_DeleteTextures;
+    GLI_g_stGL.p_fn_BindTexture             = fn_ps4_BindTexture;
+    GLI_g_stGL.p_fn_TexImage2D              = fn_ps4_TexImage2D;
+    GLI_g_stGL.p_fn_TexSubImage2D           = fn_ps4_TexSubImage2D;
+    GLI_g_stGL.p_fn_TexParameteri           = fn_ps4_TexParameteri;
+    GLI_g_stGL.p_fn_ActiveTexture           = fn_ps4_ActiveTexture;
+    GLI_g_stGL.p_fn_CreateShader            = fn_ps4_CreateShader;
+    GLI_g_stGL.p_fn_ShaderSource            = fn_ps4_ShaderSource;
+    GLI_g_stGL.p_fn_CompileShader           = fn_ps4_CompileShader;
+    GLI_g_stGL.p_fn_GetShaderiv             = fn_ps4_GetShaderiv;
+    GLI_g_stGL.p_fn_GetShaderInfoLog        = fn_ps4_GetShaderInfoLog;
+    GLI_g_stGL.p_fn_DeleteShader            = fn_ps4_DeleteShader;
+    GLI_g_stGL.p_fn_CreateProgram           = fn_ps4_CreateProgram;
+    GLI_g_stGL.p_fn_AttachShader            = fn_ps4_AttachShader;
+    GLI_g_stGL.p_fn_BindAttribLocation      = fn_ps4_BindAttribLocation;
+    GLI_g_stGL.p_fn_LinkProgram             = fn_ps4_LinkProgram;
+    GLI_g_stGL.p_fn_GetProgramiv            = fn_ps4_GetProgramiv;
+    GLI_g_stGL.p_fn_GetProgramInfoLog       = fn_ps4_GetProgramInfoLog;
+    GLI_g_stGL.p_fn_DeleteProgram           = fn_ps4_DeleteProgram;
+    GLI_g_stGL.p_fn_UseProgram              = fn_ps4_UseProgram;
+    GLI_g_stGL.p_fn_GetUniformLocation      = fn_ps4_GetUniformLocation;
+    GLI_g_stGL.p_fn_Uniform1i               = fn_ps4_Uniform1i;
+    GLI_g_stGL.p_fn_Uniform1f               = fn_ps4_Uniform1f;
+    GLI_g_stGL.p_fn_Uniform2f               = fn_ps4_Uniform2f;
+    GLI_g_stGL.p_fn_Uniform4f               = fn_ps4_Uniform4f;
+    GLI_g_stGL.p_fn_GenBuffers              = fn_ps4_GenBuffers;
+    GLI_g_stGL.p_fn_DeleteBuffers           = fn_ps4_DeleteBuffers;
+    GLI_g_stGL.p_fn_BindBuffer              = fn_ps4_BindBuffer;
+    GLI_g_stGL.p_fn_BufferData              = fn_ps4_BufferData;
+    GLI_g_stGL.p_fn_BufferSubData           = fn_ps4_BufferSubData;
+    GLI_g_stGL.p_fn_VertexAttribPointer     = fn_ps4_VertexAttribPointer;
+    GLI_g_stGL.p_fn_EnableVertexAttribArray = fn_ps4_EnableVertexAttribArray;
+    GLI_g_stGL.p_fn_DisableVertexAttribArray = fn_ps4_DisableVertexAttribArray;
+    GLI_g_stGL.p_fn_DrawArrays              = fn_ps4_DrawArrays;
+    GLI_g_stGL.p_fn_DrawElements            = fn_ps4_DrawElements;
+    GLI_g_stGL.p_fn_CullFace                = fn_ps4_CullFace;
+    GLI_g_stGL.p_fn_TexBuffer               = fn_vPS4TexBufferStub;
+    GLI_g_stGL.p_fn_GenerateMipmap          = fn_ps4_GenerateMipmap;
+
+    /* OpenGL ES 3.0 entry points — resolved dynamically via eglGetProcAddress so 4.74
+       GLES 2.0 Piglet modules never fail on missing PLT symbols. */
+    *(void (**)(void))&GLI_g_stGL.p_fn_GenVertexArrays      = (void (*)(void))eglGetProcAddress("glGenVertexArrays");
+    *(void (**)(void))&GLI_g_stGL.p_fn_DeleteVertexArrays   = (void (*)(void))eglGetProcAddress("glDeleteVertexArrays");
+    *(void (**)(void))&GLI_g_stGL.p_fn_BindVertexArray      = (void (*)(void))eglGetProcAddress("glBindVertexArray");
+    *(void (**)(void))&GLI_g_stGL.p_fn_VertexAttribIPointer = (void (*)(void))eglGetProcAddress("glVertexAttribIPointer");
+    *(void (**)(void))&GLI_g_stGL.p_fn_BindBufferRange      = (void (*)(void))eglGetProcAddress("glBindBufferRange");
+    *(void (**)(void))&GLI_g_stGL.p_fn_GetUniformBlockIndex = (void (*)(void))eglGetProcAddress("glGetUniformBlockIndex");
+    *(void (**)(void))&GLI_g_stGL.p_fn_UniformBlockBinding  = (void (*)(void))eglGetProcAddress("glUniformBlockBinding");
+
+    if ( !GLI_g_stGL.p_fn_GenVertexArrays || !GLI_g_stGL.p_fn_DeleteVertexArrays
+         || !GLI_g_stGL.p_fn_BindVertexArray || !GLI_g_stGL.p_fn_VertexAttribIPointer
+         || !GLI_g_stGL.p_fn_BindBufferRange || !GLI_g_stGL.p_fn_GetUniformBlockIndex
+         || !GLI_g_stGL.p_fn_UniformBlockBinding )
+    {
+        if ( !GLI_g_bPS4ES2Mode )
+        {
+            SDL_Log("PS4 Piglet: ES 3.0 entry points unavailable, using OpenGL ES 2.0 path");
+        }
+        GLI_g_bPS4ES2Mode = 1;
+    }
+    return 1;
+}
+#else
 static const char gs_szGLSLVersion[] = "#version 330 core\n";
 
 static void fn_vCloseHwRenderer(void);
@@ -388,6 +720,10 @@ static long fn_bLoadGLFunctions(void)
 
     return bOk;
 }
+#endif /* PS4 */
+#if defined(PS4)
+static void fn_vCloseHwRenderer(void);
+#endif /* PS4 */
 
 /* a shader of the sources in their order (NULL ends the list), after the version line */
 static GLuint fn_uiCompileShader(GLenum eType, const char *szSource, ...)
@@ -484,6 +820,7 @@ static void fn_vInitHwRenderer(void)
     GLuint uiBlock;
 
     gs_ulHwRingSize = C_ulHwRingSize;
+#if !defined(PS4)
     M_GL(GetIntegerv)(GL_MAX_TEXTURE_BUFFER_SIZE, &iMaxTexels);
     if ( (GLsizeiptr)iMaxTexels < gs_ulHwRingSize / 4 )
     {
@@ -491,6 +828,9 @@ static void fn_vInitHwRenderer(void)
                 iMaxTexels, (long)(gs_ulHwRingSize / 4));
         return;
     }
+#else
+    (void)iMaxTexels;
+#endif /* !PS4 */
     if ( !fn_bLinkProgram(&gs_stHwProgram,
                           fn_uiCompileShader(GL_VERTEX_SHADER, "#define GLI_GL\n", gs_szHwLightShader, gs_szHwElementShader, NULL),
                           fn_uiCompileShader(GL_FRAGMENT_SHADER, gs_szTLFragmentShader, NULL), a_szAttribute, 7) )
@@ -512,6 +852,21 @@ static void fn_vInitHwRenderer(void)
     M_GL(BindBuffer)(GL_UNIFORM_BUFFER, gs_uiHwRing);
     M_GL(BufferData)(GL_UNIFORM_BUFFER, gs_ulHwRingSize, NULL, GL_STREAM_DRAW);
     gs_ulHwRingUsed = 0;
+#if defined(PS4)
+    /* GLES 3.0 has no GL_TEXTURE_BUFFER: store the 4 MB ring in a 1024 x 256 GL_RGBA32UI 2D texture */
+    gs_uiHwPoints = 0;
+    M_GL(GenTextures)(1, &gs_uiHwPoints4);
+    M_GL(ActiveTexture)(GL_TEXTURE0 + C_lHwPoints4Unit);
+    M_GL(BindTexture)(GL_TEXTURE_2D, gs_uiHwPoints4);
+    M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+    M_GL(TexImage2D)(GL_TEXTURE_2D, 0, GL_RGBA32UI, 1024, (GLsizei)(gs_ulHwRingSize / (1024 * 16)),
+                     0, GL_RGBA_INTEGER, GL_UNSIGNED_INT, NULL);
+    M_GL(ActiveTexture)(GL_TEXTURE0);
+#else
     M_GL(GenTextures)(1, &gs_uiHwPoints);
     M_GL(ActiveTexture)(GL_TEXTURE0 + C_lHwPointsUnit);
     M_GL(BindTexture)(GL_TEXTURE_BUFFER, gs_uiHwPoints);
@@ -521,6 +876,7 @@ static void fn_vInitHwRenderer(void)
     M_GL(BindTexture)(GL_TEXTURE_BUFFER, gs_uiHwPoints4);
     M_GL(TexBuffer)(GL_TEXTURE_BUFFER, GL_RGBA32UI, gs_uiHwRing);
     M_GL(ActiveTexture)(GL_TEXTURE0);
+#endif /* PS4 */
 
     M_GL(GenVertexArrays)(1, &gs_uiHwVertexArray);
     M_GL(BindVertexArray)(gs_uiHwVertexArray);
@@ -554,34 +910,90 @@ long __cdecl GLI_GL3_fn_bInitRenderer(void)
         return 0;
     }
 
+#if defined(PS4)
+    if ( !GLI_g_bPS4ES2Mode )
+    {
+        if ( !fn_bLinkProgram(&gs_stTLProgram, fn_uiCompileShader(GL_VERTEX_SHADER, gs_szTLVertexShader, NULL),
+                              fn_uiCompileShader(GL_FRAGMENT_SHADER, gs_szTLFragmentShader, NULL), a_szAttribute, 4) )
+        {
+            SDL_Log("PS4 Piglet: GLSL ES 3.00 shaders rejected, falling back to OpenGL ES 2.0 (#version 100)");
+            GLI_g_bPS4ES2Mode = 1;
+        }
+    }
+    if ( GLI_g_bPS4ES2Mode )
+    {
+        if ( !fn_bLinkProgram(&gs_stTLProgram,
+                              fn_uiCompileRawShader(GL_VERTEX_SHADER, gs_szPS4ES2TLVertexShader),
+                              fn_uiCompileRawShader(GL_FRAGMENT_SHADER, gs_szPS4ES2TLFragmentShader),
+                              a_szAttribute, 4) )
+        {
+            return 0;
+        }
+    }
+#else
     if ( !fn_bLinkProgram(&gs_stTLProgram, fn_uiCompileShader(GL_VERTEX_SHADER, gs_szTLVertexShader, NULL),
                           fn_uiCompileShader(GL_FRAGMENT_SHADER, gs_szTLFragmentShader, NULL), a_szAttribute, 4) )
     {
         return 0;
     }
+#endif /* PS4 */
     gs_uiProgram = gs_stTLProgram.uiProgram;
     gs_p_stProgram = &gs_stTLProgram;
+#if defined(PS4)
+    /* Query actual post-link attribute locations (Piglet/Shacc may assign locations differently from BindAttribLocation) */
+    gs_iPS4AttribPosition = glGetAttribLocation(gs_uiProgram, "a_Position");
+    gs_iPS4AttribColor    = glGetAttribLocation(gs_uiProgram, "a_Color");
+    gs_iPS4AttribSpecular = glGetAttribLocation(gs_uiProgram, "a_Specular");
+    gs_iPS4AttribUV       = glGetAttribLocation(gs_uiProgram, "a_UV");
+    PS4_fn_vLog("PS4 GL: TL attribs pos=%d col=%d spec=%d uv=%d | uniforms scr=%d tex=%d hasTex=%d colOp=%d alpOp=%d",
+                (int)gs_iPS4AttribPosition, (int)gs_iPS4AttribColor,
+                (int)gs_iPS4AttribSpecular, (int)gs_iPS4AttribUV,
+                (int)gs_stTLProgram.iUScreenSize, (int)gs_stTLProgram.iUTexture,
+                (int)gs_stTLProgram.iUHasTexture, (int)gs_stTLProgram.iUColorOp,
+                (int)gs_stTLProgram.iUAlphaOp);
+#endif
 
+#if defined(PS4)
+    if ( !GLI_g_bPS4ES2Mode )
+    {
+        M_GL(GenVertexArrays)(1, &gs_uiVertexArray);
+        M_GL(BindVertexArray)(gs_uiVertexArray);
+    }
+    else
+    {
+        gs_uiVertexArray = 0;
+    }
+#else
     M_GL(GenVertexArrays)(1, &gs_uiVertexArray);
     M_GL(BindVertexArray)(gs_uiVertexArray);
+#endif
     M_GL(GenBuffers)(1, &gs_uiVertexBuffer);
     M_GL(BindBuffer)(GL_ARRAY_BUFFER, gs_uiVertexBuffer);
     gs_lNbFrameVertices = 0;
     gs_lNbFrameDraws = 0;
     gs_bStatesChanged = 1;
     gs_stCache.bValid = 0;
-    M_GL(VertexAttribPointer)(C_lAttribPosition, 4, GL_FLOAT, GL_FALSE, sizeof(GLI_tdstTLVertex),
-                              (const void *)offsetof(GLI_tdstTLVertex, sx));
-    M_GL(VertexAttribPointer)(C_lAttribColor, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(GLI_tdstTLVertex),
-                              (const void *)offsetof(GLI_tdstTLVertex, color));
-    M_GL(VertexAttribPointer)(C_lAttribSpecular, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(GLI_tdstTLVertex),
-                              (const void *)offsetof(GLI_tdstTLVertex, specular));
-    M_GL(VertexAttribPointer)(C_lAttribUV, 2, GL_FLOAT, GL_FALSE, sizeof(GLI_tdstTLVertex),
-                              (const void *)offsetof(GLI_tdstTLVertex, tu));
-    M_GL(EnableVertexAttribArray)(C_lAttribPosition);
-    M_GL(EnableVertexAttribArray)(C_lAttribColor);
-    M_GL(EnableVertexAttribArray)(C_lAttribSpecular);
-    M_GL(EnableVertexAttribArray)(C_lAttribUV);
+#if defined(PS4)
+    if ( GLI_g_bPS4ES2Mode )
+    {
+        fn_vBindTLVertexAttribs();
+    }
+    else
+#endif
+    {
+        M_GL(VertexAttribPointer)(C_lAttribPosition, 4, GL_FLOAT, GL_FALSE, sizeof(GLI_tdstTLVertex),
+                                  (const void *)offsetof(GLI_tdstTLVertex, sx));
+        M_GL(VertexAttribPointer)(C_lAttribColor, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(GLI_tdstTLVertex),
+                                  (const void *)offsetof(GLI_tdstTLVertex, color));
+        M_GL(VertexAttribPointer)(C_lAttribSpecular, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(GLI_tdstTLVertex),
+                                  (const void *)offsetof(GLI_tdstTLVertex, specular));
+        M_GL(VertexAttribPointer)(C_lAttribUV, 2, GL_FLOAT, GL_FALSE, sizeof(GLI_tdstTLVertex),
+                                  (const void *)offsetof(GLI_tdstTLVertex, tu));
+        M_GL(EnableVertexAttribArray)(C_lAttribPosition);
+        M_GL(EnableVertexAttribArray)(C_lAttribColor);
+        M_GL(EnableVertexAttribArray)(C_lAttribSpecular);
+        M_GL(EnableVertexAttribArray)(C_lAttribUV);
+    }
 
     M_GL(GenTextures)(1, &gs_uiBitmapTexture);
     gs_lBitmapWidth = 0;
@@ -589,6 +1001,16 @@ long __cdecl GLI_GL3_fn_bInitRenderer(void)
     M_GL(PixelStorei)(GL_UNPACK_ALIGNMENT, 1);
     M_GL(Disable)(GL_CULL_FACE);
     M_GL(Disable)(GL_DITHER);
+
+#if defined(PS4)
+    if ( GLI_g_bPS4ES2Mode )
+    {
+        /* OpenGL ES 2.0 path: PC TLVertex renderer (100% compatible with 4.74 Piglet/Shacc) */
+        M_GL(UseProgram)(gs_uiProgram);
+        GLI_GL3_fn_vResetRenderStates();
+        return 1;
+    }
+#endif /* PS4 */
 
     fn_vInitHwRenderer();
     M_GL(UseProgram)(gs_uiProgram);
@@ -605,7 +1027,10 @@ void __cdecl GLI_GL3_fn_vCloseRenderer(void)
         fn_vCloseHwRenderer();
         M_GL(DeleteProgram)(gs_uiProgram);
         M_GL(DeleteBuffers)(1, &gs_uiVertexBuffer);
-        M_GL(DeleteVertexArrays)(1, &gs_uiVertexArray);
+        if ( gs_uiVertexArray != 0 && M_GL(DeleteVertexArrays) != NULL )
+        {
+            M_GL(DeleteVertexArrays)(1, &gs_uiVertexArray);
+        }
         M_GL(DeleteTextures)(1, &gs_uiBitmapTexture);
     }
     gs_uiProgram = 0;
@@ -614,6 +1039,12 @@ void __cdecl GLI_GL3_fn_vCloseRenderer(void)
     gs_uiVertexBuffer = 0;
     gs_uiVertexArray = 0;
     gs_uiBitmapTexture = 0;
+#if defined(PS4)
+    gs_lPS4BitmapPotW = 0;
+    gs_lPS4BitmapPotH = 0;
+    gs_lPS4BitmapSrcW = 0;
+    gs_lPS4BitmapSrcH = 0;
+#endif /* PS4 */
     gs_lBitmapWidth = 0;
     gs_lBitmapHeight = 0;
     gs_p_stTexture = NULL;
@@ -732,7 +1163,11 @@ static GLenum fn_eBlendFactor(DWORD ulD3DBlend)
 
 static GLint fn_iWrapMode(DWORD ulD3DAddress)
 {
-    return ulD3DAddress == GLI_D3DTADDRESS_CLAMP ? GL_CLAMP_TO_EDGE : GL_REPEAT;
+    if ( ulD3DAddress == GLI_D3DTADDRESS_CLAMP )
+        return GL_CLAMP_TO_EDGE;
+    if ( ulD3DAddress == 2 ) /* D3DTADDRESS_MIRROR */
+        return GL_MIRRORED_REPEAT;
+    return GL_REPEAT;
 }
 
 /* a GL state or uniform set only when its value differs from the one applied last */
@@ -980,6 +1415,22 @@ static void fn_vUploadHwDraws(void)
     M_GL(BindBuffer)(GL_UNIFORM_BUFFER, gs_uiHwRing);
     M_GL(BufferSubData)(GL_UNIFORM_BUFFER, gs_ulHwStageFirst, gs_ulHwRingUsed - gs_ulHwStageFirst,
                         (unsigned char *)gs_a_ulHwStage + gs_ulHwStageFirst);
+#if defined(PS4)
+    if ( gs_uiHwPoints4 != 0 && gs_ulHwRingUsed > gs_ulHwStageFirst )
+    {
+        /* 1024 RGBA32UI texels per row = 16384 (1 << 14) bytes per row */
+        GLint lFirstRow = (GLint)(gs_ulHwStageFirst >> 14);
+        GLint lLastRow  = (GLint)((gs_ulHwRingUsed - 1) >> 14);
+        GLsizei lNbRows = (GLsizei)(lLastRow - lFirstRow + 1);
+
+        M_GL(ActiveTexture)(GL_TEXTURE0 + C_lHwPoints4Unit);
+        M_GL(BindTexture)(GL_TEXTURE_2D, gs_uiHwPoints4);
+        M_GL(TexSubImage2D)(GL_TEXTURE_2D, 0, 0, lFirstRow, 1024, lNbRows,
+                            GL_RGBA_INTEGER, GL_UNSIGNED_INT,
+                            (const unsigned char *)gs_a_ulHwStage + ((size_t)lFirstRow << 14));
+        M_GL(ActiveTexture)(GL_TEXTURE0);
+    }
+#endif /* PS4 */
 }
 
 /* an element draw kept back, under its states, culled as asked, inside its clip window; the
@@ -1137,7 +1588,16 @@ static void fn_vDrawBitmapQuad(long lLeft, long lTop, long lRight, long lBottom)
     GLI_tdstTLVertex a_stQuad[6];
     float xL = (float)lLeft - 0.5f, xT = (float)lTop - 0.5f;
     float xR = (float)lRight + 0.5f, xB = (float)lBottom + 0.5f;
+    float xU1 = 1.0f, xV1 = 1.0f;
     long i;
+
+#if defined(PS4)
+    if ( GLI_g_bPS4ES2Mode && gs_lPS4BitmapPotW > 0 && gs_lPS4BitmapPotH > 0 )
+    {
+        xU1 = (float)gs_lPS4BitmapSrcW / (float)gs_lPS4BitmapPotW;
+        xV1 = (float)gs_lPS4BitmapSrcH / (float)gs_lPS4BitmapPotH;
+    }
+#endif /* PS4 */
 
     fn_vSelectProgram(&gs_stTLProgram);
     memset(a_stQuad, 0, sizeof(a_stQuad));
@@ -1148,15 +1608,20 @@ static void fn_vDrawBitmapQuad(long lLeft, long lTop, long lRight, long lBottom)
         a_stQuad[i].specular = 0xff000000u;
     }
     a_stQuad[0].sx = xL; a_stQuad[0].sy = xT; a_stQuad[0].tu = 0.0f; a_stQuad[0].tv = 0.0f;
-    a_stQuad[1].sx = xR; a_stQuad[1].sy = xT; a_stQuad[1].tu = 1.0f; a_stQuad[1].tv = 0.0f;
-    a_stQuad[2].sx = xR; a_stQuad[2].sy = xB; a_stQuad[2].tu = 1.0f; a_stQuad[2].tv = 1.0f;
+    a_stQuad[1].sx = xR; a_stQuad[1].sy = xT; a_stQuad[1].tu = xU1;  a_stQuad[1].tv = 0.0f;
+    a_stQuad[2].sx = xR; a_stQuad[2].sy = xB; a_stQuad[2].tu = xU1;  a_stQuad[2].tv = xV1;
     a_stQuad[3] = a_stQuad[0];
     a_stQuad[4] = a_stQuad[2];
-    a_stQuad[5].sx = xL; a_stQuad[5].sy = xB; a_stQuad[5].tu = 0.0f; a_stQuad[5].tv = 1.0f;
+    a_stQuad[5].sx = xL; a_stQuad[5].sy = xB; a_stQuad[5].tu = 0.0f; a_stQuad[5].tv = xV1;
 
     M_GL(Disable)(GL_DEPTH_TEST);
     M_GL(Disable)(GL_BLEND);
+    M_GL(Disable)(GL_SCISSOR_TEST);
+    M_GL(Disable)(GL_CULL_FACE);
     M_GL(DepthMask)(GL_FALSE);
+    M_GL(Viewport)(0, 0, (GLsizei)gs_lDrawableWidth, (GLsizei)gs_lDrawableHeight);
+    M_GL(Uniform2f)(gs_p_stProgram->iUScreenSize, gs_xScreenWidth, gs_xScreenHeight);
+    M_GL(Uniform1i)(gs_p_stProgram->iUTexture, 0);
     M_GL(Uniform1i)(gs_p_stProgram->iUHasTexture, 1);
     M_GL(Uniform1i)(gs_p_stProgram->iUAlphaFormat, 0);
     M_GL(Uniform1i)(gs_p_stProgram->iUColorOp, GLI_D3DTOP_SELECTARG1);
@@ -1164,7 +1629,14 @@ static void fn_vDrawBitmapQuad(long lLeft, long lTop, long lRight, long lBottom)
     M_GL(Uniform1i)(gs_p_stProgram->iUColorKey, 0);
     M_GL(Uniform1i)(gs_p_stProgram->iUAlphaTest, 0);
     M_GL(Uniform1i)(gs_p_stProgram->iUFog, 0);
+    M_GL(BindBuffer)(GL_ARRAY_BUFFER, gs_uiVertexBuffer);
     M_GL(BufferData)(GL_ARRAY_BUFFER, sizeof(a_stQuad), a_stQuad, GL_STREAM_DRAW);
+#if defined(PS4)
+    if ( GLI_g_bPS4ES2Mode )
+    {
+        fn_vBindTLVertexAttribs();
+    }
+#endif
     M_GL(DrawArrays)(GL_TRIANGLES, 0, 6);
     gs_stCache.bValid = 0;
     /* the device states are applied again before the next draw (fn_vApplyStates) */
@@ -1189,13 +1661,39 @@ void __cdecl GLI_GL3_fn_vDrawBitmap(const unsigned int *p_ulRGBA, long lWidth, l
         return;
     }
     GLI_fn_vFlushDraws(1);
+    M_GL(ActiveTexture)(GL_TEXTURE0);
     M_GL(BindTexture)(GL_TEXTURE_2D, gs_uiBitmapTexture);
     M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+#if defined(PS4)
+    if ( GLI_g_bPS4ES2Mode )
+    {
+        /* Allocate power-of-two backing storage in ES 2.0 so Piglet never rejects
+           1920x1080 NPOT loading screens, then sub-upload the exact bitmap rect. */
+        long lPotW = 1, lPotH = 1;
+        while ( lPotW < lWidth )  lPotW <<= 1;
+        while ( lPotH < lHeight ) lPotH <<= 1;
+        if ( lPotW != gs_lPS4BitmapPotW || lPotH != gs_lPS4BitmapPotH )
+        {
+            M_GL(TexImage2D)(GL_TEXTURE_2D, 0, GL_RGBA, lPotW, lPotH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+            gs_lPS4BitmapPotW = lPotW;
+            gs_lPS4BitmapPotH = lPotH;
+        }
+        gs_lPS4BitmapSrcW = lWidth;
+        gs_lPS4BitmapSrcH = lHeight;
+        M_GL(TexSubImage2D)(GL_TEXTURE_2D, 0, 0, 0, lWidth, lHeight, GL_RGBA, GL_UNSIGNED_BYTE, p_ulRGBA);
+    }
+    else
+    {
+        M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+        M_GL(TexImage2D)(GL_TEXTURE_2D, 0, GL_RGBA8, lWidth, lHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, p_ulRGBA);
+    }
+#else
     M_GL(TexParameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
     M_GL(TexImage2D)(GL_TEXTURE_2D, 0, GL_RGBA8, lWidth, lHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, p_ulRGBA);
+#endif /* PS4 */
     gs_lBitmapWidth = lWidth;
     gs_lBitmapHeight = lHeight;
     fn_vDrawBitmapQuad(lLeft, lTop, lRight, lBottom);
@@ -1220,6 +1718,7 @@ long __cdecl GLI_GL3_fn_bDrawBitmapRows(const unsigned int *p_ulRows, long lWidt
         return 0;
     }
     GLI_fn_vFlushDraws(1);
+    M_GL(ActiveTexture)(GL_TEXTURE0);
     M_GL(BindTexture)(GL_TEXTURE_2D, gs_uiBitmapTexture);
     if ( lNbRows > 0 )
     {
