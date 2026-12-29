@@ -139,6 +139,10 @@ static char *gs_a_szPadButtonName[] =
 {
     "Cross", "Circle", "Touchpad", "Options", "L1", "R1", "Square", "Triangle", "L3", "R3", "L2", "R2"
 };
+static char *gs_a_szPadButtonDisplay[] =
+{
+    "Cross (X)", "Circle (O)", "Touchpad", "Options", "L1", "R1", "Square", "Triangle", "L3", "R3", "L2", "R2"
+};
 static const char *gs_a_szPadButtonAlias[] =
 {
     "A", "B", "Back", "Start", "LB", "RB", "X", "Y", "LS", "RS", "LT", "RT"
@@ -505,7 +509,11 @@ char *IPT_fn_szGetPadBindName(long lBind)
     {
         return "";
     }
+#if defined(PS4)
+    return gs_a_szPadButtonDisplay[gs_a_swPadBind[lBind] - IPT_E_PadButton0];
+#else
     return gs_a_szPadButtonName[gs_a_swPadBind[lBind] - IPT_E_PadButton0];
+#endif /* PS4 */
 }
 
 /*

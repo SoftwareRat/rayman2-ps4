@@ -36,9 +36,13 @@ long PS4_fn_lGetOutputWidth(void);
 long PS4_fn_lGetOutputHeight(void);
 void PS4_fn_vSetOutputSize(long lWidth, long lHeight);
 
-/* ---- PS4 DualShock 4 Lightbar Feedback (ps4_ino.c) --------------------------------- */
+/* ---- PS4 DualShock 4 Lightbar & Rumble Settings (ps4_ino.c) ------------------------ */
 void PS4_fn_vSetPadLightBar(uint8_t ucR, uint8_t ucG, uint8_t ucB);
 void PS4_fn_vUpdatePadEffects(void);
+long PS4_fn_lGetLightbarEnabled(void);
+void PS4_fn_vSetLightbarEnabled(long lEnabled);
+long PS4_fn_lGetRumbleStrength(void);
+void PS4_fn_vSetRumbleStrength(long lPercent);
 
 /* ---- High-Resolution Monotonic Clock (ps4_timer.c) --------------------------------- */
 uint64_t PS4_fn_ullGetTicksMs(void);
