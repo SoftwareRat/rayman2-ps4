@@ -26,10 +26,23 @@ typedef struct PS4_tdstTfmtPadIcon_
     float                      fHeightLocal;
     int                        iCode;
     int                        bWide;
+    int                        bDrawnThisFrame;
 } PS4_tdstTfmtPadIcon;
 
 static PS4_tdstTfmtPadIcon gs_a_stPS4TfmtIcons[C_lPS4MaxTfmtIcons];
 static long                gs_lNbPS4TfmtIcons = 0;
+
+void PS4_fn_vMarkTfmtOwnerDrawn(HIE_tdxHandleToSuperObject hOwner)
+{
+    long i;
+    for (i = 0; i < gs_lNbPS4TfmtIcons; i++)
+    {
+        if (gs_a_stPS4TfmtIcons[i].hOwner == hOwner)
+        {
+            gs_a_stPS4TfmtIcons[i].bDrawnThisFrame = 1;
+        }
+    }
+}
 
 static int fn_bPS4IsWideIcon(int iCode)
 {
@@ -80,8 +93,9 @@ static void fn_vPS4RecordTfmtPadIcon(HIE_tdxHandleToSuperObject hOwner, int iCod
     gs_a_stPS4TfmtIcons[gs_lNbPS4TfmtIcons].stLocal.xY   = MTH_C_ZERO;
     gs_a_stPS4TfmtIcons[gs_lNbPS4TfmtIcons].stLocal.xZ   = xLocalZ + fH * 0.02f;
     gs_a_stPS4TfmtIcons[gs_lNbPS4TfmtIcons].fHeightLocal = fH;
-    gs_a_stPS4TfmtIcons[gs_lNbPS4TfmtIcons].iCode        = iCode;
-    gs_a_stPS4TfmtIcons[gs_lNbPS4TfmtIcons].bWide        = bWide;
+    gs_a_stPS4TfmtIcons[gs_lNbPS4TfmtIcons].iCode           = iCode;
+    gs_a_stPS4TfmtIcons[gs_lNbPS4TfmtIcons].bWide           = bWide;
+    gs_a_stPS4TfmtIcons[gs_lNbPS4TfmtIcons].bDrawnThisFrame = 1;
     gs_lNbPS4TfmtIcons++;
 }
 
@@ -95,8 +109,7 @@ void PS4_fn_vDrawTfmtPadIcons(GLD_tdstViewportAttributes *p_stVpt)
     POS_tdstCompletePosition         stCamMat;
     long i, k;
 
-    if (g_stEngineStructure.bEngineFrozen
-        || gs_lNbPS4TfmtIcons == 0 || p_stVpt == NULL || p_stVpt->p_vSpecificToXD == NULL)
+    if (gs_lNbPS4TfmtIcons == 0 || p_stVpt == NULL || p_stVpt->p_vSpecificToXD == NULL)
         return;
 
     p_stSpec = (GLI_tdstSpecificAttributesFor3D *)p_stVpt->p_vSpecificToXD;
@@ -113,6 +126,8 @@ void PS4_fn_vDrawTfmtPadIcons(GLD_tdstViewportAttributes *p_stVpt)
         MTH3D_tdstVector           stWorld, stCamPos, stTopWorld, stTopCam;
         float fInvZ, fScrX, fScrY, fTopScrY, fH, fW;
         int bAlive = 0;
+        int bDrawn = gs_a_stPS4TfmtIcons[i].bDrawnThisFrame;
+        gs_a_stPS4TfmtIcons[i].bDrawnThisFrame = 0;
 
         for (k = 0; k < MAX_TEXTAFFICHE; k++)
         {
@@ -125,6 +140,11 @@ void PS4_fn_vDrawTfmtPadIcons(GLD_tdstViewportAttributes *p_stVpt)
         if (!bAlive)
         {
             gs_a_stPS4TfmtIcons[i] = gs_a_stPS4TfmtIcons[--gs_lNbPS4TfmtIcons];
+            continue;
+        }
+        if (!bDrawn)
+        {
+            i++;
             continue;
         }
 
@@ -765,18 +785,32 @@ char *TFMT_pszReadNextChar2(
             }
             else if ((ucChar == 'D') || (ucChar == 'd') || (ucChar == 'P') || (ucChar == 'p'))
             {
-
-                **ulDelay = (unsigned long) atoi(_pszCurrentChar + (++(*wCurrentChar)));
-                if ((ucChar == 'P') || (ucChar == 'p'))
+#if defined(PS4)
+                unsigned char ucNext = (unsigned char)_pszCurrentChar[*wCurrentChar + 1];
+                unsigned char ucAfter = (unsigned char)_pszCurrentChar[*wCurrentChar + 2];
+                int bIsPS4Icon = ((ucChar == 'P' || ucChar == 'p')
+                                  && ((ucNext < '0' || ucNext > '9')
+                                      || (ucNext >= '1' && ucNext <= '6' && ucAfter == ':')));
+                if (bIsPS4Icon)
                 {
-                    **ulDelay = -((int) **ulDelay);
+                    while (*(_pszCurrentChar + (*wCurrentChar)++) != ':');
+                    ucChar = *(_pszCurrentChar + *wCurrentChar);
                 }
+                else
+#endif
+                {
+                    **ulDelay = (unsigned long) atoi(_pszCurrentChar + (++(*wCurrentChar)));
+                    if ((ucChar == 'P') || (ucChar == 'p'))
+                    {
+                        **ulDelay = -((int) **ulDelay);
+                    }
 
-                while (*(_pszCurrentChar + (*wCurrentChar)++) != ':');
+                    while (*(_pszCurrentChar + (*wCurrentChar)++) != ':');
 
-                *_p_ucReturnedChar = 0;
-                _pszCurrentChar += uwLenString;
-                return _pszCurrentChar;
+                    *_p_ucReturnedChar = 0;
+                    _pszCurrentChar += uwLenString;
+                    return _pszCurrentChar;
+                }
             }
             else
             {
@@ -793,6 +827,23 @@ char *TFMT_pszReadNextChar2(
 
             if (ucChar == '/')
             {
+#if defined(PS4)
+                if (_pszCurrentChar[i + 1] == 'p' || _pszCurrentChar[i + 1] == 'P')
+                {
+                    unsigned char ucIcon = (unsigned char)_pszCurrentChar[i + 2];
+                    unsigned char ucAfter = (unsigned char)_pszCurrentChar[i + 3];
+                    if ((ucIcon < '0' || ucIcon > '9')
+                        || (ucIcon >= '1' && ucIcon <= '6' && ucAfter == ':'))
+                    {
+                        MTH_tdxReal xStep = _p_stStatus->xCharWidth ? _p_stStatus->xCharWidth : xPrevWidth;
+                        MTH_tdxReal xIconX = _p_stStatus->xBaseCharX + _p_stStatus->xBaseToAddX
+                                             + (bStartLine ? MTH_C_ZERO : MTH_M_xMul(xPrevZoom, xPrevWidth));
+                        fn_vPS4RecordTfmtPadIcon(_hSuperObjPerso, (int)ucIcon,
+                                                 xIconX, _p_stStatus->xBaseCharZ,
+                                                 _p_stStatus->xLineHeight, xStep);
+                    }
+                }
+#endif
                 i += TFMT_lProcessFormater(_p_stStatus, _pszCurrentChar + i + 1, _p_bLineBreak, &bStartLine);
             }
             else
