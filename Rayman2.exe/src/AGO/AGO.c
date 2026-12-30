@@ -3145,7 +3145,8 @@ static int fn_bMatchPromptToken(const unsigned char *p_ucSrc, const char *szToke
    into inline PlayStation DualShock 4 icon codes (/PX:, /PS:, /PT:, /P1:..).
    Leaves existing /...: escape sequences untouched. */
 static unsigned char *fn_p_ucRewritePS4Prompts(unsigned char *p_ucSrc,
-                                              unsigned char *p_ucDst, size_t ulDstSize)
+                                              unsigned char *p_ucDst, size_t ulDstSize,
+                                              unsigned int ulInitColorOffset)
 {
     typedef struct { const char *szPcKey; const char *szPs4Icon; } tdstPromptMap;
     static const tdstPromptMap c_a_stMap[] =
@@ -3198,7 +3199,7 @@ static unsigned char *fn_p_ucRewritePS4Prompts(unsigned char *p_ucSrc,
     };
     size_t i = 0, o = 0;
     int bChanged = 0;
-    unsigned int ulColorOffset = 0;
+    unsigned int ulColorOffset = ulInitColorOffset;
 
     if (p_ucSrc == NULL)
         return NULL;
@@ -3317,7 +3318,7 @@ int __cdecl JFFTXT_iGetStringLength(unsigned char *pt, int dx)
     unsigned char c;
 #if defined(PS4)
     unsigned char a_ucPS4Buf[512];
-    pt = fn_p_ucRewritePS4Prompts(pt, a_ucPS4Buf, sizeof(a_ucPS4Buf));
+    pt = fn_p_ucRewritePS4Prompts(pt, a_ucPS4Buf, sizeof(a_ucPS4Buf), 0);
 #endif
 
     c = pt[i];
@@ -3396,7 +3397,8 @@ void __cdecl JFFTXT_vGetStringExtents(tdst_JFFTXT *p, MTH3D_tdstVector *x1, MTH3
 #if defined(PS4)
     {
         unsigned char a_ucPS4Buf[512];
-        pt = fn_p_ucRewritePS4Prompts(pt, a_ucPS4Buf, sizeof(a_ucPS4Buf));
+        unsigned int ulInitOff = ((p->bOther & JFFTXT_FORCED_COLOR) && p->ucForcedColor == 2) ? 200U : 0U;
+        pt = fn_p_ucRewritePS4Prompts(pt, a_ucPS4Buf, sizeof(a_ucPS4Buf), ulInitOff);
     }
 #endif
 
@@ -3546,14 +3548,8 @@ void __cdecl JFFTXT_vDrawString(GLD_tdstViewportAttributes *p_stVpt, tdst_JFFTXT
 #if defined(PS4)
     {
         static unsigned char s_a_ucPS4DrawBuf[512];
-        static unsigned char *s_p_ucLastLogged = NULL;
-        if ((p->bOther & JFFTXT_AUTOFRAME) && p->pString != s_p_ucLastLogged && p->pString != NULL)
-        {
-            extern void PS4_fn_vLog(const char *szFmt, ...);
-            s_p_ucLastLogged = p->pString;
-            PS4_fn_vLog("PS4 Dialog raw: %s", (const char *)p->pString);
-        }
-        pt = fn_p_ucRewritePS4Prompts(pt, s_a_ucPS4DrawBuf, sizeof(s_a_ucPS4DrawBuf));
+        unsigned int ulInitOff = ((p->bOther & JFFTXT_FORCED_COLOR) && p->ucForcedColor == 2) ? 200U : 0U;
+        pt = fn_p_ucRewritePS4Prompts(pt, s_a_ucPS4DrawBuf, sizeof(s_a_ucPS4DrawBuf), ulInitOff);
     }
 #endif
 
