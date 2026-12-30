@@ -47,6 +47,12 @@ void fn_vDisplayFix(void)
     HIE_fn_bSendSPOToFixViewport(&g_stEngineStructure.stFixViewportAttr, g_stEngineStructure.ulDisplayMode);
     AGO_vDisplayGAUGES(&g_stEngineStructure.stFixViewportAttr);
     GLI_xSendListToViewport(&g_stEngineStructure.stFixViewportAttr);
+#if defined(PS4)
+    {
+        extern void PS4_fn_vDrawTfmtPadIcons(GLD_tdstViewportAttributes *p_stVpt);
+        PS4_fn_vDrawTfmtPadIcons(&g_stEngineStructure.stFixViewportAttr);
+    }
+#endif
 
     if (GLD_bWriteToViewportFinished(g_stEngineStructure.hGLDDevice, g_stEngineStructure.hGLDFixViewport) == 0)
     {
