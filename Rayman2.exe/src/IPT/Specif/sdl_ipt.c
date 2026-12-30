@@ -73,6 +73,7 @@ extern void GAM_fn_vWriteStringInUbiIniFile( char *_szKey, char *_szID, char *_s
 #define C_swKeyW      17
 #define C_swKeyA      30
 #define C_swKeyJ      36
+#define C_swKeyF1     59    /* Call Murfy */
 #define C_swKeyPad1   79
 #define C_swKeyPad0   82
 
@@ -105,6 +106,9 @@ static const tdstPadRule gs_a_stPadRule[] =
     { C_swKeyPad0,    C_swPadStart, C_swPadRB,    0, 0 },     /*  held, now LB and RB */
     { C_swKeyPad0,    0,            C_swPadY,     0, 0 },     /*  or Y */
     { C_swKeyJ,       C_swPadRB,    C_swPadBack,  0, 0 },
+#if defined(PS4)
+    { C_swKeyF1,      0,            C_swPadBack,  0, 0 },     /* call Murfy (Touchpad) */
+#endif
     { C_swMatchAxisZ, C_swPadLB,    C_swPadRT,    0, 0 },     /* strafe */
     { C_swKeyEscape,  0,            C_swPadStart, 0, 0 },     /* menu */
 };
