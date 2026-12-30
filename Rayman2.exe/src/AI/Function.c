@@ -1107,6 +1107,13 @@ tdstNodeInterpret *__cdecl fn_p_stCode4TextAffiche(
                 { "A", "/PX:  " }, { "Q", "/P1:   " }, { "W", "/P2:   " },
                 { "0", "/PT:  " }, { "1", "/PS:  " },
             };
+            static const tdstTfmtMap c_a_stRedMapFR[] = {
+                { "F1", "/PD:   " }, { "ENTER", "/PX:  " }, { "RETURN", "/PX:  " },
+                { "INTRO", "/PX:  " }, { "ENTRAR", "/PX:  " },
+                { "Q", "/PX:  " }, { "A", "/P1:   " }, { "Z", "/P2:   " },
+                { "0", "/PT:  " }, { "1", "/PS:  " },
+            };
+            int bIsFrench = ((g_stEngineStructure.ucCurrentLanguage & 0xFF) == 1);
             char szPS4[512];
             size_t si = 0, so = 0;
             unsigned int ulOff = 0;
@@ -1151,9 +1158,13 @@ tdstNodeInterpret *__cdecl fn_p_stCode4TextAffiche(
                         size_t pass, k;
                         for (pass = 0; pass < 2 && !bMatched; pass++)
                         {
-                            const tdstTfmtMap *pMap = (pass == 0) ? c_a_stRedMap : c_a_stMap;
-                            size_t nMap = (pass == 0) ? (sizeof(c_a_stRedMap) / sizeof(c_a_stRedMap[0]))
-                                                      : (sizeof(c_a_stMap) / sizeof(c_a_stMap[0]));
+                            const tdstTfmtMap *pMap = (pass == 0)
+                                                      ? (bIsFrench ? c_a_stRedMapFR : c_a_stRedMap)
+                                                      : c_a_stMap;
+                            size_t nMap = (pass == 0)
+                                          ? (bIsFrench ? (sizeof(c_a_stRedMapFR) / sizeof(c_a_stRedMapFR[0]))
+                                                       : (sizeof(c_a_stRedMap) / sizeof(c_a_stRedMap[0])))
+                                          : (sizeof(c_a_stMap) / sizeof(c_a_stMap[0]));
                             if (pass == 0 && ulOff != 200U) continue;
                             for (k = 0; k < nMap; k++)
                             {
