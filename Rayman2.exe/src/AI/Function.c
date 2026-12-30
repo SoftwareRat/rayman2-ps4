@@ -1103,6 +1103,7 @@ tdstNodeInterpret *__cdecl fn_p_stCode4TextAffiche(
             };
             static const tdstTfmtMap c_a_stRedMap[] = {
                 { "F1", "/PD:   " }, { "ENTER", "/PX:  " }, { "RETURN", "/PX:  " },
+                { "INTRO", "/PX:  " }, { "ENTRAR", "/PX:  " },
                 { "A", "/PX:  " }, { "Q", "/P1:   " }, { "W", "/P2:   " },
                 { "0", "/PT:  " }, { "1", "/PS:  " },
             };
