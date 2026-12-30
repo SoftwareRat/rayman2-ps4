@@ -28,6 +28,7 @@
 #include "FIL/Specif/PC_Ini.h"
 #include "LDR/Specif/u_files.h"
 #include "PS4/ps4_platform.h"
+#include "PS4/ps4_saveicon.h"
 
 #define C_lMaxFolder        160
 #define C_szPS4UserBase     "/data/rayman2/user"
@@ -176,9 +177,10 @@ static int fn_bInitSaveService(void)
     return 1;
 }
 
-static int fn_bMountSaveDataVolume(OrbisSaveDataMountPoint *p_stOutPoint, char *szOutPath, size_t ulPathSize)
+static int fn_bMountSaveDataVolume(OrbisSaveDataMountPoint *p_stOutPoint, char *szOutPath,
+                                   size_t ulPathSize, int bReadOnly)
 {
-    static const uint32_t c_a_ulModes[3] = {
+    static const uint32_t c_a_ulWriteModes[3] = {
         ORBIS_SAVE_DATA_MOUNT_MODE_RDWR | ORBIS_SAVE_DATA_MOUNT_MODE_CREATE2,
         ORBIS_SAVE_DATA_MOUNT_MODE_RDWR | ORBIS_SAVE_DATA_MOUNT_MODE_CREATE,
         ORBIS_SAVE_DATA_MOUNT_MODE_RDWR
@@ -193,6 +195,7 @@ static int fn_bMountSaveDataVolume(OrbisSaveDataMountPoint *p_stOutPoint, char *
     int32_t iMountRc = -1;
     int     bSawBroken = 0;
     int     i;
+    int     iTries = bReadOnly ? 1 : 3;
 
     if ( !fn_bInitSaveService() )
     {
@@ -202,13 +205,13 @@ static int fn_bMountSaveDataVolume(OrbisSaveDataMountPoint *p_stOutPoint, char *
     memset(&stDirName, 0, sizeof(stDirName));
     snprintf(stDirName.data, sizeof(stDirName.data), "%s", C_szPS4SaveDirName);
 
-    for ( i = 0 ; i < 3 ; i++ )
+    for ( i = 0 ; i < iTries ; i++ )
     {
         memset(&stMount, 0, sizeof(stMount));
         stMount.userId    = gs_iSaveUserId;
         stMount.dirName   = &stDirName;
-        stMount.blocks    = ORBIS_SAVE_DATA_BLOCKS_MIN2; /* 96 blocks = 3 MiB */
-        stMount.mountMode = c_a_ulModes[i];
+        stMount.blocks    = bReadOnly ? 0 : ORBIS_SAVE_DATA_BLOCKS_MIN2; /* 96 blocks = 3 MiB */
+        stMount.mountMode = bReadOnly ? ORBIS_SAVE_DATA_MOUNT_MODE_RDONLY : c_a_ulWriteModes[i];
 
         memset(&uResult, 0, sizeof(uResult));
         iMountRc = sceSaveDataMount2(&stMount, &uResult.stResult);
@@ -223,7 +226,7 @@ static int fn_bMountSaveDataVolume(OrbisSaveDataMountPoint *p_stOutPoint, char *
     }
 
     /* Recover from a dirty/broken volume left by an abrupt PS-button exit */
-    if ( (iMountRc < 0 || uResult.stResult.mountPathName[0] == '\0') && bSawBroken )
+    if ( !bReadOnly && (iMountRc < 0 || uResult.stResult.mountPathName[0] == '\0') && bSawBroken )
     {
         OrbisSaveDataDelete stDel;
         int32_t             iDelRc;
@@ -246,7 +249,10 @@ static int fn_bMountSaveDataVolume(OrbisSaveDataMountPoint *p_stOutPoint, char *
 
     if ( iMountRc < 0 || uResult.stResult.mountPathName[0] == '\0' )
     {
-        PS4_fn_vLog("PS4 SaveData: mount failed (0x%08x)", (unsigned)iMountRc);
+        if ( !bReadOnly )
+        {
+            PS4_fn_vLog("PS4 SaveData: mount failed (0x%08x)", (unsigned)iMountRc);
+        }
         return 0;
     }
 
@@ -259,12 +265,22 @@ static int fn_bMountSaveDataVolume(OrbisSaveDataMountPoint *p_stOutPoint, char *
 static void fn_vSetSaveDataMetadata(const OrbisSaveDataMountPoint *p_stPoint)
 {
     OrbisSaveDataParam stParam;
+    OrbisSaveDataIcon  stIcon;
+    int32_t            iIconRc;
 
     memset(&stParam, 0, sizeof(stParam));
     snprintf(stParam.title, sizeof(stParam.title), "Rayman 2: The Great Escape");
     snprintf(stParam.subtitle, sizeof(stParam.subtitle), "Save Data");
     snprintf(stParam.details, sizeof(stParam.details), "Rayman 2 PS4 Port Save Slots & Options");
     sceSaveDataSetParam(p_stPoint, ORBIS_SAVE_DATA_PARAM_TYPE_ALL, &stParam, sizeof(stParam));
+
+    memset(&stIcon, 0, sizeof(stIcon));
+    stIcon.buf      = (void *)gs_a_ucPS4SaveIconPng;
+    stIcon.bufSize  = (size_t)gs_ulPS4SaveIconSize;
+    stIcon.dataSize = (size_t)gs_ulPS4SaveIconSize;
+    iIconRc = sceSaveDataSaveIcon(p_stPoint, &stIcon);
+    PS4_fn_vLog("PS4 SaveData: saved icon (%u bytes, rc=0x%08x)",
+                (unsigned)gs_ulPS4SaveIconSize, (unsigned)iIconRc);
 }
 
 static void fn_vSyncSaveDataOnBoot(void)
@@ -273,8 +289,10 @@ static void fn_vSyncSaveDataOnBoot(void)
     char                    szMountPath[C_lMaxFolder];
     char                    szSaveMount[LDR_C_lMaxPath];
     char                    szOptMount[LDR_C_lMaxPath];
+    char                    szIniMount[LDR_C_lMaxPath];
     char                    szSaveLocal[LDR_C_lMaxPath];
     char                    szOptLocal[LDR_C_lMaxPath];
+    char                    szIniLocal[LDR_C_lMaxPath];
     PS4_tdstUserOrbisStat   stStat;
     const char             *szUserBase = fn_szGetPerUserBase();
 
@@ -284,35 +302,54 @@ static void fn_vSyncSaveDataOnBoot(void)
     }
     gs_bSaveSyncedOnBoot = 1;
 
-    if ( !fn_bMountSaveDataVolume(&stMountPoint, szMountPath, sizeof(szMountPath)) )
-    {
-        return;
-    }
-
-    snprintf(szSaveMount, sizeof(szSaveMount), "%s/SaveGame", szMountPath);
-    snprintf(szOptMount,  sizeof(szOptMount),  "%s/Options",  szMountPath);
     snprintf(szSaveLocal, sizeof(szSaveLocal), "%s/SaveGame", szUserBase);
     snprintf(szOptLocal,  sizeof(szOptLocal),  "%s/Options",  szUserBase);
+    snprintf(szIniLocal,  sizeof(szIniLocal),  "%s/ubi.ini",  szUserBase);
 
-    if ( stat(szSaveMount, (struct stat *)&stStat) == 0 )
+    /* Official PS4 pattern: mount RDONLY first on boot to restore saves/options/ubi.ini */
+    if ( fn_bMountSaveDataVolume(&stMountPoint, szMountPath, sizeof(szMountPath), 1) )
     {
-        if ( stat(szSaveLocal, (struct stat *)&stStat) != 0 )
+        snprintf(szSaveMount, sizeof(szSaveMount), "%s/SaveGame", szMountPath);
+        snprintf(szOptMount,  sizeof(szOptMount),  "%s/Options",  szMountPath);
+        snprintf(szIniMount,  sizeof(szIniMount),  "%s/ubi.ini",  szMountPath);
+
+        if ( stat(szSaveMount, (struct stat *)&stStat) == 0 && stat(szSaveLocal, (struct stat *)&stStat) != 0 )
         {
             fn_vCopyTree(szSaveMount, szSaveLocal, 0);
             fn_vCopyTree(szOptMount,  szOptLocal,  0);
-            PS4_fn_vLog("PS4 SaveData: restored saves from %s", szMountPath);
+            PS4_fn_vLog("PS4 SaveData: restored saves from %s (RDONLY)", szMountPath);
         }
-    }
-    else if ( stat(szSaveLocal, (struct stat *)&stStat) == 0 )
-    {
-        fn_vCopyTree(szSaveLocal, szSaveMount, 1);
-        fn_vCopyTree(szOptLocal,  szOptMount,  1);
-        fn_vSetSaveDataMetadata(&stMountPoint);
-        PS4_fn_vLog("PS4 SaveData: seeded %s from local saves", szMountPath);
+        if ( stat(szIniMount, (struct stat *)&stStat) == 0 && stat(szIniLocal, (struct stat *)&stStat) != 0 )
+        {
+            FIL_fn_bCopyFile(szIniMount, szIniLocal, 1);
+            PS4_fn_vLog("PS4 SaveData: restored ubi.ini from %s (RDONLY)", szMountPath);
+        }
+
+        sceSaveDataUmount(&stMountPoint);
+        PS4_fn_vLog("PS4 SaveData: boot sync complete (%s unmounted safely)", szMountPath);
+        return;
     }
 
-    sceSaveDataUmount(&stMountPoint);
-    PS4_fn_vLog("PS4 SaveData: boot sync complete (%s unmounted safely)", szMountPath);
+    /* No existing container yet: seed from local saves if present */
+    if ( stat(szSaveLocal, (struct stat *)&stStat) == 0 )
+    {
+        if ( fn_bMountSaveDataVolume(&stMountPoint, szMountPath, sizeof(szMountPath), 0) )
+        {
+            snprintf(szSaveMount, sizeof(szSaveMount), "%s/SaveGame", szMountPath);
+            snprintf(szOptMount,  sizeof(szOptMount),  "%s/Options",  szMountPath);
+            snprintf(szIniMount,  sizeof(szIniMount),  "%s/ubi.ini",  szMountPath);
+
+            fn_vCopyTree(szSaveLocal, szSaveMount, 1);
+            fn_vCopyTree(szOptLocal,  szOptMount,  1);
+            if ( stat(szIniLocal, (struct stat *)&stStat) == 0 )
+            {
+                FIL_fn_bCopyFile(szIniLocal, szIniMount, 0);
+            }
+            fn_vSetSaveDataMetadata(&stMountPoint);
+            sceSaveDataUmount(&stMountPoint);
+            PS4_fn_vLog("PS4 SaveData: seeded %s from local saves and unmounted cleanly", szMountPath);
+        }
+    }
 }
 
 void PS4_fn_vSyncSaveDataToPS4(void)
@@ -321,25 +358,34 @@ void PS4_fn_vSyncSaveDataToPS4(void)
     char                    szMountPath[C_lMaxFolder];
     char                    szSaveMount[LDR_C_lMaxPath];
     char                    szOptMount[LDR_C_lMaxPath];
+    char                    szIniMount[LDR_C_lMaxPath];
     char                    szSaveLocal[LDR_C_lMaxPath];
     char                    szOptLocal[LDR_C_lMaxPath];
+    char                    szIniLocal[LDR_C_lMaxPath];
+    PS4_tdstUserOrbisStat   stStat;
     const char             *szUserBase = fn_szGetPerUserBase();
 
-    if ( !fn_bMountSaveDataVolume(&stMountPoint, szMountPath, sizeof(szMountPath)) )
+    if ( !fn_bMountSaveDataVolume(&stMountPoint, szMountPath, sizeof(szMountPath), 0) )
     {
         return;
     }
 
     snprintf(szSaveMount, sizeof(szSaveMount), "%s/SaveGame", szMountPath);
     snprintf(szOptMount,  sizeof(szOptMount),  "%s/Options",  szMountPath);
+    snprintf(szIniMount,  sizeof(szIniMount),  "%s/ubi.ini",  szMountPath);
     snprintf(szSaveLocal, sizeof(szSaveLocal), "%s/SaveGame", szUserBase);
     snprintf(szOptLocal,  sizeof(szOptLocal),  "%s/Options",  szUserBase);
+    snprintf(szIniLocal,  sizeof(szIniLocal),  "%s/ubi.ini",  szUserBase);
 
     fn_vCopyTree(szSaveLocal, szSaveMount, 1);
     fn_vCopyTree(szOptLocal,  szOptMount,  1);
+    if ( stat(szIniLocal, (struct stat *)&stStat) == 0 )
+    {
+        FIL_fn_bCopyFile(szIniLocal, szIniMount, 0);
+    }
     fn_vSetSaveDataMetadata(&stMountPoint);
     sceSaveDataUmount(&stMountPoint);
-    PS4_fn_vLog("PS4 SaveData: synced saves to %s and unmounted cleanly", szMountPath);
+    PS4_fn_vLog("PS4 SaveData: synced saves & ubi.ini to %s and unmounted cleanly", szMountPath);
 }
 
 void PS4_fn_vShutdownSaveData(void)
