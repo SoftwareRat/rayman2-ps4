@@ -21,6 +21,7 @@
 #define C_ulSoft         0x10000u   /* a sprite that fades where it comes near what is behind it; its xMorphRatio: 1 / how near */
 #define C_ulWater        0x20000u   /* fades where it gets shallow */
 #define C_ulPixelFog     0x40000u   /* each pixel limits the fog, not each point */
+#define C_ulRestless     0x80000u   /* its texture is scrolled: the pictures before it are of little use (GLM_Steady.frag) */
 
 
 #define C_ulLightParallel   1u
@@ -85,7 +86,7 @@ struct GLM_tdstDraw
 layout(set = 0, binding = 0, std430) readonly buffer GLM_tdstFrame
 {
     vec4  v_Projection;     /* camera to screen pixels: x and y scale, x and y centre */
-    vec4  v_Screen;         /* xy: its pixels, z: the near plane */
+    vec4  v_Screen;         /* xy: its pixels, z: the near plane, w: added to a texture's level of detail (GLM_steady.c) */
     vec4  v_WaveBase;       /* the three axes' phase, w: the float whose low bits are the index */
     vec4  v_WaveAmplitude;
     vec4  a16_v_WaveSine[16];

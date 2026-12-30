@@ -434,6 +434,8 @@ static const tdstSettingKind gs_stKindFrameLimit =
 #ifdef RAYMAN2_MODERN
 static const tdstSettingKind gs_stKindModern =
     { gs_a_lOnOff, M_lNbOf(gs_a_lOnOff), 0, TRUE, fn_lReadListed, NULL, fn_vOnOffText };
+static const tdstSettingKind gs_stKindOff =
+    { gs_a_lOnOff, M_lNbOf(gs_a_lOnOff), 0, FALSE, fn_lReadListed, NULL, fn_vOnOffText };
 static const tdstSettingKind gs_stKindPreset =
     { gs_a_lPresets, M_lNbOf(gs_a_lPresets), 1, FALSE, NULL, NULL, fn_vPresetText };
 #endif /* RAYMAN2_MODERN */
@@ -475,6 +477,12 @@ static ACP_tdxBool fn_bModern(void)
 static ACP_tdxBool fn_bModernOn(void)
 {
     return (ACP_tdxBool)(fn_bModern() && GLD_PC_lGetQuality(GLD_PC_C_lQualityModern) != 0);
+}
+
+/* TAA takes the place of anti-aliasing's samples (GliModern/src/GLM_steady.c) */
+static ACP_tdxBool fn_bModernTAA(void)
+{
+    return (ACP_tdxBool)(fn_bModernOn() && GLD_PC_lGetQuality(GLD_PC_C_lQualityAntiAliasing) <= 1);
 }
 #endif /* RAYMAN2_MODERN */
 
@@ -688,6 +696,9 @@ static tdstSetting gs_a_stSettings[] =
     { GAM_C_hModernBloom, "R2:AdvancedSettings:ModernBloom", GAM_C_szIniModernBloom,
       &gs_stKindOn, fn_bModernOn, GLD_PC_C_lQualityBloom, NULL, NULL,
       { "/C:BLOOM - %s", "/C:BLOOM - %s", "/C:BLOOM - %s", "/C:BLOOM - %s", "/C:BLOOM - %s" } },
+    { GAM_C_hModernTAA, "R2:AdvancedSettings:ModernTAA", GAM_C_szIniModernTAA,
+      &gs_stKindOff, fn_bModernTAA, GLD_PC_C_lQualitySteady, NULL, NULL,
+      { "/C:TAA - %s", "/C:TAA - %s", "/C:TAA - %s", "/C:TAA - %s", "/C:TAA - %s" } },
 #endif /* RAYMAN2_MODERN */
     { GAM_C_hGraphicsAnisotropy, "R2:AdvancedSettings:Anisotropy", GAM_C_szIniAnisotropy,
       &gs_stKindAnisotropy, fn_bAnisotropy, GLD_PC_C_lQualityAnisotropy, NULL, NULL,
@@ -897,7 +908,8 @@ static const tdstPageEntry gs_a_stModernEntries[] =
     { GAM_C_hModernQuality, NULL, NULL },
     { GAM_C_hModernShadows, NULL, NULL },
     { GAM_C_hModernGlows, NULL, NULL },
-    { GAM_C_hModernBloom, NULL, NULL }
+    { GAM_C_hModernBloom, NULL, NULL },
+    { GAM_C_hModernTAA, NULL, NULL }
 };
 static tdstPage gs_stModern = { gs_a_stModernEntries, M_lNbOf(gs_a_stModernEntries), GAM_C_hModernTitle, TRUE };
 #endif /* RAYMAN2_MODERN */

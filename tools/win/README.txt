@@ -28,7 +28,7 @@ the game folder instead.
 
 Port Options (main menu): the pages Display (High FPS, VSync, FPS limit, Interpolation, Widescreen),
 Graphics (renderer, anisotropy, render scale, anti-aliasing), Modern graphics (64-bit, Vulkan: on or off,
-quality, shadows, glow light, bloom), then Rumble and Dreamcast levels. Entries the renderer or the graphics card cannot do are greyed out; what this build can never
+quality, shadows, glow light, bloom, TAA), then Rumble and Dreamcast levels. Entries the renderer or the graphics card cannot do are greyed out; what this build can never
 do is not listed.
 
 Gamepad (Xbox layout): A jump, X shoot, Y or LB+RB look, LB/RB and right stick camera, RT strafe,

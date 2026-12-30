@@ -114,7 +114,7 @@ void GLM_fn_vRecordBloom(VkCommandBuffer _hCommands)
     float xSum = 0.0f, xShare = 1.0f;
     long i;
 
-    GLM_fn_vStep(_hCommands, GLM_C_lTargetBright, GLM_C_lImageScene, 0, 1.0f);
+    GLM_fn_vStep(_hCommands, GLM_C_lTargetBright, GLM_fn_lGetPicture(), 0, 1.0f);
     for ( i = 1 ; i < GLM_gs_lNbBlooms ; i++ )
     {
         GLM_fn_vStep(_hCommands, GLM_C_lTargetHalf, GLM_C_lImageBloom + i - 1, i, 1.0f);

@@ -8,9 +8,10 @@
 #include "GLM_Scene.glsl"
 #include "GLM_Motion.glsl"
 layout(location = 0) in vec3 v_Last;
-layout(location = 0) out vec2 o_Motion;
+layout(location = 1) flat in float v_Restless;
+layout(location = 0) out vec4 o_Motion;
 
 void main()
 {
-    o_Motion = gl_FragCoord.xy - GLM_fn_vLastPixel(v_Last);
+    o_Motion = vec4(gl_FragCoord.xy - m.v_Aside - GLM_fn_vLastPixel(v_Last), v_Restless, 0.0);
 }

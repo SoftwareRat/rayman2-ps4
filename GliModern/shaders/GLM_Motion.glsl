@@ -9,6 +9,8 @@ layout(push_constant) uniform GLM_tdstMotion
     vec4  v_LastProjection; /* as the frame's v_Projection */
     vec4  v_Viewport;       /* in the target: left, top, size */
     float xLastRatio;       /* a morph's */
+    float xUnused;
+    vec2  v_Aside;          /* how far this picture is moved aside (GLM_steady.c), in pixels; the last one's place is without its own */
 } m;
 
 /* a point of the last picture's camera, on its target; behind the camera: far outside */

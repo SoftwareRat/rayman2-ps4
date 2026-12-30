@@ -39,7 +39,8 @@ long __cdecl GLD_PC_lGetVerticalSyncInEffect(void);
 #define GLD_PC_C_lQualityShadows        4   /* the characters' shadows */
 #define GLD_PC_C_lQualityGlows          5   /* the light of what glows */
 #define GLD_PC_C_lQualityBloom          6   /* the halo of what is brighter than white */
-#define GLD_PC_C_lNbQualities           7
+#define GLD_PC_C_lQualitySteady         7   /* smooth edges from several pictures, without anti-aliasing's samples */
+#define GLD_PC_C_lNbQualities           8
 void __cdecl GLD_PC_vSetQuality(long lQuality, long lValue);
 long __cdecl GLD_PC_lGetQuality(long lQuality);
 void __cdecl GLD_PC_vSetQualityLimit(long lQuality, long lLimit);

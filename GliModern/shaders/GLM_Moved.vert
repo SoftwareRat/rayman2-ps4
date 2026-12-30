@@ -12,6 +12,7 @@
 layout(location = 0) in vec3 a_Position;
 layout(location = 4) in vec3 a_EndPosition;
 invariant gl_Position;
+layout(location = 1) flat out float v_Restless;
 layout(location = 0) out vec3 v_Last;       /* in the last picture's camera */
 
 void main()
@@ -23,6 +24,7 @@ void main()
         stPosition.xyz = mix(a_Position, a_EndPosition, d.xMorphRatio);
     vec3 cam = GLM_fn_vToCamera(d, stPosition);
     vec3 stStill = cam;
+    v_Restless = (d.ulFlags & C_ulRestless) != 0u ? 1.0 : 0.0;
     if ( (d.ulFlags & C_ulWave) != 0u )
         cam = GLM_fn_vWave(cam);
     gl_Position = GLM_fn_vToScreen(cam, d.xDepthOffset);

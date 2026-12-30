@@ -142,6 +142,18 @@
       "when": { "Rayman2/ModernGraphics": "1" }
     },
     {
+      "id": "moderntaa",
+      "label": "TAA",
+      "group": "Modern Graphics",
+      "help": "Smooth, calm edges from several pictures in a row. With Modern Graphics only, and with Anti-aliasing off.",
+      "choices": [
+        { "label": "On", "set": { "Rayman2/ModernTAA": "1" } },
+        { "label": "Off", "set": { "Rayman2/ModernTAA": "0" } }
+      ],
+      "defaults": { "Rayman2/ModernTAA": "0" },
+      "when": { "Rayman2/ModernGraphics": "1" }
+    },
+    {
       "id": "anisotropy",
       "label": "Texture Filtering",
       "group": "Graphics",

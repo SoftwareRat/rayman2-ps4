@@ -244,8 +244,12 @@ comes first and clears the target itself: ending a pass and going on with it cos
   | Ultra | on | on | 16 | 150 % | 8 | 15.7 | 55 |
 
   Shadows stay on in Low: they cost little, and without one a jump's end is hard to see (Modern never draws the original's round shadow).
-- Motion vectors (30.12.2026, `GLM_motion.c`; nothing uses them yet but the test switch `R2_MOTION` 1 to 3): what stands still from the depth and both cameras in one step, what
+- Motion vectors (30.12.2026, `GLM_motion.c`, for the TAA; test switch `R2_MOTION` 1 to 3): what stands still from the depth and both cameras in one step, what
   moved by itself drawn once more over it with an exact depth test. Sprites and see-through triangles have the motion of what is behind them. Without MSAA only.
+- TAA (30.12.2026, `GLM_steady.c`, `ModernTAA`, off by default; in the place of MSAA): eight places in a pixel by turns, the last result moved by the vectors, limited to the
+  colours around the pixel (its share 0.9, down to 0.6 where the pixel moves 8 or more a frame), textures one level finer. Scrolled textures (water, lava) have no vectors and
+  were smeared: they are marked, the share is halved there. Mean difference from a picture with 4 samples at 200 %, camera still: none 0.46, MSAA 4x 0.44, TAA 0.32; in motion it is
+  up to a third above MSAA's, mostly in water, lava and changing light. Thin lines stay whole where MSAA 4x breaks them up.
 - Water mirrors nothing (built and measured 30.12.2026: the scene's picture at half size, 12 steps along the reflection's way through the depth, a weak share that grows towards
   the horizon): it looked right in Whale_05, was hardly to be seen in Learn_30, and cost 0.5 to 2.3 ms a frame on the MX130 and about 6 on the Intel UHD in Whale_05. Fewer steps or
   only the flattest angles did not bring it near 0.5. An option for strong cards, if at all.

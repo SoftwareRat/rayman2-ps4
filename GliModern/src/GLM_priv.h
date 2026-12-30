@@ -30,9 +30,10 @@ void GLM_fn_vCloseScene(void);
 #define GLM_C_lImageDepthOne    7       /* the depth's first sample, to read; not made without anti-aliasing */
 #define GLM_C_lImageBloom       8       /* what is above white, a quarter of the size, then halved step by step (GLM_bloom.c) */
 #define GLM_C_lNbBlooms         8
-#define GLM_C_lImageMotion      (GLM_C_lImageBloom + GLM_C_lNbBlooms)   /* the pixels each one moved since the last picture (GLM_motion.c) */
-#define GLM_C_lImageLast        (GLM_C_lImageMotion + 1)    /* that picture */
-#define GLM_C_lNbImages         (GLM_C_lImageLast + 1)
+#define GLM_C_lImageMotion      (GLM_C_lImageBloom + GLM_C_lNbBlooms)   /* the pixels each one moved since the last picture, a mark, the depth (GLM_motion.c) */
+#define GLM_C_lImageLast        (GLM_C_lImageMotion + 1)    /* that picture, for tests */
+#define GLM_C_lImageSteady      (GLM_C_lImageLast + 1)      /* two: the scene mixed with those before it, the last and this one (GLM_steady.c) */
+#define GLM_C_lNbImages         (GLM_C_lImageSteady + 2)
 
 /* what an image is drawn over, and how (GLM_fn_vDrawOver) */
 #define GLM_C_lTargetScene      0
@@ -43,7 +44,8 @@ void GLM_fn_vCloseScene(void);
 #define GLM_C_lTargetWider      5       /* added to what is there */
 #define GLM_C_lTargetWidest     6
 #define GLM_C_lTargetShow       7       /* the driver's: the motion, for tests */
-#define GLM_C_lNbTargets        8
+#define GLM_C_lTargetSteady     8
+#define GLM_C_lNbTargets        9
 
 #define GLM_C_lMaxPasses        16
 
@@ -147,15 +149,28 @@ void GLM_fn_vRecordBloom(VkCommandBuffer _hCommands);
 void GLM_fn_vCloseBloom(void);
 
 /* ---- What moved since the last picture (GLM_motion.c) -------------------------------- */
+#define GLM_C_ulCornerSize  40      /* a see-through triangle's corner in the frame's buffer: GLM_scene.c's GLM_tdstCorner, its place at 0, its GLM_tdstDraw at 36 */
+
 long GLM_fn_lShowsMotion(void);
 long GLM_fn_bHasMotion(const GLI_tdstVKHandOver *_p_stFrame);
+long GLM_fn_bIsMotionWanted(const GLI_tdstVKHandOver *_p_stFrame);
 long GLM_fn_bIsLastWanted(const GLI_tdstVKHandOver *_p_stFrame);
 long GLM_fn_bMakeMotion(const GLI_tdstVKHandOver *_p_stFrame, VkPipelineLayout _hLayout, VkFormat _eColorFormat, VkFormat _eDepthFormat);
-void GLM_fn_vStartMotion(const GLI_tdstVKHandOver *_p_stFrame, const struct SCT_tdstScene_ *_p_stScene, const float *_a4_xProjection);
-void GLM_fn_vAddMoved(const struct SCT_tdstSceneObject_ *_p_stObject, const struct SCT_tdstSceneElement_ *_p_stElement, const float *_a12_xCamera,
+void GLM_fn_vStartMotion(const GLI_tdstVKHandOver *_p_stFrame, const struct SCT_tdstScene_ *_p_stScene, const float *_a4_xProjection, const float *_a2_xAside);
+void GLM_fn_vAddMoved(const struct SCT_tdstSceneObject_ *_p_stObject, const struct SCT_tdstSceneElement_ *_p_stElement, long _bRestless, const float *_a12_xCamera,
                       const GLI_tdstVKElement *_p_stPlace, VkBuffer _hEndBuffer, VkDeviceSize _ulEndOffset, uint32_t _ulIndex, VkCullModeFlags _ulCull);
-void GLM_fn_vRecordMotion(const GLI_tdstVKHandOver *_p_stFrame, VkPipelineLayout _hLayout, VkDescriptorSet _hSet);
+void GLM_fn_vRecordMotion(const GLI_tdstVKHandOver *_p_stFrame, VkPipelineLayout _hLayout, VkDescriptorSet _hSet, VkBuffer _hCorners, VkDeviceSize _ulCorners, uint32_t _ulNbCorners);
 void GLM_fn_vRecordLast(const GLI_tdstVKHandOver *_p_stFrame);
 void GLM_fn_vCloseMotion(void);
+
+/* ---- Smooth edges from several pictures (GLM_steady.c) ------------------------------- */
+long GLM_fn_bSteadyAsked(const GLI_tdstVKHandOver *_p_stFrame);
+long GLM_fn_bIsSteadyWanted(const GLI_tdstVKHandOver *_p_stFrame);
+long GLM_fn_lGetPicture(void);
+float GLM_fn_xSteadyDetail(void);
+long GLM_fn_bMakeSteady(const GLI_tdstVKHandOver *_p_stFrame);
+void GLM_fn_vStartSteady(const GLI_tdstVKHandOver *_p_stFrame, const struct SCT_tdstScene_ *_p_stScene, float *_a2_xAside);
+void GLM_fn_vRecordSteady(const GLI_tdstVKHandOver *_p_stFrame);
+void GLM_fn_vCloseSteady(void);
 
 #endif /* GLM_PRIV_H */

@@ -116,7 +116,7 @@ void main()
     if ( (v_Draw.x & C_ulTexture) != 0u )
     {
         vec4 t = texture(sampler2D(u_a_Texture[nonuniformEXT(v_Draw.y)],
-                                   u_a_Sampler[nonuniformEXT((v_Draw.x >> C_ulSampler) & 3u)]), v_UV);
+                                   u_a_Sampler[nonuniformEXT((v_Draw.x >> C_ulSampler) & 3u)]), v_UV, f.v_Screen.w);
 
         if ( C_bCutOut || C_bBlended )
         {

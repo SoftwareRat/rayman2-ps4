@@ -55,6 +55,7 @@ static const struct
     { GLM_gs_a_ulBloomFragment, sizeof(GLM_gs_a_ulBloomFragment), 2, 1 },
     { GLM_gs_a_ulBloomFragment, sizeof(GLM_gs_a_ulBloomFragment), 2, 0 },
     { GLM_gs_a_ulShowFragment, sizeof(GLM_gs_a_ulShowFragment), 0, 0 },
+    { GLM_gs_a_ulSteadyFragment, sizeof(GLM_gs_a_ulSteadyFragment), 0, 0 },
 };
 
 /* the passes' times (R2_VK_PASSTIMES=FILE): a line every C_lNbTimedFrames frames */
