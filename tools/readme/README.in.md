@@ -14,6 +14,11 @@ listed in [docs/DEVIATIONS.md](docs/DEVIATIONS.md).
 
 You need your own copy of the game. This repository contains no game data and no executables.
 
+## Built on this engine
+
+- **[Rayman 2 Online](https://github.com/GianniGr/rayman2-online)**: co-op for up to four players on Windows, by GianniGr
+- **[Rayman 2 PS4](https://github.com/SoftwareRat/rayman2-ps4)**: native PlayStation 4 port, by SoftwareRat
+
 ## Status
 
 {{status}}
