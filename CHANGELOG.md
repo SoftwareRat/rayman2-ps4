@@ -6,6 +6,9 @@ not listed here.
 
 ## Unreleased
 
+- **Fixed a crash on Linux when a screen is switched off**: the game could crash when it lost the focus while the
+  screen it was on was gone (e.g. "PC screen only" to "second screen only"). It now leaves minimizing its window
+  out while the system no longer knows that screen. Issue #15.
 - **The original's look only, for now**: HDR, bloom, dynamic lighting, moving lights, per-pixel lighting, shadows,
   ambient occlusion and global illumination are gone from the game, its menu and the launcher, with their pages Lighting
   and Effects. They were built onto the original renderer one by one; a separate modern renderer beside it will replace
