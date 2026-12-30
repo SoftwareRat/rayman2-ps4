@@ -1093,17 +1093,18 @@ tdstNodeInterpret *__cdecl fn_p_stCode4TextAffiche(
         {
             typedef struct { const char *szPc; const char *szPs4; } tdstTfmtMap;
             static const tdstTfmtMap c_a_stMap[] = {
-                { "LEERTASTE", "SQUARE" }, { "SPACEBAR", "SQUARE" }, { "SPACE", "SQUARE" },
-                { "ESPACE", "SQUARE" }, { "ESPACIO", "SQUARE" }, { "SPAZIO", "SQUARE" },
-                { "EINGABETASTE", "CROSS" }, { "EINGABE", "CROSS" }, { "ENTER", "CROSS" },
-                { "RETURN", "CROSS" }, { "UMSCHALT", "R2" }, { "SHIFT", "R2" },
-                { "STRG", "R2" }, { "CTRL", "R2" }, { "ESCAPE", "OPTIONS" }, { "ESC", "OPTIONS" },
-                { "NUMPAD 0", "TRIANGLE" }, { "NUM 0", "TRIANGLE" }, { "KP0", "TRIANGLE" },
-                { "NUMPAD 1", "SQUARE" }, { "NUM 1", "SQUARE" }, { "KP1", "SQUARE" },
+                { "LEERTASTE", "/PS:  " }, { "SPACEBAR", "/PS:  " }, { "SPACE", "/PS:  " },
+                { "ESPACE", "/PS:  " }, { "ESPACIO", "/PS:  " }, { "SPAZIO", "/PS:  " },
+                { "EINGABETASTE", "/PX:  " }, { "EINGABE", "/PX:  " },
+                { "UMSCHALT", "/P4:   " }, { "SHIFT", "/P4:   " },
+                { "STRG", "/P4:   " }, { "CTRL", "/P4:   " }, { "ESCAPE", "/PP:   " }, { "ESC", "/PP:   " },
+                { "NUMPAD 0", "/PT:  " }, { "NUM 0", "/PT:  " }, { "KP0", "/PT:  " },
+                { "NUMPAD 1", "/PS:  " }, { "NUM 1", "/PS:  " }, { "KP1", "/PS:  " },
             };
             static const tdstTfmtMap c_a_stRedMap[] = {
-                { "F1", "TOUCHPAD" }, { "A", "/o0:X" }, { "Q", "L1" }, { "W", "R1" },
-                { "0", "TRIANGLE" }, { "1", "SQUARE" },
+                { "F1", "/PD:   " }, { "ENTER", "/PX:  " }, { "RETURN", "/PX:  " },
+                { "A", "/PX:  " }, { "Q", "/P1:   " }, { "W", "/P2:   " },
+                { "0", "/PT:  " }, { "1", "/PS:  " },
             };
             char szPS4[512];
             size_t si = 0, so = 0;
