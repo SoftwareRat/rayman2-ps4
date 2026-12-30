@@ -42,6 +42,7 @@ You need your own copy of the game. This repository contains no game data and no
 **New since v0.8.1** (in the next release):
 
 - Fixed a crash on Linux when a screen is switched off
+- Fixed: Rayman lost his shots
 - The original's look only, for now
 - New: Modern graphics
 - Vulkan is faster
