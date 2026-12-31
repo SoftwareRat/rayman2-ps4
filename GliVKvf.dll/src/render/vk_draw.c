@@ -1616,7 +1616,7 @@ static long fn_bCreateTarget(long lScale, long lSamples)
     if ( gs_stRenderExtent.height > ulMax ) gs_stRenderExtent.height = ulMax;
     gs_bTargetIsImage = gs_bImagesDrawable && gs_stRenderExtent.width == gs_stExtent.width && gs_stRenderExtent.height == gs_stExtent.height;
     if ( !gs_bTargetIsImage
-         && !GLI_fn_bCreateVKImage(gs_eColorFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+         && !GLI_fn_bCreateVKImage(gs_eColorFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                                    VK_IMAGE_ASPECT_COLOR_BIT, (long)gs_stRenderExtent.width, (long)gs_stRenderExtent.height, 1, 1,
                                    &gs_hTargetImage, &gs_hTargetMemory, &gs_hTargetView) )
     {
@@ -1632,7 +1632,7 @@ static long fn_bCreateTarget(long lScale, long lSamples)
         return 0;
     }
     if ( lSamples > 1
-         && !GLI_fn_bCreateVKImage(gs_eColorFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
+         && !GLI_fn_bCreateVKImage(gs_eColorFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
                                    (long)gs_stRenderExtent.width, (long)gs_stRenderExtent.height, 1, lSamples,
                                    &gs_hMultiImage, &gs_hMultiMemory, &gs_hMultiView) )
     {
@@ -1947,6 +1947,41 @@ static VkPresentModeKHR fn_eWantedPresentMode(int iInterval)
                                                                  : VK_PRESENT_MODE_FIFO_KHR;
 }
 
+/* the samples into the target, when nothing was drawn over the modern renderer's picture. A
+   rendering that only loads and resolves does it too, but MoltenVK leaves out one without a draw
+   or a clear: the screen then kept the last picture that had something drawn over it */
+static void fn_vResolveSamples(VkCommandBuffer hCommands)
+{
+    VkImageResolve stResolve;
+
+    GLI_fn_vVKImageBarrier(hCommands, gs_hMultiImage, VK_IMAGE_ASPECT_COLOR_BIT,
+                           VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                           VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                           VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+    GLI_fn_vVKImageBarrier(hCommands, gs_hTargetImage, VK_IMAGE_ASPECT_COLOR_BIT,
+                           VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                           VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                           VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    memset(&stResolve, 0, sizeof(stResolve));
+    stResolve.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    stResolve.srcSubresource.layerCount = 1;
+    stResolve.dstSubresource = stResolve.srcSubresource;
+    stResolve.extent.width = gs_stRenderExtent.width;
+    stResolve.extent.height = gs_stRenderExtent.height;
+    stResolve.extent.depth = 1;
+    M_VK(CmdResolveImage)(hCommands, gs_hMultiImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                          gs_hTargetImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &stResolve);
+    /* both as a rendering leaves them */
+    GLI_fn_vVKImageBarrier(hCommands, gs_hMultiImage, VK_IMAGE_ASPECT_COLOR_BIT,
+                           VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                           VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, 0,
+                           VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+    GLI_fn_vVKImageBarrier(hCommands, gs_hTargetImage, VK_IMAGE_ASPECT_COLOR_BIT,
+                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                           VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                           VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+}
+
 /* the frame's picture (the target) into the acquired swapchain image:
    at the same size an exact copy, else a blit with linear filtering */
 static void fn_vCopyTarget(VkCommandBuffer hCommands)
@@ -2076,9 +2111,13 @@ void __cdecl GLI_fn_vPresentFrame(int iInterval, long bLowLatency)
         return;
     }
     p_stFrame = &gs_a_stFrame[gs_lFrame];
-    if ( (gs_lClearWaiting & C_lClearColor) || gs_stBars.ulCount != 0 || gs_hMultiView != VK_NULL_HANDLE )
+    if ( (gs_lClearWaiting & C_lClearColor) || gs_stBars.ulCount != 0 )
     {
         fn_vOpenRendering();        /* nothing drawn: the clear alone; its end resolves the samples */
+    }
+    else if ( gs_hMultiView != VK_NULL_HANDLE && !gs_bRendering )
+    {
+        fn_vResolveSamples(p_stFrame->hCommands);
     }
     fn_vEndRendering();
     fn_vCopyTarget(p_stFrame->hCommands);
