@@ -29,6 +29,10 @@
 
 #define C_hrFail            ((int)0x80004005)
 #define C_lMaxVKDevices     8
+#if defined(OSX)
+#define C_lMaxVKInstanceExtensions  16      /* what SDL names (three), and the portability enumeration */
+#define C_szVKPortabilitySubset     "VK_KHR_portability_subset" /* its macro is in vulkan_beta.h */
+#endif /* OSX */
 
 GLI_tdstVKFunctions GLI_g_stVK;
 
@@ -49,6 +53,53 @@ char             GLI_g_szVKDeviceName[256];
 static long gs_bInstanceTried = 0;      /* the instance is made once, or never */
 static VkPhysicalDeviceMemoryProperties gs_stMemory;
 
+#if defined(OSX)
+/* macOS has Vulkan through MoltenVK only, a portability driver: the loader lists it when the instance
+   enables VK_KHR_portability_enumeration and its flag. The extension beside SDL's, when the library has it */
+static void fn_vAskForPortabilityDrivers(VkInstanceCreateInfo *p_stInfo, const char *a_szExtension[C_lMaxVKInstanceExtensions])
+{
+    PFN_vkEnumerateInstanceExtensionProperties p_fn_Enumerate = (PFN_vkEnumerateInstanceExtensionProperties)
+        GLI_g_stVK.p_fn_GetInstanceProcAddr(NULL, "vkEnumerateInstanceExtensionProperties");
+    VkExtensionProperties *d_stExtensions;
+    uint32_t ulNbExtensions = 0, i;
+    long bOffered = 0, bNamed = 0;
+
+    if ( p_fn_Enumerate == NULL || p_stInfo->enabledExtensionCount >= C_lMaxVKInstanceExtensions
+         || p_fn_Enumerate(NULL, &ulNbExtensions, NULL) != VK_SUCCESS )
+    {
+        return;
+    }
+    d_stExtensions = (VkExtensionProperties *)malloc(sizeof(VkExtensionProperties) * (ulNbExtensions + 1));
+    if ( d_stExtensions == NULL )
+    {
+        return;
+    }
+    if ( p_fn_Enumerate(NULL, &ulNbExtensions, d_stExtensions) == VK_SUCCESS )
+    {
+        for ( i = 0 ; i < ulNbExtensions ; i++ )
+        {
+            bOffered |= strcmp(d_stExtensions[i].extensionName, VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME) == 0;
+        }
+    }
+    free(d_stExtensions);
+    if ( !bOffered )
+    {
+        return;
+    }
+    for ( i = 0 ; i < p_stInfo->enabledExtensionCount ; i++ )
+    {
+        a_szExtension[i] = p_stInfo->ppEnabledExtensionNames[i];
+        bNamed |= strcmp(a_szExtension[i], VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME) == 0;
+    }
+    if ( !bNamed )
+    {
+        a_szExtension[p_stInfo->enabledExtensionCount++] = VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME;
+    }
+    p_stInfo->ppEnabledExtensionNames = a_szExtension;
+    p_stInfo->flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+}
+#endif /* OSX */
+
 /*
  ----------------------------------------------------------------------------------------
   Description : the Vulkan instance (1.3), with the window surface extensions SDL names;
@@ -63,6 +114,9 @@ long __cdecl GLI_fn_bLoadVKInstance(void)
     Uint32 ulNbExtensions = 0;
     uint32_t ulVersion = 0;
     long bOk = 1;
+#if defined(OSX)
+    const char *a_szExtension[C_lMaxVKInstanceExtensions];
+#endif /* OSX */
 
     if ( gs_bInstanceTried )
     {
@@ -102,6 +156,9 @@ long __cdecl GLI_fn_bLoadVKInstance(void)
     stInfo.pApplicationInfo = &stApp;
     stInfo.enabledExtensionCount = ulNbExtensions;
     stInfo.ppEnabledExtensionNames = d_szExtensions;
+#if defined(OSX)
+    fn_vAskForPortabilityDrivers(&stInfo, a_szExtension);
+#endif /* OSX */
     if ( M_VK(CreateInstance)(&stInfo, NULL, &GLI_g_hVKInstance) != VK_SUCCESS )
     {
         SDL_SetError("vkCreateInstance failed");
@@ -241,6 +298,30 @@ static long fn_bHasPresentWait(VkPhysicalDevice hDevice)
     return stPresentId.presentId && stPresentWait.presentWait;
 }
 
+#if defined(OSX)
+/* the device has the extension */
+static long fn_bHasDeviceExtension(VkPhysicalDevice hDevice, const char *szName)
+{
+    VkExtensionProperties *d_stExtensions;
+    uint32_t ulNbExtensions = 0, i;
+    long bHas = 0;
+
+    M_VK(EnumerateDeviceExtensionProperties)(hDevice, NULL, &ulNbExtensions, NULL);
+    d_stExtensions = (VkExtensionProperties *)malloc(sizeof(VkExtensionProperties) * (ulNbExtensions + 1));
+    if ( d_stExtensions == NULL )
+    {
+        return 0;
+    }
+    M_VK(EnumerateDeviceExtensionProperties)(hDevice, NULL, &ulNbExtensions, d_stExtensions);
+    for ( i = 0 ; i < ulNbExtensions ; i++ )
+    {
+        bHas |= strcmp(d_stExtensions[i].extensionName, szName) == 0;
+    }
+    free(d_stExtensions);
+    return bHas;
+}
+#endif /* OSX */
+
 /* the usable devices, in the order Vulkan lists them */
 static long fn_lGetUsableDevices(VkPhysicalDevice a_hDevice[C_lMaxVKDevices], VkSurfaceKHR hSurface)
 {
@@ -309,7 +390,7 @@ static VkPhysicalDevice fn_hChooseDevice(void)
  */
 long __cdecl GLI_fn_bCreateVKDevice(HWND hWnd)
 {
-    const char *a_szExtension[3];
+    const char *a_szExtension[4];
     uint32_t ulNbExtensions = 0;
     VkPhysicalDeviceVulkan13Features stFeatures13;
     VkPhysicalDeviceVulkan12Features stSupported12, stFeatures12;
@@ -366,6 +447,13 @@ long __cdecl GLI_fn_bCreateVKDevice(HWND hWnd)
     stFeatures13.dynamicRendering = VK_TRUE;
     stFeatures13.synchronization2 = VK_TRUE;
     a_szExtension[ulNbExtensions++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+#if defined(OSX)
+    /* a device that has it wants it enabled (VUID-VkDeviceCreateInfo-pProperties-04451) */
+    if ( fn_bHasDeviceExtension(GLI_g_hVKPhysicalDevice, C_szVKPortabilitySubset) )
+    {
+        a_szExtension[ulNbExtensions++] = C_szVKPortabilitySubset;
+    }
+#endif /* OSX */
     bPresentWait = fn_bHasPresentWait(GLI_g_hVKPhysicalDevice);
     if ( bPresentWait )
     {
