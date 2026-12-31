@@ -33,6 +33,7 @@
  */
 #include "GliMTLvf/GliMTLvf.h"
 #include "GliDX6vf/GLI_DX6Constants.h"
+#include "GliDX6vf/GLI_HwShared.h"
 #include "GLI/Specif/GLI_Drivers.h"
 
 #include "PRF.h"
@@ -40,7 +41,8 @@
 #include <SDL3/SDL.h>
 #include <string.h>
 
-/* The shaders as text in Metal's language: gs_a_cTLVertexShader, gs_a_cTLFragmentShader */
+/* The shaders as text in Metal's language: gs_a_cTLVertexShader, gs_a_cTLFragmentShader,
+   gs_a_cHwElementShader */
 #include "GliMTLvf/GLI_Shaders.h"
 
 /* Render states kept as the device keeps them, by state number */
@@ -49,12 +51,17 @@
 
 #define C_lNbChunks         32          /* buffers of a frame */
 #define C_ulChunkSize       0x200000u   /* their least size (2 MB: some 65,000 vertices) */
-#define C_lNbPipelines      0x200       /* by key: C_ulKeyBlend, SRCBLEND, DESTBLEND */
+#define C_lNbPipelines      0x400       /* by key: C_ulKeyHw, C_ulKeyBlend, SRCBLEND, DESTBLEND */
 #define C_ulKeyBlend        0x100u
+#define C_ulKeyHw           0x200u      /* a resident element's draw (mtl_hw.m) */
 #define C_ulVertexSize      sizeof(GLI_tdstTLVertex)
-/* what the encoder's buffer tables hold: the shaders' constants, the vertices */
+/* what the encoder's buffer tables hold, the constants where the translated shaders have them: the
+   resident elements' vertex shader has the draw's data before them */
 #define C_ulPushIndex       0
-#define C_ulVertexIndex     1
+#define C_ulHwDataIndex     0
+#define C_ulHwPushIndex     1
+#define C_ulVertexIndex     2
+#define C_ulEndVertexIndex  3           /* a morph's end element */
 #define C_lAddressClampClamp 3          /* sampler of an address mode pair: bit 1 U clamps, bit 0 V clamps */
 
 /* The shaders' constants (GLI_TLVertex.*: GLI_tdstPush) */
@@ -92,6 +99,7 @@ static float gs_xScreenHeight = 480.0f;
 
 static id<MTLFunction>          gs_hVertexShader = nil;
 static id<MTLFunction>          gs_hFragmentShader = nil;
+static id<MTLFunction>          gs_hHwVertexShader = nil;   /* the resident elements' */
 static id<MTLRenderPipelineState> gs_a_hPipeline[C_lNbPipelines];
 static id<MTLDepthStencilState> gs_a_hDepthState[2][MTLCompareFunctionAlways + 1];     /* by write, then test */
 static id<MTLSamplerState>      gs_a_hSampler[C_lMTLNbAddressModes];
@@ -128,6 +136,8 @@ static struct
     id<MTLTexture>          hTexture;
     id<MTLSamplerState>     hSampler;
     id<MTLBuffer>           hVertexBuffer;
+    MTLCullMode             eCull;
+    MTLScissorRect          stScissor;
     GLI_tdstMTLPush         stPush;
 } gs_stBound;
 
@@ -203,7 +213,8 @@ long __cdecl GLI_MTL_fn_bInitRenderer(void)
     {
         gs_hVertexShader = fn_hCreateShader(gs_a_cTLVertexShader);
         gs_hFragmentShader = gs_hVertexShader != nil ? fn_hCreateShader(gs_a_cTLFragmentShader) : nil;
-        if ( gs_hFragmentShader == nil )
+        gs_hHwVertexShader = gs_hFragmentShader != nil ? fn_hCreateShader(gs_a_cHwElementShader) : nil;
+        if ( gs_hHwVertexShader == nil )
         {
             return 0;       /* the device closes, and the renderer with it */
         }
@@ -330,6 +341,9 @@ void __cdecl GLI_MTL_fn_vCloseRenderer(void)
         gs_hVertexShader = nil;
         [gs_hFragmentShader release];
         gs_hFragmentShader = nil;
+        [gs_hHwVertexShader release];
+        gs_hHwVertexShader = nil;
+        GLI_MTL_fn_vCloseHwElements();
     }
 }
 
@@ -352,7 +366,7 @@ static id<MTLTexture> fn_hCreateTarget(MTLPixelFormat eFormat, NSUInteger ulWidt
                 window has none
  ----------------------------------------------------------------------------------------
  */
-static long fn_bBeginFrame(void)
+long __cdecl GLI_MTL_fn_bBeginFrame(void)
 {
     int iWidth = 0, iHeight = 0;
 
@@ -382,6 +396,7 @@ static long fn_bBeginFrame(void)
         GLI_g_hMTLLayer.drawableSize = CGSizeMake(iWidth, iHeight);
         SDL_Log("GliMTL: target %dx%d", iWidth, iHeight);
     }
+    GLI_MTL_fn_vReportHwElements();
     dispatch_semaphore_wait(gs_hFreeFrames, DISPATCH_TIME_FOREVER);
     @autoreleasepool
     {
@@ -399,6 +414,13 @@ static long fn_bBeginFrame(void)
     gs_lClearWaiting = C_lClearColor | C_lClearDepth;
     gs_stClearColor = MTLClearColorMake(0.0, 0.0, 0.0, 1.0);
     return 1;
+}
+
+static MTLScissorRect fn_stWholeTarget(void)
+{
+    MTLScissorRect stScissor = { 0, 0, gs_ulWidth, gs_ulHeight };
+
+    return stScissor;
 }
 
 /* a render pass on the target: with the clears that wait, over what is there otherwise */
@@ -423,7 +445,12 @@ static void fn_vOpenRendering(void)
         gs_hEncoder = [[gs_hCommands renderCommandEncoderWithDescriptor:p_stPass] retain];
     }
     gs_lClearWaiting = 0;
+    /* an encoder starts with no culling and the whole target as its scissor */
     gs_stBound.bValid = 0;
+    gs_stBound.eCull = MTLCullModeNone;
+    gs_stBound.stScissor = fn_stWholeTarget();
+    /* the front of the culled draws (GLI_C_lHwCullNegative culls the back), as the Vulkan driver's */
+    [gs_hEncoder setFrontFacingWinding:MTLWindingCounterClockwise];
 }
 
 /*
@@ -440,7 +467,7 @@ void __cdecl GLI_MTL_fn_vClearBuffers(long bZBuffer, long bColor, unsigned long 
     }
     @autoreleasepool
     {
-        if ( !fn_bBeginFrame() )
+        if ( !GLI_MTL_fn_bBeginFrame() )
         {
             return;
         }
@@ -487,7 +514,7 @@ void __cdecl GLI_MTL_fn_vPresentFrame(long bSynchro, long bLowLatency)
         id<MTLTexture> hShown;
         id<MTLBuffer> hPicture;
 
-        if ( !fn_bBeginFrame() )
+        if ( !GLI_MTL_fn_bBeginFrame() )
         {
             return;
         }
@@ -624,9 +651,9 @@ void __cdecl GLI_MTL_fn_vSetTexture(DWORD ulStage, void *p_vTexture)
     }
 }
 
-/* bytes in the frame's buffers, aligned on a vertex (so that lists that follow one another can
+/* bytes in the open frame's buffers, aligned on a vertex (so that lists that follow one another can
    be drawn as one); NULL when no memory can be had */
-static unsigned char *fn_p_ucAllocFrameBytes(NSUInteger ulBytes, id<MTLBuffer> *p_hBuffer, NSUInteger *p_ulOffset)
+unsigned char *__cdecl GLI_MTL_fn_p_ucAllocFrameBytes(NSUInteger ulBytes, id<MTLBuffer> *p_hBuffer, NSUInteger *p_ulOffset)
 {
     GLI_tdstMTLFrame *p_stFrame = &gs_a_stFrame[gs_lFrame];
     id<MTLBuffer> hBuffer = p_stFrame->a_hChunk[p_stFrame->lChunk];
@@ -647,7 +674,7 @@ static unsigned char *fn_p_ucAllocFrameBytes(NSUInteger ulBytes, id<MTLBuffer> *
         {
             [hBuffer release];
             hBuffer = [GLI_g_hMTLDevice newBufferWithLength:(ulBytes > C_ulChunkSize ? ulBytes : C_ulChunkSize)
-                                                    options:MTLResourceStorageModeShared | MTLResourceCPUCacheModeWriteCombined];
+                                                    options:MTLResourceStorageModeShared];
             p_stFrame->a_hChunk[p_stFrame->lChunk] = hBuffer;
             if ( hBuffer == nil )
             {
@@ -705,8 +732,26 @@ static id<MTLRenderPipelineState> fn_hGetPipeline(unsigned long ulKey)
                 p_stVertex.attributes[i].bufferIndex = C_ulVertexIndex;
             }
             p_stVertex.layouts[C_ulVertexIndex].stride = C_ulVertexSize;
-            p_stPipeline.vertexDescriptor = p_stVertex;
             p_stPipeline.vertexFunction = gs_hVertexShader;
+            if ( ulKey & C_ulKeyHw )
+            {
+                /* a resident element's vertex (GLI_C_ulHwVertexBytes): position, normal, UV, tangent, point; then
+                   the point and normal of a morph's end element (the start's for any other draw) */
+                static const MTLVertexFormat a_eHwFormat[7] = { MTLVertexFormatFloat3, MTLVertexFormatFloat3, MTLVertexFormatFloat2,
+                                                                MTLVertexFormatFloat4, MTLVertexFormatUInt, MTLVertexFormatFloat3, MTLVertexFormatFloat3 };
+                static const NSUInteger a_ulHwOffset[7] = { 0, 12, 24, 32, 48, 0, 12 };
+
+                for ( i = 0 ; i < 7 ; i++ )
+                {
+                    p_stVertex.attributes[i].format = a_eHwFormat[i];
+                    p_stVertex.attributes[i].offset = a_ulHwOffset[i];
+                    p_stVertex.attributes[i].bufferIndex = i < 5 ? C_ulVertexIndex : C_ulEndVertexIndex;
+                }
+                p_stVertex.layouts[C_ulVertexIndex].stride = GLI_C_ulHwVertexBytes;
+                p_stVertex.layouts[C_ulEndVertexIndex].stride = GLI_C_ulHwVertexBytes;
+                p_stPipeline.vertexFunction = gs_hHwVertexShader;
+            }
+            p_stPipeline.vertexDescriptor = p_stVertex;
             p_stPipeline.fragmentFunction = gs_hFragmentShader;
             p_stPipeline.depthAttachmentPixelFormat = MTLPixelFormatDepth16Unorm;
             /* the target's alpha is not shown and keeps its clear value 1 (as a GL default framebuffer
@@ -756,12 +801,38 @@ static id<MTLDepthStencilState> fn_hGetDepthState(long bTest, long bWrite, DWORD
     return gs_a_hDepthState[bWrite][eCompare];
 }
 
-/* what a draw binds, each part recorded only when it differs from what is bound; 0: it cannot be drawn */
+static void fn_vSetCull(MTLCullMode eCull)
+{
+    if ( gs_stBound.eCull != eCull )
+    {
+        [gs_hEncoder setCullMode:eCull];
+        gs_stBound.eCull = eCull;
+    }
+}
+
+static void fn_vSetScissor(MTLScissorRect stScissor)
+{
+    if ( memcmp(&gs_stBound.stScissor, &stScissor, sizeof(stScissor)) != 0 )
+    {
+        [gs_hEncoder setScissorRect:stScissor];
+        gs_stBound.stScissor = stScissor;
+    }
+}
+
+/* what a draw binds, each part recorded only when it differs from what is bound; hVertexBuffer nil: the
+   caller's (an element's); 0: it cannot be drawn */
 static long fn_bBind(unsigned long ulPipeline, id<MTLDepthStencilState> hDepthState, id<MTLTexture> hTexture,
                      id<MTLSamplerState> hSampler, id<MTLBuffer> hVertexBuffer, const GLI_tdstMTLPush *p_stPush)
 {
     long bValid = gs_stBound.bValid;
+    /* the two vertex shaders have their constants in different places */
+    long bPushMoves = !bValid || ((gs_stBound.ulPipeline ^ ulPipeline) & C_ulKeyHw) != 0;
 
+    if ( !(ulPipeline & C_ulKeyHw) )
+    {
+        fn_vSetCull(MTLCullModeNone);
+        fn_vSetScissor(fn_stWholeTarget());     /* the PC branch's vertices come clipped */
+    }
     if ( !bValid || gs_stBound.ulPipeline != ulPipeline )
     {
         id<MTLRenderPipelineState> hPipeline = fn_hGetPipeline(ulPipeline);
@@ -790,12 +861,15 @@ static long fn_bBind(unsigned long ulPipeline, id<MTLDepthStencilState> hDepthSt
     }
     if ( !bValid || gs_stBound.hVertexBuffer != hVertexBuffer )
     {
-        [gs_hEncoder setVertexBuffer:hVertexBuffer offset:0 atIndex:C_ulVertexIndex];
+        if ( hVertexBuffer != nil )
+        {
+            [gs_hEncoder setVertexBuffer:hVertexBuffer offset:0 atIndex:C_ulVertexIndex];
+        }
         gs_stBound.hVertexBuffer = hVertexBuffer;
     }
-    if ( !bValid || memcmp(&gs_stBound.stPush, p_stPush, sizeof(*p_stPush)) != 0 )
+    if ( bPushMoves || memcmp(&gs_stBound.stPush, p_stPush, sizeof(*p_stPush)) != 0 )
     {
-        [gs_hEncoder setVertexBytes:p_stPush length:sizeof(*p_stPush) atIndex:C_ulPushIndex];
+        [gs_hEncoder setVertexBytes:p_stPush length:sizeof(*p_stPush) atIndex:(ulPipeline & C_ulKeyHw) ? C_ulHwPushIndex : C_ulPushIndex];
         [gs_hEncoder setFragmentBytes:p_stPush length:sizeof(*p_stPush) atIndex:C_ulPushIndex];
         gs_stBound.stPush = *p_stPush;
     }
@@ -804,17 +878,17 @@ static long fn_bBind(unsigned long ulPipeline, id<MTLDepthStencilState> hDepthSt
 }
 
 /* the device states bound for a draw (as the Vulkan driver applies them) */
-static long fn_bApplyStates(id<MTLBuffer> hVertexBuffer)
+static long fn_bApplyStates(unsigned long ulKey, id<MTLBuffer> hVertexBuffer)
 {
     GLI_tdstMTLPush stPush;
-    unsigned long ulPipeline = 0;
+    unsigned long ulPipeline = ulKey;
     DWORD ulFog = gs_a_ulRenderState[GLI_D3DRS_FOGCOLOR];
     GLI_tdstMTLTexture *p_stTexture = &gs_stWhite;
     long lAddress = 0;
 
     if ( gs_a_ulRenderState[GLI_D3DRS_ALPHABLENDENABLE] )
     {
-        ulPipeline = C_ulKeyBlend | ((gs_a_ulRenderState[GLI_D3DRS_SRCBLEND] & 0xf) << 4)
+        ulPipeline |= C_ulKeyBlend | ((gs_a_ulRenderState[GLI_D3DRS_SRCBLEND] & 0xf) << 4)
                    | (gs_a_ulRenderState[GLI_D3DRS_DESTBLEND] & 0xf);
     }
     memset(&stPush, 0, sizeof(stPush));
@@ -854,11 +928,11 @@ void __cdecl GLI_MTL_fn_vDrawPrimitive(DWORD ulType, DWORD ulVertexType, void *p
     (void)ulVertexType;     /* always D3DFVF_TLVERTEX */
     (void)ulFlags;          /* clip / light flags: the vertices are transformed and lit */
 
-    if ( ulCount == 0 || !fn_bBeginFrame() )
+    if ( ulCount == 0 || !GLI_MTL_fn_bBeginFrame() )
     {
         return;
     }
-    p_ucData = fn_p_ucAllocFrameBytes(ulBytes, &hBuffer, &ulOffset);
+    p_ucData = GLI_MTL_fn_p_ucAllocFrameBytes(ulBytes, &hBuffer, &ulOffset);
     if ( p_ucData == NULL )
     {
         return;
@@ -874,7 +948,7 @@ void __cdecl GLI_MTL_fn_vDrawPrimitive(DWORD ulType, DWORD ulVertexType, void *p
     }
     fn_vCloseDraw();
     fn_vOpenRendering();
-    if ( !fn_bApplyStates(hBuffer) )
+    if ( !fn_bApplyStates(0, hBuffer) )
     {
         return;
     }
@@ -887,13 +961,103 @@ void __cdecl GLI_MTL_fn_vDrawPrimitive(DWORD ulType, DWORD ulVertexType, void *p
     gs_bStatesChanged = 0;
 }
 
+/* the clip window: the PC branch clips the triangles to its edges, which the vertex shaders put at
+   (edge + 0.5) * scale on the target; the pixels drawn of the clipped triangle are those whose centre
+   lies on or right of (below) the first edge and left of (above) the second; 0: none */
+static long fn_bGetClipRect(const float *a4_xClipWindow, MTLScissorRect *p_stRect)
+{
+    float xScaleX = (float)gs_ulWidth / gs_xScreenWidth;
+    float xScaleY = (float)gs_ulHeight / gs_xScreenHeight;
+    long lLeft = (long)SDL_ceilf((a4_xClipWindow[0] + 0.5f) * xScaleX - 0.5f);
+    long lRight = (long)SDL_ceilf((a4_xClipWindow[1] + 0.5f) * xScaleX - 0.5f);
+    long lTop = (long)SDL_ceilf((a4_xClipWindow[2] + 0.5f) * xScaleY - 0.5f);
+    long lBottom = (long)SDL_ceilf((a4_xClipWindow[3] + 0.5f) * xScaleY - 0.5f);
+
+    if ( lLeft < 0 ) lLeft = 0;
+    if ( lTop < 0 ) lTop = 0;
+    if ( lRight > (long)gs_ulWidth ) lRight = (long)gs_ulWidth;
+    if ( lBottom > (long)gs_ulHeight ) lBottom = (long)gs_ulHeight;
+    if ( lRight <= lLeft || lBottom <= lTop )
+    {
+        return 0;
+    }
+    p_stRect->x = (NSUInteger)lLeft;
+    p_stRect->y = (NSUInteger)lTop;
+    p_stRect->width = (NSUInteger)(lRight - lLeft);
+    p_stRect->height = (NSUInteger)(lBottom - lTop);
+    return 1;
+}
+
+/* a resident element's draw (mtl_hw.m), in the frame's order among the PC branch's */
+long __cdecl GLI_MTL_fn_bDrawHwElement(const GLI_tdstMTLElement *p_stElement, const GLI_tdstMTLElement *p_stEnd,
+                                       id<MTLBuffer> hData, NSUInteger ulDataOffset, long lCull, const float *a4_xClipWindow)
+{
+    MTLScissorRect stScissor;
+
+    if ( !fn_bGetClipRect(a4_xClipWindow, &stScissor) )
+    {
+        return 1;
+    }
+    fn_vCloseDraw();
+    fn_vOpenRendering();
+    if ( !fn_bApplyStates(C_ulKeyHw, nil) )
+    {
+        return 0;
+    }
+    fn_vSetCull(lCull == GLI_C_lHwCullNegative ? MTLCullModeBack : lCull == GLI_C_lHwCullPositive ? MTLCullModeFront : MTLCullModeNone);
+    fn_vSetScissor(stScissor);
+    [gs_hEncoder setVertexBuffer:hData offset:ulDataOffset atIndex:C_ulHwDataIndex];
+    [gs_hEncoder setVertexBuffer:p_stElement->hBuffer offset:p_stElement->ulVertexOffset atIndex:C_ulVertexIndex];
+    [gs_hEncoder setVertexBuffer:p_stEnd->hBuffer offset:p_stEnd->ulVertexOffset atIndex:C_ulEndVertexIndex];
+    [gs_hEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:p_stElement->ulNbIndices indexType:MTLIndexTypeUInt16
+                           indexBuffer:p_stElement->hBuffer indexBufferOffset:p_stElement->ulIndexOffset];
+    /* the next list is bound as a new draw */
+    gs_bStatesChanged = 1;
+#if defined(USE_PROFILER)
+    gs_lNbDraws++;
+    gs_lNbVertices += (long)p_stElement->ulNbIndices;
+#endif /* USE_PROFILER */
+    return 1;
+}
+
+/* everything recorded so far, to the card and drawn; an open frame stays open */
+void __cdecl GLI_MTL_fn_vFinishRecordedWork(void)
+{
+    long i;
+
+    if ( gs_hFreeFrames == NULL )
+    {
+        return;
+    }
+    if ( gs_hCommands != nil )
+    {
+        fn_vEndRendering();
+        @autoreleasepool
+        {
+            [gs_hCommands commit];
+            [gs_hCommands waitUntilCompleted];      /* and the frames before it: one queue */
+            [gs_hCommands release];
+            gs_hCommands = [[GLI_g_hMTLQueue commandBuffer] retain];
+        }
+        return;
+    }
+    for ( i = 0 ; i < C_lMTLNbFrames ; i++ )
+    {
+        dispatch_semaphore_wait(gs_hFreeFrames, DISPATCH_TIME_FOREVER);
+    }
+    for ( i = 0 ; i < C_lMTLNbFrames ; i++ )
+    {
+        dispatch_semaphore_signal(gs_hFreeFrames);
+    }
+}
+
 /* rows of the bitmap texture, copied in the frame's order (the rest of the texture is kept) */
 static long fn_bCopyBitmapRows(const unsigned int *p_ulRows, long lWidth, long lFirstRow, long lNbRows)
 {
     NSUInteger ulBytes = (NSUInteger)lWidth * (NSUInteger)lNbRows * 4;
     NSUInteger ulOffset;
     id<MTLBuffer> hBuffer;
-    unsigned char *p_ucData = fn_p_ucAllocFrameBytes(ulBytes, &hBuffer, &ulOffset);
+    unsigned char *p_ucData = GLI_MTL_fn_p_ucAllocFrameBytes(ulBytes, &hBuffer, &ulOffset);
 
     if ( p_ucData == NULL )
     {
@@ -926,7 +1090,7 @@ static void fn_vDrawBitmapQuad(long lLeft, long lTop, long lRight, long lBottom)
     float xR = (float)lRight + 0.5f, xB = (float)lBottom + 0.5f;
     long i;
 
-    p_ucData = fn_p_ucAllocFrameBytes(sizeof(a_stQuad), &hBuffer, &ulOffset);
+    p_ucData = GLI_MTL_fn_p_ucAllocFrameBytes(sizeof(a_stQuad), &hBuffer, &ulOffset);
     if ( p_ucData == NULL )
     {
         return;
@@ -970,7 +1134,7 @@ static void fn_vDrawBitmapQuad(long lLeft, long lTop, long lRight, long lBottom)
 void __cdecl GLI_MTL_fn_vDrawBitmap(const unsigned int *p_ulRGBA, long lWidth, long lHeight,
                                     long lLeft, long lTop, long lRight, long lBottom)
 {
-    if ( !fn_bBeginFrame() )
+    if ( !GLI_MTL_fn_bBeginFrame() )
     {
         return;
     }
@@ -993,7 +1157,7 @@ void __cdecl GLI_MTL_fn_vDrawBitmap(const unsigned int *p_ulRGBA, long lWidth, l
 long __cdecl GLI_MTL_fn_bDrawBitmapRows(const unsigned int *p_ulRows, long lWidth, long lHeight, long lFirstRow, long lNbRows,
                                         long lLeft, long lTop, long lRight, long lBottom)
 {
-    if ( !gs_bBitmapReady || gs_stBitmap.lWidth != lWidth || gs_stBitmap.lHeight != lHeight || !fn_bBeginFrame() )
+    if ( !gs_bBitmapReady || gs_stBitmap.lWidth != lWidth || gs_stBitmap.lHeight != lHeight || !GLI_MTL_fn_bBeginFrame() )
     {
         return 0;
     }

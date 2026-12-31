@@ -106,8 +106,8 @@ uploads the textures again.
 
 macOS only, `GliMTLvf.dll/`, built in with `R2_GLI_MTL` (`GLI_DllFile=GliMTL`), in the Vulkan driver's form, in
 Objective-C. The aim is the original's look, the same picture as OpenGL, on every Mac with Metal 2. Done: the whole
-picture from screen vertices (textures, blending, fog, bitmaps). Open: transform and lighting on the GPU, anisotropy,
-anti-aliasing and render scale, the choice in the menu. The shaders are the Vulkan driver's, translated when the game
+picture, with transform and lighting on the GPU (`mtl_hw.m`, as `vk_hw.c`). Open: anisotropy, anti-aliasing and
+render scale, the choice in the menu. The shaders are the Vulkan driver's, translated when the game
 is built (`glslc`, `spirv-cross`) and compiled when the renderer starts, so a build needs no Xcode.
 
 ## Modern renderer

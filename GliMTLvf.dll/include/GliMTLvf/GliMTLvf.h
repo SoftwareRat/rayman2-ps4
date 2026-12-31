@@ -72,6 +72,27 @@ long __cdecl GLI_MTL_fn_bDrawBitmapRows(const unsigned int *p_ulRows, long lWidt
 /* the frame presented (bSynchro: at the vertical blank; bLowLatency: returns once it is drawn) */
 void __cdecl GLI_MTL_fn_vPresentFrame(long bSynchro, long bLowLatency);
 
+/* a frame open to be recorded; 0: none can be */
+long __cdecl GLI_MTL_fn_bBeginFrame(void);
+unsigned char *__cdecl GLI_MTL_fn_p_ucAllocFrameBytes(NSUInteger ulBytes, id<MTLBuffer> *p_hBuffer, NSUInteger *p_ulOffset);
+void __cdecl GLI_MTL_fn_vFinishRecordedWork(void);
+
+/* ---- Hardware branch (mtl_hw.m) ---------------------------------------------------- */
+/* where a resident element's vertices (GliDX6vf/GLI_HwShared.h) and indices (16 bits) are */
+typedef struct GLI_tdstMTLElement_
+{
+    id<MTLBuffer>   hBuffer;
+    NSUInteger      ulVertexOffset, ulIndexOffset;
+    NSUInteger      ulNbIndices;
+} GLI_tdstMTLElement;
+/* p_stEnd: a morph's end element, for any other draw the element itself; hData: the draw's data */
+long __cdecl GLI_MTL_fn_bDrawHwElement(const GLI_tdstMTLElement *p_stElement, const GLI_tdstMTLElement *p_stEnd,
+                                       id<MTLBuffer> hData, NSUInteger ulDataOffset, long lCull, const float *a4_xClipWindow);
+/* the resident elements' summary to the log when elements were made since the last one */
+void __cdecl GLI_MTL_fn_vReportHwElements(void);
+/* every resident element's memory freed (the device closes) */
+void __cdecl GLI_MTL_fn_vCloseHwElements(void);
+
 /* ---- Textures (mtl_tex.m) ----------------------------------------------------------- */
 /* bytes R, G, B, A; what is recorded with one keeps it until it is drawn */
 long __cdecl GLI_fn_bCreateMTLTexture(GLI_tdstMTLTexture *p_stTexture, long lWidth, long lHeight, long lNbLevels);
@@ -91,6 +112,17 @@ void __cdecl GLI_MTL_DRV_vFlipDeviceWithSyncro(void);
 void __cdecl GLI_MTL_DRV_vClearDevice(int bZBuffer, int bColorBuffer, unsigned long ulColor);
 void __cdecl GLI_MTL_DRV_vDownLoadTextures(long bRestore, long lTextureMode, int bReloading);
 void __cdecl GLI_MTL_DRV_vUnLoadTextures(void);
+GLI_tdxHandleToHwElement __cdecl GLI_MTL_DRV_xLoadElementIndexedTriangles(const GLI_tdstHwElementDesc *p_stElement);
+void __cdecl GLI_MTL_DRV_vFreeElement(GLI_tdxHandleToHwElement hElement);
+void __cdecl GLI_MTL_DRV_vSetMaterial(long lIndex, const GLI_tdstHwMaterial *p_stMaterial);
+void __cdecl GLI_MTL_DRV_vFreeMaterials(void);
+void __cdecl GLI_MTL_DRV_vSetCamera(const GLI_tdstHwCamera *p_stCamera);
+void __cdecl GLI_MTL_DRV_vSetLights(long lNbLights, const GLI_tdstHwLight *d_stLight);
+void __cdecl GLI_MTL_DRV_vSetObjectMatrix(const GLI_tdstHwObject *p_stObject);
+void __cdecl GLI_MTL_DRV_vSetObjectLights(long lNbLights, const GLI_tdstHwObjectLight *d_stLight);
+long __cdecl GLI_MTL_DRV_xSendElementIndexedTriangles(GLI_tdxHandleToHwElement hElement, long lMaterial, const GLI_tdstHwDraw *p_stDraw);
+long __cdecl GLI_MTL_DRV_xSendElementMorphTriangles(GLI_tdxHandleToHwElement hStart, GLI_tdxHandleToHwElement hEnd,
+                                                    float xRatio, long lMaterial, const GLI_tdstHwDraw *p_stDraw);
 int __cdecl GLI_MTL_CreateOrResetDevice(HWND hwnd, LONG width, LONG height, LONG bpp);
 int __cdecl GLI_MTL_ReleaseDeviceObjects(int releaseDirectDraw);
 void __cdecl GLI_MTL_fn_vSetRenderState(DWORD ulState, DWORD ulValue);

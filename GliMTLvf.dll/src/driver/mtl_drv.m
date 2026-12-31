@@ -143,7 +143,6 @@ static const GLI_tdstDriverDevice GLI_gs_stDevice =
     .bDrawBitmapRows = GLI_MTL_fn_bDrawBitmapRows
 };
 
-/* no hardware branch yet: the engine sends screen vertices */
 const GLI_tdstDriver GLI_g_stDriverMTL =
 {
     .szDllFile = "GliMTL",
@@ -163,5 +162,15 @@ const GLI_tdstDriver GLI_g_stDriverMTL =
     .vClearDevice = GLI_MTL_DRV_vClearDevice,
     .vDownLoadTextures = GLI_MTL_DRV_vDownLoadTextures,
     .vUnLoadTextures = GLI_MTL_DRV_vUnLoadTextures,
-    GLI_M_SHAREDENTRYPOINTS
+    GLI_M_SHAREDENTRYPOINTS,
+    .xLoadElementIndexedTriangles = GLI_MTL_DRV_xLoadElementIndexedTriangles,
+    .vFreeElement = GLI_MTL_DRV_vFreeElement,
+    .vSetMaterial = GLI_MTL_DRV_vSetMaterial,
+    .vFreeMaterials = GLI_MTL_DRV_vFreeMaterials,
+    .vSetCamera = GLI_MTL_DRV_vSetCamera,
+    .vSetLights = GLI_MTL_DRV_vSetLights,
+    .vSetObjectMatrix = GLI_MTL_DRV_vSetObjectMatrix,
+    .vSetObjectLights = GLI_MTL_DRV_vSetObjectLights,
+    .xSendElementIndexedTriangles = GLI_MTL_DRV_xSendElementIndexedTriangles,
+    .xSendElementMorphTriangles = GLI_MTL_DRV_xSendElementMorphTriangles
 };
