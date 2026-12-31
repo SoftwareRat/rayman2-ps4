@@ -15,7 +15,7 @@ change when measurements say so. Latest release: v0.9.0 (2026-12-31).
 | v0.6 | Frame rate decoupled from game logic | **done** (2026-12-09) | v0.6.0 |
 | v1.0 | Windows (32- and 64-bit) and Linux | builds released; all play identically (2026-12-25) | v0.5.0, v0.7.0 |
 | cleanup | Code cleanup without new features: dead console and editor code, always-on options, DirectX 6 and the Windows sound backends; strict compiler warnings, one build description, the renderer switchable while the game runs | **done** (2026-12-25) | v0.7.0 |
-| later | macOS | builds from source, with OpenGL and Metal in the original's look (2026-12-31); a download, Apple silicon and Modern graphics open | |
+| later | macOS | builds from source, with OpenGL and Metal in the original's look, with Vulkan (MoltenVK) also Modern graphics (2026-12-31); a download and Modern graphics on Metal open | |
 | later | Advanced settings menu (now "Port Options"; replaces the website entry) | **done** (2026-11-29; its Dreamcast switch waits for the reading below) | v0.3.0 |
 | later | Port Options in pages: display, graphics, lighting, effects; with the renderer, Moving lights and Bloom | **done** (2026-12-25) | v0.8.0 |
 | later | Loading without stutter | music, saving, level changes and the start done (2026-12-26); a test on a slow machine open | v0.8.1 |
@@ -26,6 +26,8 @@ change when measurements say so. Latest release: v0.9.0 (2026-12-31).
 | later | Vulkan renderer: the original's look, transform and lighting on the GPU | **done** (2026-12-25) | v0.7.0 |
 | later | Original and modern apart: the lighting extras leave the original renderer | **done** (2026-12-28) | |
 | v0.9 | Modern renderer beside the original one: lights per pixel, shadows, materials, probes, effects | **done** (2026-12-31) | v0.9.0 |
+| later | HD textures: a texture pack beside the original's, switched during play | **done** (2026-12-31, by unbelievableflavour) | |
+| later | Grass for Modern graphics | **done** (2026-12-31, by unbelievableflavour) | |
 | later | Path traced renderer | open, after the modern renderer | |
 | later | Reading the Dreamcast level files | inventory done (2026-11-29), loading open | |
 
@@ -34,7 +36,7 @@ How the finished milestones were reached: [history/PLAN_full.md](history/PLAN_fu
 ## v1.0: desktop platforms
 Windows (32- and 64-bit) and Linux from one source. The regression run of the 32-bit Windows build is the
 one reference for all of them. macOS builds from source and plays identically (Intel Mac);
-a download comes later.
+Modern graphics there runs through MoltenVK, checked by its author on Apple silicon. A download comes later.
 
 ## Loading without stutter
 On slow machines the picture stops while something loads. A test that slows down file reads (12 ms for each

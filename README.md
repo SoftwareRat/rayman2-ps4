@@ -39,6 +39,8 @@ You need your own copy of the game. This repository contains no game data and no
 - Vulkan renderer: the original's look, transform and lighting on the GPU, released in v0.7.0
 - Original and modern apart: the lighting extras leave the original renderer
 - Modern renderer beside the original one: lights per pixel, shadows, materials, probes, effects, released in v0.9.0
+- HD textures: a texture pack beside the original's, switched during play
+- Grass for Modern graphics
 
 **New since v0.9.0** (in the next release):
 
@@ -53,7 +55,7 @@ You need your own copy of the game. This repository contains no game data and no
 **In progress:**
 
 - Windows (32- and 64-bit) and Linux: builds released; all play identically (2026-12-25)
-- macOS: builds from source, with OpenGL and Metal in the original's look (2026-12-31); a download, Apple silicon and Modern graphics open
+- macOS: builds from source, with OpenGL and Metal in the original's look, with Vulkan (MoltenVK) also Modern graphics (2026-12-31); a download and Modern graphics on Metal open
 - Loading without stutter: music, saving, level changes and the start done (2026-12-26); a test on a slow machine open
 - Reading the Dreamcast level files: inventory done (2026-11-29), loading open
 
