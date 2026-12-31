@@ -1,6 +1,5 @@
 #include <stdio.h>
 #include <string.h>
-#include <malloc.h>
 #include "GAM/GameEng.h"
 #include "MMG/Specif/PC_SNAReloc.h"
 #include "AI/Specif/PC_Procedur.h"

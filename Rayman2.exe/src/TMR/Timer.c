@@ -29,7 +29,7 @@ short       TMR_g_wErmOK = 0;
 
 void __cdecl fn_vAddTimerValues(stTimerCount* stOp1, stTimerCount* stOp2)
 {
-    u_long ulTmpValue;
+    unsigned long ulTmpValue;
 
     ulTmpValue = stOp1->m_ulLowPart + stOp2->m_ulLowPart;
     if ( ulTmpValue < stOp1->m_ulLowPart )

@@ -1,5 +1,4 @@
 #include "SPO/HieExt.h"
-#include <malloc.h>
 #include "GLI/light.h"
 #include "GLI/Specif/PC_Light.h"
 #include "GEO/Culling.h"

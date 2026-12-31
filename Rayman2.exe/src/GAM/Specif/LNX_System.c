@@ -1,7 +1,7 @@
 /*
  =======================================================================================
   Name        : LNX_System.c
-  Description : What the game needs from Linux (GAM/GAM_system.h)
+  Description : What the game needs from Linux and macOS (GAM/GAM_system.h)
  =======================================================================================
  */
 
@@ -12,7 +12,12 @@
 #include <utime.h>
 #include <dlfcn.h>        /* dladdr, REG_RIP: _GNU_SOURCE from the build (CMakeLists.txt) */
 #include <execinfo.h>
+#if defined(OSX)
+#include <pthread.h>
+#include <sys/ucontext.h>
+#else /* OSX */
 #include <ucontext.h>
+#endif /* OSX */
 #include <sys/stat.h>
 #include "cpa_std.h"
 #include "GAM/GAM_errlog.h"
@@ -160,6 +165,29 @@ void GAM_fn_vInitSystem(void)
 
 static int  gs_iCrashFile = -1;
 static char gs_a_cCrashStack[C_lCrashStackSize];   /* a stack overflow leaves none */
+#if defined(OSX)
+static void **gs_p_vCrashFrame = NULL;             /* the frame pointer at the crash */
+
+/* The return addresses above the crash. macOS' backtrace gives none on the handler's own stack;
+   its functions keep the frame pointer: each frame holds the caller's, then the return address */
+static int fn_iGetCrashFrames(void **a_p_vFrame, int iMaxFrames)
+{
+    char  *p_cTop = (char *)pthread_get_stackaddr_np(pthread_self());
+    char  *p_cBottom = p_cTop - pthread_get_stacksize_np(pthread_self());
+    void **p_vFrame = gs_p_vCrashFrame;
+    int    iNbFrames = 0;
+
+    while ( iNbFrames < iMaxFrames && (char *)p_vFrame >= p_cBottom && (char *)(p_vFrame + 2) <= p_cTop
+         && ((unsigned long)p_vFrame & 7) == 0 && p_vFrame[1] != NULL )
+    {
+        a_p_vFrame[iNbFrames++] = p_vFrame[1];
+        if ( (void **)p_vFrame[0] <= p_vFrame )
+            break;
+        p_vFrame = (void **)p_vFrame[0];
+    }
+    return iNbFrames;
+}
+#endif /* OSX */
 
 static const char *fn_szSignalName(int iSignal)
 {
@@ -228,7 +256,15 @@ static void fn_vWriteCrashStack(unsigned long ulFaultPC, int iNbSkipped)
     int     iFirst = -1;
     int     i;
 
-    iNbFrames = backtrace(a_p_vFrame, C_lNbCrashFrames + 8);
+#if defined(OSX)
+    if ( gs_p_vCrashFrame != NULL )
+    {
+        a_p_vFrame[0] = (void *)ulFaultPC;
+        iNbFrames = 1 + fn_iGetCrashFrames(a_p_vFrame + 1, C_lNbCrashFrames + 7);
+    }
+    else
+#endif /* OSX */
+        iNbFrames = backtrace(a_p_vFrame, C_lNbCrashFrames + 8);
     for ( i = 0 ; i < iNbFrames ; i++ )
     {
         if ( (unsigned long)a_p_vFrame[i] == ulFaultPC )
@@ -269,7 +305,14 @@ static void fn_vCrashHandler(int iSignal, siginfo_t *p_stInfo, void *p_vContext)
     ulLength = GAM_fn_ulAppendText(szLine, ulLength, " at ");
     ulLength = GAM_fn_ulAppendHex(szLine, ulLength, (unsigned long long)(unsigned long)p_stInfo->si_addr,
                               (int)(sizeof(void *) * 2));
-#if defined(__x86_64__)
+#if defined(OSX) && defined(__x86_64__)
+    ulPC = (unsigned long)((ucontext_t *)p_vContext)->uc_mcontext->__ss.__rip;
+    ulStack = (unsigned long)((ucontext_t *)p_vContext)->uc_mcontext->__ss.__rsp;
+    lError = (long)((ucontext_t *)p_vContext)->uc_mcontext->__es.__err;
+    gs_p_vCrashFrame = (void **)((ucontext_t *)p_vContext)->uc_mcontext->__ss.__rbp;
+#elif defined(OSX)
+    /* another processor: the line names the address only */
+#elif defined(__x86_64__)
     ulPC = (unsigned long)((ucontext_t *)p_vContext)->uc_mcontext.gregs[REG_RIP];
     ulStack = (unsigned long)((ucontext_t *)p_vContext)->uc_mcontext.gregs[REG_RSP];
     lError = (long)((ucontext_t *)p_vContext)->uc_mcontext.gregs[REG_ERR];
@@ -277,7 +320,7 @@ static void fn_vCrashHandler(int iSignal, siginfo_t *p_stInfo, void *p_vContext)
     ulPC = (unsigned long)((ucontext_t *)p_vContext)->uc_mcontext.gregs[REG_EIP];
     ulStack = (unsigned long)((ucontext_t *)p_vContext)->uc_mcontext.gregs[REG_ESP];
     lError = (long)((ucontext_t *)p_vContext)->uc_mcontext.gregs[REG_ERR];
-#endif /* __x86_64__ / __i386__ */
+#endif /* OSX / __x86_64__ / __i386__ */
     /* the page fault's error code: bit 4 an instruction fetch (a jump to an address holding
        no code), bit 1 a write; a signal sent by a process (kill) has none */
     if ( iSignal == SIGSEGV && p_stInfo->si_code > 0 && lError >= 0 )

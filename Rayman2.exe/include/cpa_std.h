@@ -8,6 +8,7 @@
 #include <windows.h>
 #include <direct.h>
 #include <io.h>
+#include <malloc.h>   /* _alloca */
 #include <sys/utime.h>
 /* the file calls take the engine's paths as they are (LDR/Specif/u_files.h) */
 /* path size of the shared structures */

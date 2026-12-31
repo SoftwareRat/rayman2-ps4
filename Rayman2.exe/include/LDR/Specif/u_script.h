@@ -67,6 +67,7 @@ extern void LDR_fn_vQuickSort( void *p_vBase, size_t ulNb, size_t ulSize, int (*
  * buffer may also be an argument (sprintf( p, "%s%02d", p, i ): undefined in
  * C, appends with the Microsoft C runtime) */
 extern int LDR_fn_iSprintf( char *szBuffer, const char *szFormat, ... );
+#undef sprintf     /* a macro in macOS' stdio.h */
 #define sprintf                     LDR_fn_iSprintf
 
 /*----------------------------------------------------------------------------

@@ -32,7 +32,7 @@ its own, not by conditions in the engine.
 
 | Macro | Set | Meaning |
 |---|---|---|
-| `WIN32`, `LINUX` | by target | only in the headers that choose between the two (`GAM/GAM_system.h`, ...) |
+| `WIN32`, `LINUX`, `OSX` | by target | Windows, Linux, macOS. The code asks for `WIN32`, everything else is its `#else`; `OSX` only where macOS differs from Linux |
 | `WIN64` | 64-bit Windows | beside `WIN32` |
 | `WIDE_POINTERS` | 64-bit targets | the original's data or allocator units hold a pointer |
 | `RAYMAN2_WIDE_LEVELS` | 64-bit always; 32-bit option | "64-bit data", below |
@@ -45,8 +45,8 @@ its own, not by conditions in the engine.
 A console adds its target macro and `GAMECONSOLE`, the original's name for the group.
 
 **Platform glue.** Shared code calls names the module owns, never a system API, and no name of a system
-API is redefined. What differs by system lives in `GAM/Specif/PC_System.c` and `LNX_System.c`, one file
-per system behind `GAM/GAM_system.h`; what SDL gives is called directly from the module's `sdl_*.c`. The
+API is redefined. What differs by system lives in `GAM/Specif/PC_System.c` and `LNX_System.c` (Linux and
+macOS) behind `GAM/GAM_system.h`; what SDL gives is called directly from the module's `sdl_*.c`. The
 headers `LDR/Specif/u_types.h`, `u_files.h` and `u_script.h` declare the types and C runtime functions
 the engine expects, on every system with the behaviour of the Microsoft C runtime (file names without
 regard to case, `rand`, `sprintf`, `qsort`).

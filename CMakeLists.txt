@@ -41,7 +41,7 @@ if(WIN32)
   # _CRT_SECURE_NO_WARNINGS: strcpy, sprintf, fopen, ... are the standard's; no *_s variants elsewhere
   target_compile_definitions(r2_common INTERFACE WIN32 _CRT_SECURE_NO_WARNINGS)
 else()
-  target_compile_definitions(r2_common INTERFACE LINUX)
+  target_compile_definitions(r2_common INTERFACE $<IF:$<BOOL:${APPLE}>,OSX,LINUX>)
   # the target prefix, first in every file, as the console projects of the original engine structure
   target_compile_options(r2_common INTERFACE -include ${CMAKE_SOURCE_DIR}/Rayman2.exe/include/Linux_Precomp.h)
 endif()
@@ -74,7 +74,7 @@ else()
     -Wno-missing-field-initializers -Wno-missing-braces -Wno-char-subscripts
     -Wno-misleading-indentation -Wno-unused-result -Wno-unused-but-set-variable
     $<$<C_COMPILER_ID:GNU>:-Wlogical-op -Wduplicated-cond -Wno-old-style-declaration -Wno-stringop-truncation>
-    $<$<C_COMPILER_ID:Clang>:-Wno-string-concatenation>)
+    $<$<C_COMPILER_ID:Clang,AppleClang>:-Wno-string-concatenation>)
 endif()
 
 # Profiler chronos (the PRF module; docs/PLAN.md Performance), sent to the Tracy profiler through its
