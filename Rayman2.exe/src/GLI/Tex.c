@@ -3,6 +3,7 @@
 #include "MTH/MTH3D.h"
 #include "GLI/Texture.h"
 #include "GLI/Specif/PC_Texture.h"
+#include "GLI/Specif/PC_TexPack.h"
 #include "FIL/FIL_Pub.h"
 #include "GLI/Specif/PC_Globals.h"
 #include "acp_opfi.h"
@@ -137,11 +138,13 @@ void __cdecl GLI_fn_vOpenBigFileTextures(char *p_szArchivePath)
 
         strcpy(p_szArchivePath, szOriginalPath);
     }
+    GLI_fn_vOpenTexturePack(p_szArchivePath);
 }
 
 /* 0x004251b0 */
 void __cdecl GLI_fn_vCloseBigFileTextures(void)
 {
+    GLI_fn_vCloseTexturePack();
     FIL_fn_vCloseConcatFile(&GLI_g_hConcatTexturesFile);  /* 0x00493590 */
 }
 
@@ -627,6 +630,28 @@ void __cdecl TEX_vMirrorY(uint32_t *pBuffer, int lHeight, int lWidth)
     }
 }
 
+/* The longest side of a picture. A larger one is not shown: blank texels (black or transparent) take its place. */
+#define GLI_C_ulMaxTextureSide 4096UL
+#define GLI_C_uwBlankSide      2
+
+static int fn_bIsTooLarge(unsigned long ulWidth, unsigned long ulHeight)
+{
+    return ulWidth > GLI_C_ulMaxTextureSide || ulHeight > GLI_C_ulMaxTextureSide;
+}
+
+/* In place of a picture that is too large. No warning is raised: the AI ends the game when it finds one
+   pending (M_AIAlloc). */
+static void fn_vLoadBlankPicture(struct GLI_tdstTexture_ *p_stTexture, FIL_tdstGF *p_stGF, uint32_t *pBuffer)
+{
+    unsigned char *p_ucBitMap = p_stGF->p_ucBitMap;
+    unsigned char *p_ucPalette = p_stGF->p_ucPalette;
+
+    FIL_fn_vFreeBMP(&p_ucBitMap);
+    FIL_fn_vFreeBMP(&p_ucPalette);
+    p_stTexture->uwRealWidth = p_stTexture->uwRealHeight = GLI_C_uwBlankSide;
+    memset(pBuffer, 0, GLI_C_uwBlankSide * GLI_C_uwBlankSide * sizeof(*pBuffer));
+}
+
 void __cdecl GLI_xLoadTextureTGA(struct GLI_tdstTexture_ *p_stTexture, char *p_szFileName, uint32_t *pBuffer)
 {
     uint32_t *p_ulDst, *p_ulEnd;
@@ -641,7 +666,12 @@ void __cdecl GLI_xLoadTextureTGA(struct GLI_tdstTexture_ *p_stTexture, char *p_s
     strcpy(szFile, p_szFileName);
     strcpy(strrchr(szFile, '.'), ".gf");
 
-    FIL_fn_vLoadGFFromConcatFileWithoutInvertPicture(GLI_g_hConcatTexturesFile, GLI_fn_szGetPathOfTexture(), szFile, &stGF);
+    FIL_fn_vLoadGFFromConcatFileWithoutInvertPicture(GLI_fn_hContainerOfPicture(GLI_g_hConcatTexturesFile, szFile), GLI_fn_szGetPathOfTexture(), szFile, &stGF);
+    if (fn_bIsTooLarge(stGF.stFileHeader.ulWidth, stGF.stFileHeader.ulHeight))
+    {
+        fn_vLoadBlankPicture(p_stTexture, &stGF, pBuffer);
+        return;
+    }
     if (stGF.stFileHeader.ucBpp != 0)
     {
         stGF.stFileHeader.ucBpp *= 8;
@@ -729,11 +759,16 @@ void __cdecl GLI_xLoadTextureBMP(struct GLI_tdstTexture_ *p_stTexture, char *p_s
 
     strcpy(szFile, p_szFileName);
     strcpy(strrchr(szFile, '.'), ".gf");
-    FIL_fn_vLoadGFFromConcatFileWithoutInvertPicture(GLI_g_hConcatTexturesFile, GLI_fn_szGetPathOfTexture(), szFile, &stGF);
+    FIL_fn_vLoadGFFromConcatFileWithoutInvertPicture(GLI_fn_hContainerOfPicture(GLI_g_hConcatTexturesFile, szFile), GLI_fn_szGetPathOfTexture(), szFile, &stGF);
     ucBpp = stGF.stFileHeader.ucBpp;
     ulWidth = stGF.stFileHeader.ulWidth;
     ulHeight = stGF.stFileHeader.ulHeight;
     p_ucBitMap = stGF.p_ucBitMap;
+    if (fn_bIsTooLarge(ulWidth, ulHeight))
+    {
+        fn_vLoadBlankPicture(p_stTexture, &stGF, pBuffer);
+        return;
+    }
     if (p_ucBitMap != NULL)
     {
         ucBpp *= 8;
@@ -920,13 +955,60 @@ void __cdecl TEX_fn_vComputeLODForAllTextures(void)
     } while (lIdx < 1024);
 }
 
+/* The level data holds the size of each original texture; a texture pack's pictures are larger. The
+   sizes come from the pictures themselves, so that they are neither halved to the original size nor
+   larger than the conversion buffer. */
+static void fn_vSyncTextureSizes(void)
+{
+    char             szFile[260];
+    char            *p_cDot;
+    GLI_tdstTexture *p_stTexture;
+    unsigned long    ulWidth, ulHeight;
+    long             lIdx;
+
+    for (lIdx = 0; lIdx < 1024; lIdx++)
+    {
+        p_stTexture = GLI_gs_aDEFTableOfTextureAlreadyRead[lIdx];
+        if (GLI_gs_aDEFTableOfTextureMemoryChannels[lIdx] == GLI_TEXIsUnallocated || p_stTexture == NULL)
+            continue;
+        if (!(p_stTexture->ulTextureCaps & (GLI_C_lTGATexture | GLI_C_lBMPTexture)))
+            continue;
+        strcpy(szFile, p_stTexture->szFileName);
+        p_cDot = strrchr(szFile, '.');
+        if (p_cDot == NULL)
+            continue;
+        strcpy(p_cDot, ".gf");
+        if (!FIL_fn_bGetGFSizeInConcatFile(GLI_fn_hContainerOfPicture(GLI_g_hConcatTexturesFile, szFile), szFile, &ulWidth, &ulHeight))
+            continue;
+        if (ulWidth == 0 || ulHeight == 0)
+            continue;
+        if (fn_bIsTooLarge(ulWidth, ulHeight))
+            ulWidth = ulHeight = GLI_C_uwBlankSide;
+        if (!(GLI_g_stCaps.ulTextureCaps & E_TEX_SupportMirror))
+        {
+            /* as GLI_xLoadTextureInTexelField doubles them */
+            if (p_stTexture->ucCyclingMode & (0x10 | GLI_C_lMirrorU))
+                ulWidth *= 2;
+            if (p_stTexture->ucCyclingMode & (0x10 | GLI_C_lMirrorV))
+                ulHeight *= 2;
+        }
+        if (p_stTexture->ulTextureCaps & GLI_C_lMAATexture)
+            ulHeight /= 2;
+        p_stTexture->uwRealWidth = (unsigned short)ulWidth;
+        p_stTexture->uwRealHeight = (unsigned short)ulHeight;
+    }
+}
+
 void __cdecl GLI_vComputeTextures(void)
 {
+    GLI_fn_vBeforeTexturesLoad();
+    fn_vSyncTextureSizes();
     GLI_vUnloadTexture();       /* 0x004269a0 */
     GLI_vUnCompressExistantTexture();
     TEX_lComputeCompression(); /* 0x0042d270 */
     TEX_fn_vComputeLODForAllTextures();        /* 0x00426940 */
     GLI_vDownLoadTexture(0);       /* 0x00426a00 */
+    GLI_fn_vAfterTexturesLoad();
 }
 
 /* 0x004269A0 */

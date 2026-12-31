@@ -16,6 +16,11 @@ not listed here.
   unbelievableflavour, #22).
 - **New: start straight in a level** (for developers): with `R2_START_LEVEL=Learn_10` in the environment the game goes there from the
   menu by itself. Such a game is not saved, and your saves stay as they are (unbelievableflavour, #18).
+- **Texture packs with larger textures work**: a `Textures.cnt` with larger pictures in the Data folder no longer crashes the game,
+  and its textures are shown at their full size.
+- **New: HD textures** (Port Options, Graphics; off by default): put a texture pack beside the original as `Data/TexturesHD.cnt` and
+  switch between the two while the game runs. Without that file the entry is greyed out. The game comes with no pack
+  (unbelievableflavour, #17).
 
 ## v0.9.0 (2026-12-31)
 

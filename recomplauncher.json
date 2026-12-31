@@ -166,6 +166,17 @@
       "when": { "Rayman2/ModernGraphics": "1" }
     },
     {
+      "id": "hdtextures",
+      "label": "HD Textures",
+      "group": "Graphics",
+      "help": "The textures of a pack you put beside the original's as Data/TexturesHD.cnt. Nothing changes without that file; the game comes with no pack.",
+      "choices": [
+        { "label": "On", "set": { "Rayman2/HdTextures": "1" } },
+        { "label": "Off", "set": { "Rayman2/HdTextures": "0" } }
+      ],
+      "defaults": { "Rayman2/HdTextures": "0" }
+    },
+    {
       "id": "anisotropy",
       "label": "Texture Filtering",
       "group": "Graphics",

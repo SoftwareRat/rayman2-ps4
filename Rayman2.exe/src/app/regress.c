@@ -29,6 +29,8 @@
  *     (GLI_fn_lRequestNewDisplayMode): the driver is closed and opened again;
  *   - R2_REGRESS_DRIVER="FRAME:NAME[,FRAME:NAME...]" changes to the renderer driver NAME (ubi.ini's
  *     GLI_DllFile: GliGL3, GliVK) at that frame of every level (GLI_fn_lRequestNewDriver);
+ *   - R2_REGRESS_HDTEXTURES="FRAME:VALUE[,FRAME:VALUE...]" sets Port Options' "HD textures" (0, 1) at that
+ *     frame of every level (GLI_fn_vSetHdTextures); ubi.ini is not written;
  *   - R2_REGRESS_SHOT=DIR writes the picture of the frames R2_REGRESS_SHOT_FRAMES="A,B,C-D,..." of
  *     every level (the menu's without a level) as DIR/LEVEL_FRAME.bmp, with several draws per step
  *     DIR/LEVEL_FRAME_DRAW.bmp (fn_vTakePicture). It needs R2_REGRESS_PRESENT=1;
@@ -71,6 +73,7 @@
 #include "GLI/Specif/PC_Globals.h"
 #include "GLI/Specif/InitRast.h"
 #include "GLI/Specif/GLI_Drivers.h"
+#include "GLI/Specif/PC_TexPack.h"
 #include "AI.h"
 #include "AI/AI_Struc.h"
 #include "AI/DsgMem.h"
@@ -124,6 +127,8 @@ static REGRESS_tdstScriptLine gs_a_stScript[REGRESS_C_ulMaxScriptLines];
 static int            gs_iNbScript;
 static struct { long lFrame; long lSlot; } gs_a_stMode[REGRESS_C_lMaxModes];   /* R2_REGRESS_MODE */
 static int            gs_iNbMode;
+static struct { long lFrame; long lValue; } gs_a_stHdTextures[REGRESS_C_lMaxModes];   /* R2_REGRESS_HDTEXTURES */
+static int            gs_iNbHdTextures;
 static struct { long lFrame; char szName[16]; } gs_a_stDriver[REGRESS_C_lMaxModes];  /* R2_REGRESS_DRIVER */
 static int            gs_iNbDriver;
 static char           gs_szShotFolder[REGRESS_C_lMaxPath];   /* R2_REGRESS_SHOT */
@@ -255,6 +260,21 @@ static void fn_vReadDrivers(void)
     }
 }
 
+/* R2_REGRESS_HDTEXTURES: FRAME:VALUE pairs separated by commas. */
+static void fn_vReadHdTextures(void)
+{
+    char  szList[REGRESS_C_lMaxPath];
+    char *szTok;
+    if (!fn_bEnv("R2_REGRESS_HDTEXTURES", szList, sizeof(szList))) {
+        return;
+    }
+    for (szTok = strtok(szList, ","); szTok != NULL && gs_iNbHdTextures < REGRESS_C_lMaxModes; szTok = strtok(NULL, ",")) {
+        if (sscanf(szTok, "%ld:%ld", &gs_a_stHdTextures[gs_iNbHdTextures].lFrame, &gs_a_stHdTextures[gs_iNbHdTextures].lValue) == 2) {
+            gs_iNbHdTextures++;
+        }
+    }
+}
+
 /* ---- pictures ----------------------------------------------------------------------------- */
 
 /* The draw the next flip shows: the flip comes at the start of a display frame and shows what the
@@ -362,6 +382,7 @@ int __cdecl REGRESS_fn_bActive(void)
     fn_vReadLevels();
     fn_vReadModes();
     fn_vReadDrivers();
+    fn_vReadHdTextures();
     fn_vReadShots();
     if (fn_bEnv("R2_REGRESS_SLOT", szBuf, sizeof(szBuf))) {
         gs_ulSlot = (unsigned long)atol(szBuf);
@@ -1016,13 +1037,18 @@ static void fn_vScenario(void)
     }
 }
 
-/* The display modes and drivers of R2_REGRESS_MODE and R2_REGRESS_DRIVER due at this frame of the level */
+/* What R2_REGRESS_MODE, R2_REGRESS_DRIVER and R2_REGRESS_HDTEXTURES ask for at this frame of the level */
 static void fn_vRequestMode(void)
 {
     int i;
     for (i = 0; gs_lLevelStart >= 0 && i < gs_iNbMode; i++) {
         if ((long)gs_ulFrame - gs_lLevelStart == gs_a_stMode[i].lFrame) {
             GLI_fn_lRequestNewDisplayMode(gs_a_stMode[i].lSlot);
+        }
+    }
+    for (i = 0; gs_lLevelStart >= 0 && i < gs_iNbHdTextures; i++) {
+        if ((long)gs_ulFrame - gs_lLevelStart == gs_a_stHdTextures[i].lFrame) {
+            GLI_fn_vSetHdTextures(gs_a_stHdTextures[i].lValue);
         }
     }
     for (i = 0; gs_lLevelStart >= 0 && i < gs_iNbDriver; i++) {
