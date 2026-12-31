@@ -18,7 +18,6 @@
 #include <string.h>
 
 /* SPIR-V of shaders/ (generated at build time, CMakeLists.txt) */
-#include "GliModern/GLM_ShadowShader.h"
 
 #define C_eShadowFormat     VK_FORMAT_D16_UNORM
 #define C_lTileSize         256         /* the edges are soft: more would not be seen */
@@ -142,18 +141,6 @@ const GLM_tdstShadow *GLM_fn_p_stStrongestShadowOf(const void *_hOwner)
     return p_stBest;
 }
 
-VkShaderModule GLM_fn_hCreateShadeShader(long _bFragment)
-{
-    VkShaderModuleCreateInfo stModule;
-    VkShaderModule hModule = VK_NULL_HANDLE;
-
-    memset(&stModule, 0, sizeof(stModule));
-    stModule.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    stModule.codeSize = _bFragment ? sizeof(GLM_gs_a_ulShadeFragment) : sizeof(GLM_gs_a_ulShadeVertex);
-    stModule.pCode = _bFragment ? GLM_gs_a_ulShadeFragment : GLM_gs_a_ulShadeVertex;
-    M_VK(CreateShaderModule)(GLI_g_hVKDevice, &stModule, NULL, &hModule);
-    return hModule;
-}
 
 VkSampler GLM_fn_hGetShadowSampler(void)
 {
@@ -661,28 +648,14 @@ void GLM_fn_vAddShadowDraw(uint32_t _ulShadows, const GLI_tdstVKElement *_p_stEl
 /*----------------------------------------------------------------------------------------*/
 long GLM_fn_bMakeShadows(VkDescriptorSetLayout _hSetLayout)
 {
-    static const VkDynamicState a2_eDynamic[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
-    static const VkVertexInputAttributeDescription a3_stAttribute[3] = {
-        { 0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0 }, { 2, 0, VK_FORMAT_R32G32_SFLOAT, 24 }, { 4, 1, VK_FORMAT_R32G32B32_SFLOAT, 0 } };
-    static const VkVertexInputBindingDescription a2_stBinding[2] = {
-        { 0, 52, VK_VERTEX_INPUT_RATE_VERTEX }, { 1, 52, VK_VERTEX_INPUT_RATE_VERTEX } };
+    static const GLM_tdstAttribute a3_stAttribute[3] = { { 0, 0, GLM_C_lType3Floats, 0 }, { 2, 0, GLM_C_lType2Floats, 24 }, { 4, 1, GLM_C_lType3Floats, 0 } };
     static const VkExtent2D stExtent = { C_lTileSize * C_lNbTileColumns, C_lTileSize * (C_lMaxShadows / C_lNbTileColumns) };
     static const VkPushConstantRange stPush = { VK_SHADER_STAGE_VERTEX_BIT, 0, 16 * sizeof(float) };
-    VkShaderModuleCreateInfo stModule;
     VkPipelineLayoutCreateInfo stLayout;
-    VkPipelineShaderStageCreateInfo a2_stStage[2];
-    VkPipelineVertexInputStateCreateInfo stVertexInput;
-    VkPipelineInputAssemblyStateCreateInfo stAssembly;
-    VkPipelineViewportStateCreateInfo stViewport;
-    VkPipelineRasterizationStateCreateInfo stRaster;
-    VkPipelineMultisampleStateCreateInfo stMultisample;
-    VkPipelineDepthStencilStateCreateInfo stDepth;
-    VkPipelineDynamicStateCreateInfo stDynamic;
-    VkPipelineRenderingCreateInfo stRendering;
-    VkGraphicsPipelineCreateInfo stInfo;
+    GLM_tdstPipelineDesc stDesc;
     VkSamplerCreateInfo stSampler;
     VkFormatProperties stFormat;
-    long bMade;
+    long i;
 
     if ( GLM_gs_a2_hShadowPipeline[1] != VK_NULL_HANDLE )
     {
@@ -711,77 +684,27 @@ long GLM_fn_bMakeShadows(VkDescriptorSetLayout _hSetLayout)
     stLayout.pSetLayouts = &_hSetLayout;
     stLayout.pushConstantRangeCount = 1;
     stLayout.pPushConstantRanges = &stPush;
-    memset(&stModule, 0, sizeof(stModule));
-    stModule.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    stModule.codeSize = sizeof(GLM_gs_a_ulShadowVertex);
-    stModule.pCode = GLM_gs_a_ulShadowVertex;
-    memset(a2_stStage, 0, sizeof(a2_stStage));
-    a2_stStage[0].sType = a2_stStage[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    a2_stStage[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
-    a2_stStage[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-    a2_stStage[0].pName = a2_stStage[1].pName = "main";
-    if ( M_VK(CreatePipelineLayout)(GLI_g_hVKDevice, &stLayout, NULL, &GLM_gs_hShadowLayout) != VK_SUCCESS
-         || M_VK(CreateShaderModule)(GLI_g_hVKDevice, &stModule, NULL, &a2_stStage[0].module) != VK_SUCCESS )
+    if ( M_VK(CreatePipelineLayout)(GLI_g_hVKDevice, &stLayout, NULL, &GLM_gs_hShadowLayout) != VK_SUCCESS )
     {
         return 0;
     }
-    stModule.codeSize = sizeof(GLM_gs_a_ulShadowFragment);
-    stModule.pCode = GLM_gs_a_ulShadowFragment;
-    if ( M_VK(CreateShaderModule)(GLI_g_hVKDevice, &stModule, NULL, &a2_stStage[1].module) != VK_SUCCESS )
+    for ( i = 0 ; i < 2 ; i++ )
     {
-        M_VK(DestroyShaderModule)(GLI_g_hVKDevice, a2_stStage[0].module, NULL);
-        return 0;
+        GLM_fn_vInitPipeline(&stDesc, GLM_C_lShaderShadowVertex, i == 0 ? GLM_C_lNoShader : GLM_C_lShaderShadowFragment, GLM_gs_hShadowLayout);
+        stDesc.d_stAttribute = a3_stAttribute;
+        stDesc.lNbAttributes = 3;
+        stDesc.a2_ulStride[0] = stDesc.a2_ulStride[1] = GLM_C_ulElementSize;
+        stDesc.lNbColors = 0;
+        stDesc.eDepthFormat = C_eShadowFormat;
+        stDesc.bDepthTest = stDesc.bDepthWrite = 1;
+        stDesc.lDepth = GLM_C_lDepthLess;       /* no side is left out: many parts are open */
+        GLM_gs_a2_hShadowPipeline[i] = GLM_fn_hMakePipeline(&stDesc);
+        if ( GLM_gs_a2_hShadowPipeline[i] == VK_NULL_HANDLE )
+        {
+            return 0;
+        }
     }
-    memset(&stVertexInput, 0, sizeof(stVertexInput));
-    stVertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    stVertexInput.vertexBindingDescriptionCount = 2;
-    stVertexInput.pVertexBindingDescriptions = a2_stBinding;
-    stVertexInput.vertexAttributeDescriptionCount = 3;
-    stVertexInput.pVertexAttributeDescriptions = a3_stAttribute;
-    memset(&stAssembly, 0, sizeof(stAssembly));
-    stAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    stAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-    memset(&stViewport, 0, sizeof(stViewport));
-    stViewport.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    stViewport.viewportCount = stViewport.scissorCount = 1;
-    memset(&stRaster, 0, sizeof(stRaster));
-    stRaster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    stRaster.polygonMode = VK_POLYGON_MODE_FILL;
-    stRaster.cullMode = VK_CULL_MODE_NONE;      /* many parts are open */
-    stRaster.lineWidth = 1.0f;
-    memset(&stMultisample, 0, sizeof(stMultisample));
-    stMultisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    stMultisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-    memset(&stDepth, 0, sizeof(stDepth));
-    stDepth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    stDepth.depthTestEnable = stDepth.depthWriteEnable = VK_TRUE;
-    stDepth.depthCompareOp = VK_COMPARE_OP_LESS;
-    memset(&stDynamic, 0, sizeof(stDynamic));
-    stDynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    stDynamic.dynamicStateCount = 2;
-    stDynamic.pDynamicStates = a2_eDynamic;
-    memset(&stRendering, 0, sizeof(stRendering));
-    stRendering.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
-    stRendering.depthAttachmentFormat = C_eShadowFormat;
-    memset(&stInfo, 0, sizeof(stInfo));
-    stInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    stInfo.pNext = &stRendering;
-    stInfo.stageCount = 1;
-    stInfo.pStages = a2_stStage;
-    stInfo.pVertexInputState = &stVertexInput;
-    stInfo.pInputAssemblyState = &stAssembly;
-    stInfo.pViewportState = &stViewport;
-    stInfo.pRasterizationState = &stRaster;
-    stInfo.pMultisampleState = &stMultisample;
-    stInfo.pDepthStencilState = &stDepth;
-    stInfo.pDynamicState = &stDynamic;
-    stInfo.layout = GLM_gs_hShadowLayout;
-    bMade = M_VK(CreateGraphicsPipelines)(GLI_g_hVKDevice, VK_NULL_HANDLE, 1, &stInfo, NULL, &GLM_gs_a2_hShadowPipeline[0]) == VK_SUCCESS;
-    stInfo.stageCount = 2;
-    bMade = bMade && M_VK(CreateGraphicsPipelines)(GLI_g_hVKDevice, VK_NULL_HANDLE, 1, &stInfo, NULL, &GLM_gs_a2_hShadowPipeline[1]) == VK_SUCCESS;
-    M_VK(DestroyShaderModule)(GLI_g_hVKDevice, a2_stStage[0].module, NULL);
-    M_VK(DestroyShaderModule)(GLI_g_hVKDevice, a2_stStage[1].module, NULL);
-    return bMade;
+    return 1;
 }
 
 void GLM_fn_vRecordShadows(VkCommandBuffer _hCommands, VkDescriptorSet _hSet)

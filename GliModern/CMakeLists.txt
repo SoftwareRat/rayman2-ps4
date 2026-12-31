@@ -4,6 +4,7 @@ set(R2_GLM_SOURCES
   src/GLM_frame.c
   src/GLM_bloom.c
   src/GLM_bounce.c
+  src/GLM_devVK.c
   src/GLM_glow.c
   src/GLM_grass.c
   src/GLM_motion.c

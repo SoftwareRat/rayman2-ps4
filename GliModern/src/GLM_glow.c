@@ -18,7 +18,6 @@
 #include <math.h>
 #include <string.h>
 
-#include "GliModern/GLM_GlowShader.h"
 
 #define C_xCell         5.0f        /* of the grid */
 #define C_lMaxCorners   1024
@@ -682,83 +681,14 @@ uint32_t GLM_fn_ulGlowsOn(const float *_a4_xSphere)
 /*----------------------------------------------------------------------------------------*/
 static long GLM_fn_bMakeGlowPipeline(VkPipelineLayout _hLayout)
 {
-    static const VkDynamicState a2_eDynamic[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
-    static const VkFormat a2_eFormat[2] = { C_eGlowFormat, C_eGlowWayFormat };
-    VkShaderModuleCreateInfo stModule;
-    VkPipelineShaderStageCreateInfo a2_stStage[2];
-    VkPipelineVertexInputStateCreateInfo stVertexInput;
-    VkPipelineInputAssemblyStateCreateInfo stAssembly;
-    VkPipelineViewportStateCreateInfo stViewport;
-    VkPipelineRasterizationStateCreateInfo stRaster;
-    VkPipelineMultisampleStateCreateInfo stMultisample;
-    VkPipelineColorBlendAttachmentState a2_stBlend[2];
-    VkPipelineColorBlendStateCreateInfo stBlend;
-    VkPipelineDynamicStateCreateInfo stDynamic;
-    VkPipelineRenderingCreateInfo stRendering;
-    VkGraphicsPipelineCreateInfo stInfo;
-    long bMade;
+    GLM_tdstPipelineDesc stDesc;
 
-    memset(a2_stStage, 0, sizeof(a2_stStage));
-    memset(&stModule, 0, sizeof(stModule));
-    stModule.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    stModule.codeSize = sizeof(GLM_gs_a_ulGlowVertex);
-    stModule.pCode = GLM_gs_a_ulGlowVertex;
-    bMade = M_VK(CreateShaderModule)(GLI_g_hVKDevice, &stModule, NULL, &a2_stStage[0].module) == VK_SUCCESS;
-    stModule.codeSize = sizeof(GLM_gs_a_ulGlowFragment);
-    stModule.pCode = GLM_gs_a_ulGlowFragment;
-    bMade = M_VK(CreateShaderModule)(GLI_g_hVKDevice, &stModule, NULL, &a2_stStage[1].module) == VK_SUCCESS && bMade;
-    a2_stStage[0].sType = a2_stStage[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    a2_stStage[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
-    a2_stStage[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-    a2_stStage[0].pName = a2_stStage[1].pName = "main";
-    memset(&stVertexInput, 0, sizeof(stVertexInput));
-    stVertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    memset(&stAssembly, 0, sizeof(stAssembly));
-    stAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    stAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-    memset(&stViewport, 0, sizeof(stViewport));
-    stViewport.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    stViewport.viewportCount = stViewport.scissorCount = 1;
-    memset(&stRaster, 0, sizeof(stRaster));
-    stRaster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    stRaster.polygonMode = VK_POLYGON_MODE_FILL;
-    stRaster.cullMode = VK_CULL_MODE_NONE;
-    stRaster.lineWidth = 1.0f;
-    memset(&stMultisample, 0, sizeof(stMultisample));
-    stMultisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    stMultisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-    memset(a2_stBlend, 0, sizeof(a2_stBlend));
-    a2_stBlend[0].colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-    a2_stBlend[1] = a2_stBlend[0];
-    memset(&stBlend, 0, sizeof(stBlend));
-    stBlend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    stBlend.attachmentCount = 2;
-    stBlend.pAttachments = a2_stBlend;
-    memset(&stDynamic, 0, sizeof(stDynamic));
-    stDynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    stDynamic.dynamicStateCount = 2;
-    stDynamic.pDynamicStates = a2_eDynamic;
-    memset(&stRendering, 0, sizeof(stRendering));
-    stRendering.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
-    stRendering.colorAttachmentCount = 2;
-    stRendering.pColorAttachmentFormats = a2_eFormat;
-    memset(&stInfo, 0, sizeof(stInfo));
-    stInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    stInfo.pNext = &stRendering;
-    stInfo.stageCount = 2;
-    stInfo.pStages = a2_stStage;
-    stInfo.pVertexInputState = &stVertexInput;
-    stInfo.pInputAssemblyState = &stAssembly;
-    stInfo.pViewportState = &stViewport;
-    stInfo.pRasterizationState = &stRaster;
-    stInfo.pMultisampleState = &stMultisample;
-    stInfo.pColorBlendState = &stBlend;
-    stInfo.pDynamicState = &stDynamic;
-    stInfo.layout = _hLayout;
-    bMade = bMade && M_VK(CreateGraphicsPipelines)(GLI_g_hVKDevice, VK_NULL_HANDLE, 1, &stInfo, NULL, &GLM_gs_hGlowPipeline) == VK_SUCCESS;
-    M_VK(DestroyShaderModule)(GLI_g_hVKDevice, a2_stStage[0].module, NULL);
-    M_VK(DestroyShaderModule)(GLI_g_hVKDevice, a2_stStage[1].module, NULL);
-    return bMade;
+    GLM_fn_vInitPipeline(&stDesc, GLM_C_lShaderGlowVertex, GLM_C_lShaderGlowFragment, _hLayout);
+    stDesc.lNbColors = 2;
+    stDesc.a2_eColorFormat[0] = C_eGlowFormat;
+    stDesc.a2_eColorFormat[1] = C_eGlowWayFormat;
+    GLM_gs_hGlowPipeline = GLM_fn_hMakePipeline(&stDesc);
+    return GLM_gs_hGlowPipeline != VK_NULL_HANDLE;
 }
 
 /* the grid's two images, their sampler and the pass's pipeline */

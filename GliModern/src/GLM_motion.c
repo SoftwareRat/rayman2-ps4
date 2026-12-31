@@ -17,7 +17,6 @@
 #include <string.h>
 
 /* SPIR-V of shaders/ (generated at build time, CMakeLists.txt) */
-#include "GliModern/GLM_MotionShader.h"
 
 #define C_eMotionFormat     VK_FORMAT_R16G16B16A16_SFLOAT
 #define C_lMaxMoved         2048
@@ -87,130 +86,45 @@ long GLM_fn_bIsLastWanted(const GLI_tdstVKHandOver *_p_stFrame)
 /*----------------------------------------------------------------------------------------*/
 /* What is made on the device                                                              */
 /*----------------------------------------------------------------------------------------*/
-static VkShaderModule GLM_fn_hCreateMotionShader(const uint32_t *_p_ulCode, size_t _ulSize)
-{
-    VkShaderModuleCreateInfo stInfo;
-    VkShaderModule hModule = VK_NULL_HANDLE;
 
-    memset(&stInfo, 0, sizeof(stInfo));
-    stInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    stInfo.codeSize = _ulSize;
-    stInfo.pCode = _p_ulCode;
-    M_VK(CreateShaderModule)(GLI_g_hVKDevice, &stInfo, NULL, &hModule);
-    return hModule;
-}
-
+/* the whole picture as the camera moved, then what moved by itself, then the triangles with a scrolled texture, which only mark it */
 static long GLM_fn_bMakeMotionPipelines(VkPipelineLayout _hLayout, VkFormat _eDepthFormat)
 {
-    static const VkDynamicState a3_eDynamic[3] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_CULL_MODE };
-    static const VkVertexInputAttributeDescription a2_stAttribute[2] = { { 0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0 }, { 4, 1, VK_FORMAT_R32G32B32_SFLOAT, 0 } };
-    static const VkVertexInputBindingDescription a2_stBinding[2] = { { 0, 52, VK_VERTEX_INPUT_RATE_VERTEX }, { 1, 52, VK_VERTEX_INPUT_RATE_VERTEX } };
+    static const GLM_tdstAttribute a2_stAttribute[2] = { { 0, 0, GLM_C_lType3Floats, 0 }, { 4, 1, GLM_C_lType3Floats, 0 } };
     /* GLM_scene.c's GLM_tdstCorner */
-    static const VkVertexInputAttributeDescription a2_stCornerAttribute[2] = { { 0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0 }, { 6, 0, VK_FORMAT_R32_UINT, 36 } };
-    static const VkVertexInputBindingDescription stCornerBinding = { 0, GLM_C_ulCornerSize, VK_VERTEX_INPUT_RATE_VERTEX };
-    static const VkColorComponentFlags a3_ulWritten[3] = { VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
-                                                           VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT, VK_COLOR_COMPONENT_B_BIT };
-    static const VkFormat eFormat = C_eMotionFormat;
-    VkShaderModule a6_hShader[6];
-    VkPipelineShaderStageCreateInfo a2_stStage[2];
-    VkPipelineVertexInputStateCreateInfo stVertexInput;
-    VkPipelineInputAssemblyStateCreateInfo stAssembly;
-    VkPipelineViewportStateCreateInfo stViewport;
-    VkPipelineRasterizationStateCreateInfo stRaster;
-    VkPipelineMultisampleStateCreateInfo stMultisample;
-    VkPipelineDepthStencilStateCreateInfo stDepth;
-    VkPipelineColorBlendAttachmentState stBlendAttachment;
-    VkPipelineColorBlendStateCreateInfo stBlend;
-    VkPipelineDynamicStateCreateInfo stDynamic;
-    VkPipelineRenderingCreateInfo stRendering;
-    VkGraphicsPipelineCreateInfo stInfo;
-    long i, bMade = 1;
+    static const GLM_tdstAttribute a2_stCornerAttribute[2] = { { 0, 0, GLM_C_lType3Floats, 0 }, { 6, 0, GLM_C_lTypeWord, 36 } };
+    static const uint32_t a3_ulWritten[3] = { GLM_C_ulChannelsAll, 7u, 4u };
+    long i;
 
-    if ( GLM_gs_a3_hMotionPipeline[2] != VK_NULL_HANDLE )
+    for ( i = 0 ; i < 3 ; i++ )
     {
-        return 1;
-    }
-    a6_hShader[0] = GLM_fn_hCreateMotionShader(GLM_gs_a_ulStillVertex, sizeof(GLM_gs_a_ulStillVertex));
-    a6_hShader[1] = GLM_fn_hCreateMotionShader(GLM_gs_a_ulStillFragment, sizeof(GLM_gs_a_ulStillFragment));
-    a6_hShader[2] = GLM_fn_hCreateMotionShader(GLM_gs_a_ulMovedVertex, sizeof(GLM_gs_a_ulMovedVertex));
-    a6_hShader[3] = GLM_fn_hCreateMotionShader(GLM_gs_a_ulMovedFragment, sizeof(GLM_gs_a_ulMovedFragment));
-    a6_hShader[4] = GLM_fn_hCreateMotionShader(GLM_gs_a_ulRestlessVertex, sizeof(GLM_gs_a_ulRestlessVertex));
-    a6_hShader[5] = GLM_fn_hCreateMotionShader(GLM_gs_a_ulRestlessFragment, sizeof(GLM_gs_a_ulRestlessFragment));
-    memset(a2_stStage, 0, sizeof(a2_stStage));
-    a2_stStage[0].sType = a2_stStage[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    a2_stStage[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
-    a2_stStage[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-    a2_stStage[0].pName = a2_stStage[1].pName = "main";
-    memset(&stVertexInput, 0, sizeof(stVertexInput));
-    stVertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    stVertexInput.pVertexBindingDescriptions = a2_stBinding;
-    stVertexInput.pVertexAttributeDescriptions = a2_stAttribute;
-    memset(&stAssembly, 0, sizeof(stAssembly));
-    stAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    stAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-    memset(&stViewport, 0, sizeof(stViewport));
-    stViewport.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    stViewport.viewportCount = stViewport.scissorCount = 1;
-    memset(&stRaster, 0, sizeof(stRaster));
-    stRaster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    stRaster.polygonMode = VK_POLYGON_MODE_FILL;
-    stRaster.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
-    stRaster.lineWidth = 1.0f;
-    memset(&stMultisample, 0, sizeof(stMultisample));
-    stMultisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    stMultisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-    memset(&stDepth, 0, sizeof(stDepth));
-    stDepth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    memset(&stBlendAttachment, 0, sizeof(stBlendAttachment));
-    memset(&stBlend, 0, sizeof(stBlend));
-    stBlend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    stBlend.attachmentCount = 1;
-    stBlend.pAttachments = &stBlendAttachment;
-    memset(&stDynamic, 0, sizeof(stDynamic));
-    stDynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    stDynamic.dynamicStateCount = 3;
-    stDynamic.pDynamicStates = a3_eDynamic;
-    memset(&stRendering, 0, sizeof(stRendering));
-    stRendering.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
-    stRendering.colorAttachmentCount = 1;
-    stRendering.pColorAttachmentFormats = &eFormat;
-    stRendering.depthAttachmentFormat = _eDepthFormat;
-    memset(&stInfo, 0, sizeof(stInfo));
-    stInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    stInfo.pNext = &stRendering;
-    stInfo.stageCount = 2;
-    stInfo.pStages = a2_stStage;
-    stInfo.pVertexInputState = &stVertexInput;
-    stInfo.pInputAssemblyState = &stAssembly;
-    stInfo.pViewportState = &stViewport;
-    stInfo.pRasterizationState = &stRaster;
-    stInfo.pMultisampleState = &stMultisample;
-    stInfo.pDepthStencilState = &stDepth;
-    stInfo.pColorBlendState = &stBlend;
-    stInfo.pDynamicState = &stDynamic;
-    stInfo.layout = _hLayout;
-    for ( i = 0 ; i < 3 && bMade ; i++ )
-    {
-        a2_stStage[0].module = a6_hShader[2 * i];
-        a2_stStage[1].module = a6_hShader[2 * i + 1];
-        stVertexInput.vertexBindingDescriptionCount = stVertexInput.vertexAttributeDescriptionCount = i == 0 ? 0 : 2;
-        stBlendAttachment.colorWriteMask = a3_ulWritten[i];
-        stDepth.depthTestEnable = i == 0 ? VK_FALSE : VK_TRUE;
-        stDepth.depthCompareOp = i == 1 ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_GREATER_OR_EQUAL;     /* the scene's own pixels, holes in a texture too */
-        if ( i == 2 )
+        GLM_tdstPipelineDesc stDesc;
+
+        if ( GLM_gs_a3_hMotionPipeline[i] != VK_NULL_HANDLE )
         {
-            stVertexInput.vertexBindingDescriptionCount = 1;
-            stVertexInput.pVertexBindingDescriptions = &stCornerBinding;
-            stVertexInput.pVertexAttributeDescriptions = a2_stCornerAttribute;
+            continue;
         }
-        bMade = a2_stStage[0].module != VK_NULL_HANDLE && a2_stStage[1].module != VK_NULL_HANDLE
-                && M_VK(CreateGraphicsPipelines)(GLI_g_hVKDevice, VK_NULL_HANDLE, 1, &stInfo, NULL, &GLM_gs_a3_hMotionPipeline[i]) == VK_SUCCESS;
+        GLM_fn_vInitPipeline(&stDesc, GLM_C_lShaderStillVertex + 2 * i, GLM_C_lShaderStillFragment + 2 * i, _hLayout);
+        stDesc.a2_eColorFormat[0] = C_eMotionFormat;
+        stDesc.eDepthFormat = _eDepthFormat;
+        stDesc.ulChannels = a3_ulWritten[i];
+        stDesc.ulSets = GLM_C_ulSetsCull;
+        stDesc.bDepthTest = i != 0;
+        stDesc.lDepth = i == 1 ? GLM_C_lDepthSame : GLM_C_lDepthNearer;     /* the scene's own pixels, holes in a texture too */
+        if ( i != 0 )
+        {
+            stDesc.d_stAttribute = i == 1 ? a2_stAttribute : a2_stCornerAttribute;
+            stDesc.lNbAttributes = 2;
+            stDesc.a2_ulStride[0] = i == 1 ? GLM_C_ulElementSize : GLM_C_ulCornerSize;
+            stDesc.a2_ulStride[1] = i == 1 ? GLM_C_ulElementSize : 0;
+        }
+        GLM_gs_a3_hMotionPipeline[i] = GLM_fn_hMakePipeline(&stDesc);
+        if ( GLM_gs_a3_hMotionPipeline[i] == VK_NULL_HANDLE )
+        {
+            return 0;
+        }
     }
-    for ( i = 0 ; i < 6 ; i++ )
-    {
-        M_VK(DestroyShaderModule)(GLI_g_hVKDevice, a6_hShader[i], NULL);
-    }
-    return bMade;
+    return 1;
 }
 
 long GLM_fn_bMakeMotion(const GLI_tdstVKHandOver *_p_stFrame, VkPipelineLayout _hLayout, VkFormat _eColorFormat, VkFormat _eDepthFormat)

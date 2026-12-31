@@ -5,7 +5,7 @@
   GLM_priv.h : between the modern renderer's files
  ----------------------------------------------------------------------------------------
  */
-#include "GliVKvf/GliVKvf.h"
+#include "GLM_dev.h"
 
 struct GLD_tdstViewportAttributes_;
 struct SCT_tdstScene_;
@@ -103,7 +103,6 @@ void GLM_fn_vRecordShadows(VkCommandBuffer _hCommands, VkDescriptorSet _hSet);
 long GLM_fn_lGetNbShadows(void);
 const VkRect2D *GLM_fn_p_stGetShadowPart(long _lShadow);
 const GLM_tdstShadow *GLM_fn_p_stGetShadow(long _lShadow);
-VkShaderModule GLM_fn_hCreateShadeShader(long _bFragment);
 void GLM_fn_vCloseShadows(void);
 
 /* the actor's shadow that takes the most light, NULL: it has none */

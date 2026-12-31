@@ -24,7 +24,6 @@
 #include <string.h>
 
 /* SPIR-V of shaders/ (generated at build time, CMakeLists.txt) */
-#include "GliModern/GLM_GrassShader.h"
 
 #define C_xDensity      26.0f       /* clumps a square unit before any is left out */
 #define C_lMaxClumps    1500000     /* 48 MB */
@@ -1527,113 +1526,32 @@ void GLM_fn_vCloseGrass(void)
     GLM_gs_lNbGrassDraws = 0;
 }
 
-static VkShaderModule GLM_fn_hCreateGrassShader(const uint32_t *_p_ulCode, size_t _ulSize)
-{
-    VkShaderModuleCreateInfo stModule;
-    VkShaderModule hModule = VK_NULL_HANDLE;
-
-    memset(&stModule, 0, sizeof(stModule));
-    stModule.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    stModule.codeSize = _ulSize;
-    stModule.pCode = _p_ulCode;
-    M_VK(CreateShaderModule)(GLI_g_hVKDevice, &stModule, NULL, &hModule);
-    return hModule;
-}
 
 static long GLM_fn_bMakeGrassPipeline(VkPipelineLayout _hLayout, VkFormat _eColorFormat, VkFormat _eDepthFormat, VkSampleCountFlagBits _eSamples)
 {
-    static const VkDynamicState a2_eDynamic[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
-    static const VkVertexInputBindingDescription stBinding = { 0, sizeof(GLM_tdstClump), VK_VERTEX_INPUT_RATE_INSTANCE };
-    static const VkVertexInputAttributeDescription a5_stAttribute[5] = {
-        { 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 0 }, { 1, 0, VK_FORMAT_R8G8B8A8_SNORM, offsetof(GLM_tdstClump, ulNormal) },
-        { 2, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(GLM_tdstClump, ulColor) }, { 3, 0, VK_FORMAT_R32_UINT, offsetof(GLM_tdstClump, ulSeed) },
-        { 4, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(GLM_tdstClump, ulLight) } };
-    VkPipelineShaderStageCreateInfo a2_stStage[2];
-    VkPipelineVertexInputStateCreateInfo stVertexInput;
-    VkPipelineInputAssemblyStateCreateInfo stAssembly;
-    VkPipelineViewportStateCreateInfo stViewport;
-    VkPipelineRasterizationStateCreateInfo stRaster;
-    VkPipelineMultisampleStateCreateInfo stMultisample;
-    VkPipelineDepthStencilStateCreateInfo stDepth;
-    VkPipelineColorBlendAttachmentState stBlendAttachment;
-    VkPipelineColorBlendStateCreateInfo stBlend;
-    VkPipelineDynamicStateCreateInfo stDynamic;
-    VkPipelineRenderingCreateInfo stRendering;
-    VkGraphicsPipelineCreateInfo stInfo;
-    long bMade;
+    static const GLM_tdstAttribute a5_stAttribute[5] = {
+        { 0, 0, GLM_C_lType4Floats, 0 }, { 1, 0, GLM_C_lType4SignedBytes, offsetof(GLM_tdstClump, ulNormal) },
+        { 2, 0, GLM_C_lType4Bytes, offsetof(GLM_tdstClump, ulColor) }, { 3, 0, GLM_C_lTypeWord, offsetof(GLM_tdstClump, ulSeed) },
+        { 4, 0, GLM_C_lType4Bytes, offsetof(GLM_tdstClump, ulLight) } };
+    GLM_tdstPipelineDesc stDesc;
 
     if ( GLM_gs_hGrassPipeline != VK_NULL_HANDLE && GLM_gs_eGrassSamples == _eSamples )
     {
         return 1;
     }
     M_VK(DestroyPipeline)(GLI_g_hVKDevice, GLM_gs_hGrassPipeline, NULL);
-    GLM_gs_hGrassPipeline = VK_NULL_HANDLE;
     GLM_gs_eGrassSamples = _eSamples;
-    memset(a2_stStage, 0, sizeof(a2_stStage));
-    a2_stStage[0].sType = a2_stStage[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    a2_stStage[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
-    a2_stStage[0].module = GLM_fn_hCreateGrassShader(GLM_gs_a_ulGrassVertex, sizeof(GLM_gs_a_ulGrassVertex));
-    a2_stStage[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-    a2_stStage[1].module = GLM_fn_hCreateGrassShader(GLM_gs_a_ulGrassFragment, sizeof(GLM_gs_a_ulGrassFragment));
-    a2_stStage[0].pName = a2_stStage[1].pName = "main";
-    memset(&stVertexInput, 0, sizeof(stVertexInput));
-    stVertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    stVertexInput.vertexBindingDescriptionCount = 1;
-    stVertexInput.pVertexBindingDescriptions = &stBinding;
-    stVertexInput.vertexAttributeDescriptionCount = 5;
-    stVertexInput.pVertexAttributeDescriptions = a5_stAttribute;
-    memset(&stAssembly, 0, sizeof(stAssembly));
-    stAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    stAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-    memset(&stViewport, 0, sizeof(stViewport));
-    stViewport.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    stViewport.viewportCount = stViewport.scissorCount = 1;
-    memset(&stRaster, 0, sizeof(stRaster));
-    stRaster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    stRaster.polygonMode = VK_POLYGON_MODE_FILL;
-    stRaster.cullMode = VK_CULL_MODE_NONE;
-    stRaster.lineWidth = 1.0f;
-    memset(&stMultisample, 0, sizeof(stMultisample));
-    stMultisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    stMultisample.rasterizationSamples = _eSamples;
-    memset(&stDepth, 0, sizeof(stDepth));
-    stDepth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    stDepth.depthTestEnable = stDepth.depthWriteEnable = VK_TRUE;
-    stDepth.depthCompareOp = VK_COMPARE_OP_GREATER_OR_EQUAL;
-    memset(&stBlendAttachment, 0, sizeof(stBlendAttachment));
-    stBlendAttachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-    memset(&stBlend, 0, sizeof(stBlend));
-    stBlend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    stBlend.attachmentCount = 1;
-    stBlend.pAttachments = &stBlendAttachment;
-    memset(&stDynamic, 0, sizeof(stDynamic));
-    stDynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    stDynamic.dynamicStateCount = 2;
-    stDynamic.pDynamicStates = a2_eDynamic;
-    memset(&stRendering, 0, sizeof(stRendering));
-    stRendering.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
-    stRendering.colorAttachmentCount = 1;
-    stRendering.pColorAttachmentFormats = &_eColorFormat;
-    stRendering.depthAttachmentFormat = _eDepthFormat;
-    memset(&stInfo, 0, sizeof(stInfo));
-    stInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    stInfo.pNext = &stRendering;
-    stInfo.stageCount = 2;
-    stInfo.pStages = a2_stStage;
-    stInfo.pVertexInputState = &stVertexInput;
-    stInfo.pInputAssemblyState = &stAssembly;
-    stInfo.pViewportState = &stViewport;
-    stInfo.pRasterizationState = &stRaster;
-    stInfo.pMultisampleState = &stMultisample;
-    stInfo.pDepthStencilState = &stDepth;
-    stInfo.pColorBlendState = &stBlend;
-    stInfo.pDynamicState = &stDynamic;
-    stInfo.layout = _hLayout;
-    bMade = a2_stStage[0].module != VK_NULL_HANDLE && a2_stStage[1].module != VK_NULL_HANDLE
-            && M_VK(CreateGraphicsPipelines)(GLI_g_hVKDevice, VK_NULL_HANDLE, 1, &stInfo, NULL, &GLM_gs_hGrassPipeline) == VK_SUCCESS;
-    M_VK(DestroyShaderModule)(GLI_g_hVKDevice, a2_stStage[0].module, NULL);
-    M_VK(DestroyShaderModule)(GLI_g_hVKDevice, a2_stStage[1].module, NULL);
-    return bMade;
+    GLM_fn_vInitPipeline(&stDesc, GLM_C_lShaderGrassVertex, GLM_C_lShaderGrassFragment, _hLayout);
+    stDesc.d_stAttribute = a5_stAttribute;
+    stDesc.lNbAttributes = 5;
+    stDesc.a2_ulStride[0] = sizeof(GLM_tdstClump);
+    stDesc.bPerInstance = 1;
+    stDesc.a2_eColorFormat[0] = _eColorFormat;
+    stDesc.eDepthFormat = _eDepthFormat;
+    stDesc.eSamples = _eSamples;
+    stDesc.bDepthTest = stDesc.bDepthWrite = 1;
+    GLM_gs_hGrassPipeline = GLM_fn_hMakePipeline(&stDesc);
+    return GLM_gs_hGrassPipeline != VK_NULL_HANDLE;
 }
 
 /* a near blade's three triangles, for each blade of a clump: the corners they share are worked out once */

@@ -27,8 +27,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* SPIR-V of shaders/ (generated at build time, CMakeLists.txt) */
-#include "GliModern/GLM_Shaders.h"
 
 #define C_eSceneColorFormat     VK_FORMAT_B10G11R11_UFLOAT_PACK32  /* 16-bit float costs an MX130 0.35 ms a frame more, an Intel UHD 0.15 */
 #define C_eSceneDepthFormat     VK_FORMAT_D32_SFLOAT
@@ -233,6 +231,7 @@ void GLM_fn_vCloseScene(void)
     GLM_fn_vCloseGrass();
     GLM_fn_vClosePasses();
     GLM_fn_vDropPipelines();
+    GLM_fn_vPipelinesMade();
     for ( i = 0 ; i < C_lVKNbFrames ; i++ )
     {
         M_VK(DestroyBuffer)(GLI_g_hVKDevice, GLM_gs_a_stFrame[i].hBuffer, NULL);
@@ -248,18 +247,6 @@ void GLM_fn_vCloseScene(void)
     GLM_gs_bFailed = 0;
 }
 
-static VkShaderModule GLM_fn_hCreateShader(const uint32_t *p_ulCode, size_t ulSize)
-{
-    VkShaderModuleCreateInfo stInfo;
-    VkShaderModule hModule = VK_NULL_HANDLE;
-
-    memset(&stInfo, 0, sizeof(stInfo));
-    stInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    stInfo.codeSize = ulSize;
-    stInfo.pCode = p_ulCode;
-    M_VK(CreateShaderModule)(GLI_g_hVKDevice, &stInfo, NULL, &hModule);
-    return hModule;
-}
 
 /* the set of each frame in flight: its buffer, the samplers, every texture, the shadow map and the glows */
 static long GLM_fn_bMakeSets(void)
@@ -537,41 +524,15 @@ static long GLM_fn_bMakeImages(const GLI_tdstVKHandOver *_p_stFrame)
 /* the pipelines; made again when the target's format or samples change (the driver waited then) */
 static long GLM_fn_bMakePipelines(const GLI_tdstVKHandOver *_p_stFrame)
 {
-    static const VkDynamicState a_eDynamic[] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_CULL_MODE,
-                                                 VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE, VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE };
     /* a resident element's vertex: position, normal, UV, the point's index; a morph's end */
-    static const VkVertexInputAttributeDescription a_stAttribute[7] = {
-        { 0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0 },  { 1, 0, VK_FORMAT_R32G32B32_SFLOAT, 12 }, { 2, 0, VK_FORMAT_R32G32_SFLOAT, 24 },
-        { 3, 0, VK_FORMAT_R32_UINT, 48 },         { 4, 1, VK_FORMAT_R32G32B32_SFLOAT, 0 },  { 5, 1, VK_FORMAT_R32G32B32_SFLOAT, 12 },
-        { 6, 0, VK_FORMAT_R32_UINT, 48 } };     /* not read */
+    static const GLM_tdstAttribute a7_stAttribute[7] = {
+        { 0, 0, GLM_C_lType3Floats, 0 }, { 1, 0, GLM_C_lType3Floats, 12 }, { 2, 0, GLM_C_lType2Floats, 24 }, { 3, 0, GLM_C_lTypeWord, 48 },
+        { 4, 1, GLM_C_lType3Floats, 0 }, { 5, 1, GLM_C_lType3Floats, 12 }, { 6, 0, GLM_C_lTypeWord, 48 } };     /* the last one is not read */
     /* GLM_tdstCorner */
-    static const VkVertexInputAttributeDescription a_stCornerAttribute[7] = {
-        { 0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0 },  { 1, 0, VK_FORMAT_R32G32B32_SFLOAT, 12 }, { 2, 0, VK_FORMAT_R32G32_SFLOAT, 24 },
-        { 3, 0, VK_FORMAT_R32_UINT, 32 },         { 4, 0, VK_FORMAT_R32G32B32_SFLOAT, 0 },  { 5, 0, VK_FORMAT_R32G32B32_SFLOAT, 12 },
-        { 6, 0, VK_FORMAT_R32_UINT, 36 } };
-    static const VkFormat eColorFormat = C_eSceneColorFormat;
-    static const VkVertexInputBindingDescription stCornerBinding = { 0, sizeof(GLM_tdstCorner), VK_VERTEX_INPUT_RATE_VERTEX };
-    static const VkVertexInputBindingDescription a_stBinding[2] = {
-        { 0, 52, VK_VERTEX_INPUT_RATE_VERTEX }, { 1, 52, VK_VERTEX_INPUT_RATE_VERTEX } };
-    static const VkSpecializationMapEntry a6_stEntry[6] = { { 0, 0, sizeof(VkBool32) }, { 1, sizeof(VkBool32), sizeof(VkBool32) },
-                                                           { 2, 2 * sizeof(VkBool32), sizeof(VkBool32) }, { 3, 3 * sizeof(VkBool32), sizeof(VkBool32) },
-                                                           { 4, 4 * sizeof(VkBool32), sizeof(VkBool32) }, { 5, 5 * sizeof(VkBool32), sizeof(VkBool32) } };
-    VkBool32 a6_bKind[6];       /* cut out, blended, glow, the cut's edge as samples, the limit, relief */
-    VkSpecializationInfo stSpecialization;
-    VkPipelineShaderStageCreateInfo a_stStage[2];
-    VkPipelineVertexInputStateCreateInfo stVertexInput;
-    VkPipelineInputAssemblyStateCreateInfo stAssembly;
-    VkPipelineViewportStateCreateInfo stViewport;
-    VkPipelineRasterizationStateCreateInfo stRaster;
-    VkPipelineMultisampleStateCreateInfo stMultisample;
-    VkPipelineDepthStencilStateCreateInfo stDepth;
-    VkPipelineColorBlendAttachmentState stBlendAttachment;
-    VkPipelineColorBlendStateCreateInfo stBlend;
-    VkPipelineDynamicStateCreateInfo stDynamic;
-    VkPipelineRenderingCreateInfo stRendering;
-    VkGraphicsPipelineCreateInfo stInfo;
-    VkShaderModule a2_hScene[2], a2_hShade[2];      /* the vertex shader, the fragment shader */
-    long i, bMade = 1, bRelief = GLI_fn_xGetVKReliefScale() > 0.0f;
+    static const GLM_tdstAttribute a7_stCornerAttribute[7] = {
+        { 0, 0, GLM_C_lType3Floats, 0 }, { 1, 0, GLM_C_lType3Floats, 12 }, { 2, 0, GLM_C_lType2Floats, 24 }, { 3, 0, GLM_C_lTypeWord, 32 },
+        { 4, 0, GLM_C_lType3Floats, 0 }, { 5, 0, GLM_C_lType3Floats, 12 }, { 6, 0, GLM_C_lTypeWord, 36 } };
+    long i, bRelief = GLI_fn_xGetVKReliefScale() > 0.0f;
 
     if ( GLM_gs_a_hPipeline[C_lNbPipelines - 1] != VK_NULL_HANDLE && GLM_gs_eSamples == _p_stFrame->eSamples
          && (!bRelief || GLM_gs_a_hPipeline[C_lRelief] != VK_NULL_HANDLE) )
@@ -584,117 +545,42 @@ static long GLM_fn_bMakePipelines(const GLI_tdstVKHandOver *_p_stFrame)
     }
     GLM_fn_vDropPipelines();
     GLM_gs_eSamples = _p_stFrame->eSamples;
-    memset(&stSpecialization, 0, sizeof(stSpecialization));
-    stSpecialization.mapEntryCount = 6;
-    stSpecialization.pMapEntries = a6_stEntry;
-    stSpecialization.dataSize = sizeof(a6_bKind);
-    stSpecialization.pData = a6_bKind;
-    memset(a_stStage, 0, sizeof(a_stStage));
-    a_stStage[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    a_stStage[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
-    a2_hScene[0] = GLM_fn_hCreateShader(GLM_gs_a_ulSceneVertex, sizeof(GLM_gs_a_ulSceneVertex));
-    a_stStage[0].pName = "main";
-    a_stStage[0].pSpecializationInfo = &stSpecialization;
-    a_stStage[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    a_stStage[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-    a2_hScene[1] = GLM_fn_hCreateShader(GLM_gs_a_ulSceneFragment, sizeof(GLM_gs_a_ulSceneFragment));
-    a2_hShade[0] = GLM_fn_hCreateShadeShader(0);
-    a2_hShade[1] = GLM_fn_hCreateShadeShader(1);
-    a_stStage[1].pName = "main";
-    a_stStage[1].pSpecializationInfo = &stSpecialization;
-    memset(&stVertexInput, 0, sizeof(stVertexInput));
-    stVertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    stVertexInput.vertexBindingDescriptionCount = 2;
-    stVertexInput.pVertexBindingDescriptions = a_stBinding;
-    stVertexInput.vertexAttributeDescriptionCount = 7;
-    stVertexInput.pVertexAttributeDescriptions = a_stAttribute;
-    memset(&stAssembly, 0, sizeof(stAssembly));
-    stAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    stAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-    memset(&stViewport, 0, sizeof(stViewport));
-    stViewport.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    stViewport.viewportCount = 1;
-    stViewport.scissorCount = 1;
-    memset(&stRaster, 0, sizeof(stRaster));
-    stRaster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    stRaster.polygonMode = VK_POLYGON_MODE_FILL;
-    stRaster.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;   /* as the driver's (vk_draw.c) */
-    stRaster.lineWidth = 1.0f;
-    memset(&stMultisample, 0, sizeof(stMultisample));
-    stMultisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    stMultisample.rasterizationSamples = _p_stFrame->eSamples;
-    memset(&stDepth, 0, sizeof(stDepth));
-    stDepth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    memset(&stBlendAttachment, 0, sizeof(stBlendAttachment));   /* alpha stays 1; without it some devices read the pixel first */
-    stBlendAttachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-    memset(&stBlend, 0, sizeof(stBlend));
-    stBlend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    stBlend.attachmentCount = 1;
-    stBlend.pAttachments = &stBlendAttachment;
-    memset(&stDynamic, 0, sizeof(stDynamic));
-    stDynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    stDynamic.dynamicStateCount = 5;
-    stDynamic.pDynamicStates = a_eDynamic;
-    memset(&stRendering, 0, sizeof(stRendering));
-    stRendering.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
-    stRendering.colorAttachmentCount = 1;
-    stRendering.pColorAttachmentFormats = &eColorFormat;
-    stRendering.depthAttachmentFormat = C_eSceneDepthFormat;
-    memset(&stInfo, 0, sizeof(stInfo));
-    stInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    stInfo.pNext = &stRendering;
-    stInfo.stageCount = 2;
-    stInfo.pStages = a_stStage;
-    stInfo.pVertexInputState = &stVertexInput;
-    stInfo.pInputAssemblyState = &stAssembly;
-    stInfo.pViewportState = &stViewport;
-    stInfo.pRasterizationState = &stRaster;
-    stInfo.pMultisampleState = &stMultisample;
-    stInfo.pDepthStencilState = &stDepth;
-    stInfo.pColorBlendState = &stBlend;
-    stInfo.pDynamicState = &stDynamic;
-    stInfo.layout = GLM_gs_hLayout;
-    for ( i = 0 ; i < C_lNbPipelines && bMade ; i++ )
+    for ( i = 0 ; i < C_lNbPipelines ; i++ )
     {
+        long bCorners = i >= C_lBlended, bCutOut = i < C_lShade && (i & C_lCutOut) != 0;
+        GLM_tdstPipelineDesc stDesc;
+
         if ( i < C_lShade && (i & C_lRelief) && !bRelief )
         {
             continue;
         }
-        a6_bKind[0] = i < C_lShade && (i & C_lCutOut) ? VK_TRUE : VK_FALSE;
-        a6_bKind[1] = i >= C_lBlended ? VK_TRUE : VK_FALSE;
-        a6_bKind[2] = i >= C_lShade || (i & C_lGlow) ? VK_TRUE : VK_FALSE;
-        a6_bKind[3] = a6_bKind[0] && _p_stFrame->eSamples != VK_SAMPLE_COUNT_1_BIT ? VK_TRUE : VK_FALSE;
-        a6_bKind[4] = i == C_lLimit ? VK_TRUE : VK_FALSE;
-        a6_bKind[5] = i < C_lShade && (i & C_lRelief) ? VK_TRUE : VK_FALSE;
-        stMultisample.alphaToCoverageEnable = a6_bKind[3];     /* nothing reads the scene's alpha */
-        a_stStage[0].module = i == C_lShade ? a2_hShade[0] : a2_hScene[0];
-        a_stStage[1].module = i == C_lShade ? a2_hShade[1] : a2_hScene[1];
-        stDepth.depthCompareOp = i == C_lShade ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_GREATER_OR_EQUAL;
-        if ( i == C_lShade )
+        GLM_fn_vInitPipeline(&stDesc, i == C_lShade ? GLM_C_lShaderShadeVertex : GLM_C_lShaderSceneVertex,
+                             i == C_lShade ? GLM_C_lShaderShadeFragment : GLM_C_lShaderSceneFragment, GLM_gs_hLayout);
+        stDesc.lNbConstants = 6;
+        stDesc.a6_ulConstant[0] = bCutOut != 0;
+        stDesc.a6_ulConstant[1] = bCorners != 0;
+        stDesc.a6_ulConstant[2] = i >= C_lShade || (i & C_lGlow);
+        stDesc.a6_ulConstant[3] = bCutOut && _p_stFrame->eSamples != VK_SAMPLE_COUNT_1_BIT;     /* the cut's edge as samples */
+        stDesc.a6_ulConstant[4] = i == C_lLimit;
+        stDesc.a6_ulConstant[5] = i < C_lShade && (i & C_lRelief);
+        stDesc.bCoverage = stDesc.a6_ulConstant[3] != 0;        /* nothing reads the scene's alpha */
+        stDesc.d_stAttribute = bCorners ? a7_stCornerAttribute : a7_stAttribute;
+        stDesc.lNbAttributes = 7;
+        stDesc.a2_ulStride[0] = bCorners ? sizeof(GLM_tdstCorner) : GLM_C_ulElementSize;
+        stDesc.a2_ulStride[1] = bCorners ? 0 : GLM_C_ulElementSize;
+        stDesc.a2_eColorFormat[0] = C_eSceneColorFormat;
+        stDesc.eDepthFormat = C_eSceneDepthFormat;
+        stDesc.eSamples = _p_stFrame->eSamples;
+        stDesc.lMix = i < C_lShade || i == C_lSky ? GLM_C_lMixNone : i == C_lShade ? GLM_C_lMixTimes : i == C_lLimit ? GLM_C_lMixLeast : GLM_C_lMixOver;
+        stDesc.lDepth = i == C_lShade ? GLM_C_lDepthSame : GLM_C_lDepthNearer;
+        stDesc.ulSets = GLM_C_ulSetsCull | GLM_C_ulSetsDepth;
+        GLM_gs_a_hPipeline[i] = GLM_fn_hMakePipeline(&stDesc);
+        if ( GLM_gs_a_hPipeline[i] == VK_NULL_HANDLE )
         {
-            stBlendAttachment.blendEnable = VK_TRUE;        /* the picture times the shader's colour */
-            stBlendAttachment.srcColorBlendFactor = stBlendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
-            stBlendAttachment.dstColorBlendFactor = stBlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_SRC_COLOR;
+            return 0;
         }
-        if ( i >= C_lBlended )
-        {
-            stVertexInput.vertexBindingDescriptionCount = 1;
-            stVertexInput.pVertexBindingDescriptions = &stCornerBinding;
-            stVertexInput.pVertexAttributeDescriptions = a_stCornerAttribute;
-            stBlendAttachment.blendEnable = i != C_lSky ? VK_TRUE : VK_FALSE;   /* the shader's colour has its alpha in it */
-            stBlendAttachment.srcColorBlendFactor = stBlendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-            stBlendAttachment.dstColorBlendFactor = stBlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-            stBlendAttachment.colorBlendOp = stBlendAttachment.alphaBlendOp = i == C_lLimit ? VK_BLEND_OP_MIN : VK_BLEND_OP_ADD;
-        }
-        bMade = a_stStage[0].module != VK_NULL_HANDLE && a_stStage[1].module != VK_NULL_HANDLE
-                && M_VK(CreateGraphicsPipelines)(GLI_g_hVKDevice, VK_NULL_HANDLE, 1, &stInfo, NULL, &GLM_gs_a_hPipeline[i]) == VK_SUCCESS;
     }
-    for ( i = 0 ; i < 2 ; i++ )
-    {
-        M_VK(DestroyShaderModule)(GLI_g_hVKDevice, a2_hScene[i], NULL);
-        M_VK(DestroyShaderModule)(GLI_g_hVKDevice, a2_hShade[i], NULL);
-    }
-    return bMade;
+    return 1;
 }
 
 /*----------------------------------------------------------------------------------------*/
@@ -2227,6 +2113,7 @@ long GLM_fn_bMakeScene(const GLI_tdstVKHandOver *_p_stFrame)
         GLM_fn_vWriteShadowMap();
     }
     GLM_fn_vMakeGrass(GLM_gs_hLayout, C_eSceneColorFormat, C_eSceneDepthFormat, _p_stFrame->eSamples);
+    GLM_fn_vPipelinesMade();
     return 1;
 }
 
