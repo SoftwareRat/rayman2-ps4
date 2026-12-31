@@ -173,7 +173,7 @@ def sound_off():
     run.py makes it for a build with modules of its own; run.py turns it back), and only the
     sandbox's link of the file is replaced, never the install's file."""
     box = os.path.join(run.BOX, "DLL")
-    if os.path.isjunction(box) or os.path.islink(box):
+    if run.is_junction(box) or os.path.islink(box):
         target = os.path.realpath(box)
         if os.path.islink(box):
             os.remove(box)                      # Linux symlink: unlinked, as rmdir refuses it

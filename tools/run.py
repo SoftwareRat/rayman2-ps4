@@ -63,6 +63,10 @@ def game_dir():
     return os.path.dirname(path)
 
 
+def is_junction(path):
+    return WINDOWS and os.path.isjunction(path)        # Python 3.12; elsewhere the links are symbolic
+
+
 def junction(link, target):
     if os.path.lexists(link):
         return
@@ -139,7 +143,7 @@ def build_dll_folder(exe, game):
     build's copied over them. Libraries beside the exe (SDL3.dll) are copied beside the sandbox's."""
     box, gdll = os.path.join(BOX, "DLL"), os.path.join(game, "DLL")
     own = os.path.join(os.path.dirname(exe), "DLL")
-    if os.path.isjunction(box) or os.path.islink(box):
+    if is_junction(box) or os.path.islink(box):
         is_link = True
     else:
         is_link = False
