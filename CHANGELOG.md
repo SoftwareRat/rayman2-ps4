@@ -9,6 +9,7 @@ not listed here.
 - **macOS, built from source**: the game runs on the Mac with OpenGL or with a Metal renderer of its own. Both show the original
   look; anisotropy, render scale and anti-aliasing need Metal. Choose it in Port Options, Graphics. Options and saves are in
   `~/Library/Application Support/UbiSoft/Rayman 2`. There is no download yet: [BUILDING.md](BUILDING.md). Checked on an Intel Mac.
+  Built with the Vulkan renderer it also has Modern graphics, through MoltenVK (unbelievableflavour, #20; checked on Apple silicon).
 - **Vulkan: clean edges with a render scale over 100 %**: the picture no longer has a line of the background's colour along its
   left and top edge, on Intel graphics also along the right and bottom one (BUGS 64).
 - **Fixed: a possible crash with very many see-through triangles** on the screen in the original renderer (BUGS 65; found and fixed by

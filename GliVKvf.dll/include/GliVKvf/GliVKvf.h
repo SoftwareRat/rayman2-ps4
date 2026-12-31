@@ -125,6 +125,7 @@
     GLI_M_VKF(CmdCopyImage)                             \
     GLI_M_VKF(CmdCopyImageToBuffer)                     \
     GLI_M_VKF(CmdBlitImage)                             \
+    GLI_M_VKF(CmdResolveImage)                          \
     GLI_M_VKF(CmdCopyBuffer)                            \
     GLI_M_VKF(CreateQueryPool)                          \
     GLI_M_VKF(DestroyQueryPool)                         \
