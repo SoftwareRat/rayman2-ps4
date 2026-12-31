@@ -110,7 +110,8 @@ picture, with transform and lighting on the GPU (`mtl_hw.m`, as `vk_hw.c`); anis
 as the Vulkan driver's (a sample count the card lacks becomes the next higher one it has); the Graphics page of Port
 Options, with Metal where other builds have Vulkan. The shaders are the Vulkan driver's, translated when the game is
 built (`glslc`, `spirv-cross`) and compiled when the renderer starts, so a build needs no Xcode. OpenGL stays the
-default.
+default. A frame on an Intel Iris Pro (1680 x 1050, three levels) takes 3.2 to 3.7 ms with Metal and 3.2 to 3.6 with
+OpenGL, both held up by the card; of the processor 1.0 to 1.1 ms against 1.2 to 1.4.
 
 ## Modern renderer
 

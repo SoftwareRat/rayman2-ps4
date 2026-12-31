@@ -28,12 +28,18 @@
     {
       "name": "linux-i686", "displayName": "Linux, 32-bit x86", "inherits": "linux",
       "toolchainFile": "${sourceDir}/tools/linux-i686.cmake"
+    },
+    {
+      "name": "macos", "displayName": "macOS, this machine's processor", "inherits": "base",
+      "generator": "Ninja",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" }
     }
   ],
   "buildPresets": [
     { "name": "windows-x64", "configurePreset": "windows-x64", "configuration": "Release" },
     { "name": "windows-x86", "configurePreset": "windows-x86", "configuration": "Release" },
     { "name": "linux", "configurePreset": "linux" },
-    { "name": "linux-i686", "configurePreset": "linux-i686" }
+    { "name": "linux-i686", "configurePreset": "linux-i686" },
+    { "name": "macos", "configurePreset": "macos" }
   ]
 }

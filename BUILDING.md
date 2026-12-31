@@ -39,6 +39,20 @@ program with the game folder named in `RAYMAN2_GAME_DIR`; without it the game as
 Packages: `tools/linux/package.sh VERSION BUILD_DIR OUT_DIR deb appimage` makes the `.deb` and the
 AppImage, `tools/linux/PKGBUILD` the Arch package.
 
+## macOS
+
+Apple's command line tools (`xcode-select --install`; Xcode is not needed), CMake 3.24, Ninja and SDL3, for the
+Metal renderer also `glslc` (shaderc) and `spirv-cross`. In Homebrew they are called `cmake ninja sdl3 shaderc spirv-cross`.
+
+```
+cmake --preset macos -DR2_GLI_MTL=ON
+cmake --build --preset macos
+```
+
+Start the program from a terminal with the game folder named in `RAYMAN2_GAME_DIR`; without it the game asks once.
+OpenGL is the default; Metal is in Port Options, Graphics. Without `-DR2_GLI_MTL=ON` only OpenGL is built in. There is
+no app bundle and no download yet. Checked on an Intel Mac with macOS 26, not on Apple silicon.
+
 ## Options
 
 Add them to the first line, e.g. `cmake --preset windows-x64 -DR2_GLI_VK=ON`. The list is in

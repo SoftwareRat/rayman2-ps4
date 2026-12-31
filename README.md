@@ -42,15 +42,17 @@ You need your own copy of the game. This repository contains no game data and no
 
 **New since v0.9.0** (in the next release):
 
+- macOS, built from source
 - Vulkan: clean edges with a render scale over 100 %
 
 **In progress:**
 
 - Windows (32- and 64-bit) and Linux: builds released; all play identically (2026-12-25)
+- macOS: builds from source, with OpenGL and Metal in the original's look (2026-12-31); a download, Apple silicon and Modern graphics open
 - Loading without stutter: music, saving, level changes and the start done (2026-12-26); a test on a slow machine open
 - Reading the Dreamcast level files: inventory done (2026-11-29), loading open
 
-**Planned:** macOS; Homebrew ports (PSP, Wii U, the first Xbox); Path traced renderer.
+**Planned:** Homebrew ports (PSP, Wii U, the first Xbox); Path traced renderer.
 
 Every change is measured with a regression harness (fixed input, engine state hashed every frame,
 compared against a baseline).
@@ -86,7 +88,7 @@ On a 64-bit system take the 64-bit file: it needs no 32-bit libraries.
   (`Rayman2.exe`, `SDL3.dll`; up to v0.6.3 also `DLL/GliGL3vf.dll`) into the game folder. Needs the Visual C++
   2015-2022 redistributable (x64 for `win64`, x86 for `win32`). The renderers
   are part of the exe.
-- **Renderer:** OpenGL 3.3 (default) or Vulkan 1.3: Port Options, Graphics.
+- **Renderer:** OpenGL 3.3 (default) or Vulkan 1.3, on macOS Metal: Port Options, Graphics.
 - **Linux:** the AppImage (any distribution; make it executable), the tarball (the AppImage's
   folder, start its `AppRun`) or the `.deb`; Arch: `tools/linux/PKGBUILD` (the release) or
   `tools/linux/git/PKGBUILD` (the newest commit, `rayman2-pc-sdl-git`). The `i686` builds need
@@ -109,7 +111,7 @@ On a 64-bit system take the 64-bit file: it needs no 32-bit libraries.
 
 The game keeps `ubi.ini`, options and saves per user: Windows
 `Documents\UbiSoft\Rayman 2`, Linux `$XDG_CONFIG_HOME` / `$XDG_DATA_HOME` under
-`UbiSoft/Rayman 2`. A `portable.txt` in the game folder keeps them in the game folder.
+`UbiSoft/Rayman 2`, macOS `~/Library/Application Support/UbiSoft/Rayman 2`. A `portable.txt` in the game folder keeps them in the game folder.
 
 Started from anywhere: `RAYMAN2_GAME_DIR` names the game folder,
 and `RAYMAN2_USER_DIR` one folder for `ubi.ini`, options and saves, used even with
@@ -140,7 +142,7 @@ Gamepad (Xbox layout, other pads by position):
 **Port Options** in the main menu:
 
 - **Display**: High FPS, VSync, FPS limit, Interpolation, Widescreen
-- **Graphics**: renderer (OpenGL, Vulkan), anisotropy (texture filtering), render scale, anti-aliasing
+- **Graphics**: renderer (OpenGL, Vulkan; macOS: Metal), anisotropy (texture filtering), render scale, anti-aliasing
 - **Modern graphics** (a new renderer in the making: 64-bit, Vulkan): on or off, quality (low to ultra: the settings here and in Graphics at once), shadows, glow light, bloom, water reflections, TAA (smooth edges from several pictures, while anti-aliasing is off)
 - Rumble, Dreamcast levels
 
@@ -165,6 +167,13 @@ cmake --preset linux
 cmake --build --preset linux
 ```
 
+macOS: Apple's command line tools, CMake, Ninja, SDL3, `glslc` and `spirv-cross`; there is no download yet:
+
+```
+cmake --preset macos -DR2_GLI_MTL=ON
+cmake --build --preset macos
+```
+
 `windows-x86` and `linux-i686` are the 32-bit builds. The program is in `build/PRESET/Release`; on
 Windows copy it and `SDL3.dll` into the game folder. More: [BUILDING.md](BUILDING.md).
 
@@ -173,7 +182,7 @@ CMake options (default in brackets):
 | Option | Default | Effect |
 |---|---|---|
 | `R2_GLI_VK` | off | Vulkan renderer beside the OpenGL one (ubi.ini GLI_DllFile=GliVK) |
-| `R2_GLI_MTL` | off | macOS: Metal renderer beside the OpenGL one (ubi.ini GLI_DllFile=GliMTL; in work; needs glslc and spirv-cross) |
+| `R2_GLI_MTL` | off | macOS: Metal renderer beside the OpenGL one (ubi.ini GLI_DllFile=GliMTL; needs glslc and spirv-cross) |
 | `R2_REGRESS` | on | The regression harness (inactive unless R2_REGRESS_OUT is set) |
 | `R2_WIDE_LEVELS` | off | 32-bit: the level loaders of the 64-bit builds, which always use them |
 | `R2_DREAMCAST_LEVELS` | off | Read the Dreamcast's levels (work in progress) |

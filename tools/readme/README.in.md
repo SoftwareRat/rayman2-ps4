@@ -52,7 +52,7 @@ On a 64-bit system take the 64-bit file: it needs no 32-bit libraries.
   (`Rayman2.exe`, `SDL3.dll`; up to v0.6.3 also `DLL/GliGL3vf.dll`) into the game folder. Needs the Visual C++
   2015-2022 redistributable (x64 for `win64`, x86 for `win32`). The renderers
   are part of the exe.
-- **Renderer:** OpenGL 3.3 (default) or Vulkan 1.3: Port Options, Graphics.
+- **Renderer:** OpenGL 3.3 (default) or Vulkan 1.3, on macOS Metal: Port Options, Graphics.
 - **Linux:** the AppImage (any distribution; make it executable), the tarball (the AppImage's
   folder, start its `AppRun`) or the `.deb`; Arch: `tools/linux/PKGBUILD` (the release) or
   `tools/linux/git/PKGBUILD` (the newest commit, `rayman2-pc-sdl-git`). The `i686` builds need
@@ -75,7 +75,7 @@ On a 64-bit system take the 64-bit file: it needs no 32-bit libraries.
 
 The game keeps `ubi.ini`, options and saves per user: Windows
 `Documents\UbiSoft\Rayman 2`, Linux `$XDG_CONFIG_HOME` / `$XDG_DATA_HOME` under
-`UbiSoft/Rayman 2`. A `portable.txt` in the game folder keeps them in the game folder.
+`UbiSoft/Rayman 2`, macOS `~/Library/Application Support/UbiSoft/Rayman 2`. A `portable.txt` in the game folder keeps them in the game folder.
 
 Started from anywhere: `RAYMAN2_GAME_DIR` names the game folder,
 and `RAYMAN2_USER_DIR` one folder for `ubi.ini`, options and saves, used even with
@@ -106,7 +106,7 @@ Gamepad (Xbox layout, other pads by position):
 **Port Options** in the main menu:
 
 - **Display**: High FPS, VSync, FPS limit, Interpolation, Widescreen
-- **Graphics**: renderer (OpenGL, Vulkan), anisotropy (texture filtering), render scale, anti-aliasing
+- **Graphics**: renderer (OpenGL, Vulkan; macOS: Metal), anisotropy (texture filtering), render scale, anti-aliasing
 - **Modern graphics** (a new renderer in the making: 64-bit, Vulkan): on or off, quality (low to ultra: the settings here and in Graphics at once), shadows, glow light, bloom, water reflections, TAA (smooth edges from several pictures, while anti-aliasing is off)
 - Rumble, Dreamcast levels
 
@@ -129,6 +129,13 @@ Linux: gcc or clang, CMake, Ninja and SDL3 (Debian/Ubuntu `libsdl3-dev`, Arch `s
 ```
 cmake --preset linux
 cmake --build --preset linux
+```
+
+macOS: Apple's command line tools, CMake, Ninja, SDL3, `glslc` and `spirv-cross`; there is no download yet:
+
+```
+cmake --preset macos -DR2_GLI_MTL=ON
+cmake --build --preset macos
 ```
 
 `windows-x86` and `linux-i686` are the 32-bit builds. The program is in `build/PRESET/Release`; on

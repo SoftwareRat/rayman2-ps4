@@ -1,16 +1,18 @@
-# Rayman 2: the engine as a program for Windows (32 and 64 bit) and Linux (x86_64, aarch64, i686).
+# Rayman 2: the engine as a program for Windows (32 and 64 bit) and Linux (x86_64, aarch64, i686);
+# macOS builds from source.
 #
-#   cmake --preset windows-x64          (or windows-x86, linux, linux-i686: CMakePresets.json)
+#   cmake --preset windows-x64          (or windows-x86, linux, linux-i686, macos: CMakePresets.json)
 #   cmake --build --preset windows-x64
 #
-# SDL3 comes from vcpkg on Windows (vcpkg.json, the presets set it up) and from the system on Linux.
+# SDL3 comes from vcpkg on Windows (vcpkg.json, the presets set it up) and from the system on Linux and macOS.
 # The engine is Rayman2.exe/ (sources by module: Rayman2.exe/sources.cmake); the sound drivers
-# (WAVMWBVR.dll, APMmxBVR.dll) and the renderer drivers (GliShared, GliGL3vf.dll, GliVKvf.dll) are
+# (WAVMWBVR.dll, APMmxBVR.dll) and the renderer drivers (GliShared, GliGL3vf.dll, GliVKvf.dll,
+# GliMTLvf.dll) are
 # static libraries linked into it.
 cmake_minimum_required(VERSION 3.20)   # the presets need 3.24, warnings as errors too (older: ignored)
 
 option(R2_GLI_VK "Vulkan renderer beside the OpenGL one (USE_GLI_VK; ubi.ini GLI_DllFile=GliVK)" OFF)
-option(R2_GLI_MTL "macOS: Metal renderer beside the OpenGL one (USE_GLI_MTL; ubi.ini GLI_DllFile=GliMTL; in work; needs glslc and spirv-cross)" OFF)
+option(R2_GLI_MTL "macOS: Metal renderer beside the OpenGL one (USE_GLI_MTL; ubi.ini GLI_DllFile=GliMTL; needs glslc and spirv-cross)" OFF)
 option(R2_REGRESS "The regression harness (src/app/regress.c; inactive unless R2_REGRESS_OUT is set)" ON)
 option(R2_WIDE_LEVELS "32-bit: the level loaders of the 64-bit builds, which always use them (docs/PLAN.md 64-bit data)" OFF)
 option(R2_DREAMCAST_LEVELS "Read the Dreamcast's levels (docs/PLAN.md Advanced settings; work in progress)" OFF)

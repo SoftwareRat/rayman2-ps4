@@ -15,7 +15,7 @@ change when measurements say so. Latest release: v0.9.0 (2026-12-31).
 | v0.6 | Frame rate decoupled from game logic | **done** (2026-12-09) | v0.6.0 |
 | v1.0 | Windows (32- and 64-bit) and Linux | builds released; all play identically (2026-12-25) | v0.5.0, v0.7.0 |
 | cleanup | Code cleanup without new features: dead console and editor code, always-on options, DirectX 6 and the Windows sound backends; strict compiler warnings, one build description, the renderer switchable while the game runs | **done** (2026-12-25) | v0.7.0 |
-| later | macOS | in scope, postponed | |
+| later | macOS | builds from source, with OpenGL and Metal in the original's look (2026-12-31); a download, Apple silicon and Modern graphics open | |
 | later | Advanced settings menu (now "Port Options"; replaces the website entry) | **done** (2026-11-29; its Dreamcast switch waits for the reading below) | v0.3.0 |
 | later | Port Options in pages: display, graphics, lighting, effects; with the renderer, Moving lights and Bloom | **done** (2026-12-25) | v0.8.0 |
 | later | Loading without stutter | music, saving, level changes and the start done (2026-12-26); a test on a slow machine open | v0.8.1 |
@@ -33,7 +33,8 @@ How the finished milestones were reached: [history/PLAN_full.md](history/PLAN_fu
 
 ## v1.0: desktop platforms
 Windows (32- and 64-bit) and Linux from one source. The regression run of the 32-bit Windows build is the
-one reference for all of them. macOS is in scope but comes after v1.0.
+one reference for all of them. macOS builds from source and plays identically (Intel Mac);
+a download comes later.
 
 ## Loading without stutter
 On slow machines the picture stops while something loads. A test that slows down file reads (12 ms for each
