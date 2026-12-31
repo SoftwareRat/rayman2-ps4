@@ -44,10 +44,12 @@ GEO_tdstGeometricObject *GLI_fn_p_stGetSkin(GEO_tdstGeometricObject *_p_stObject
 
 /* The object a skin stands for; any other object: itself */
 const GEO_tdstGeometricObject *GLI_fn_p_stGetSkinned(const GEO_tdstGeometricObject *_p_stObject);
+#define GLI_M_bIsSkin(_p_stObject)                  (GLI_fn_p_stGetSkinned(_p_stObject) != (_p_stObject))
 
 /* A colour for every point of a skin, from the colours of all points of the object it stands for */
 void GLI_fn_vSetSkinColors(struct ISI_tdstColor_ *_d_stDest, const struct ISI_tdstColor_ *_d_stColor, const GEO_tdstGeometricObject *_p_stSkin);
 #else
 #define GLI_fn_p_stGetSkin(_p_stObject)             (_p_stObject)
 #define GLI_fn_p_stGetSkinned(_p_stObject)          (_p_stObject)
+#define GLI_M_bIsSkin(_p_stObject)                  0
 #endif /* RAYMAN2_WIDE_LEVELS */

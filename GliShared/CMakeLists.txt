@@ -55,3 +55,7 @@ add_library(GliShared STATIC
   src/texture/tex_convert.c)
 target_include_directories(GliShared PUBLIC include PRIVATE ${CMAKE_SOURCE_DIR}/Rayman2.exe/include)
 target_link_libraries(GliShared PUBLIC r2_common)
+if(R2_WIDE_LEVELS OR CMAKE_SIZEOF_VOID_P EQUAL 8)
+  # the longer list of see-through triangles (clip_staging.h), the same in all renderers
+  target_compile_definitions(GliShared PUBLIC RAYMAN2_WIDE_LEVELS)
+endif()

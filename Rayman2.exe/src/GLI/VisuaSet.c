@@ -128,7 +128,7 @@ static GEO_tdstGeometricObject *GLI_fn_p_stDrawnLod(GEO_tdstVisualSet *_hVS, lon
 static ISI_tdstColor *GLI_fn_d_stCompleteRLI(ISI_tdstColor *d_stColor, long lNbColors, GEO_tdstGeometricObject *p_stObj)
 {
     if (d_stColor == NULL || p_stObj->xNbPoints > GLI_C_lMaxRLIPoints
-        || (lNbColors >= p_stObj->xNbPoints && GLI_fn_p_stGetSkinned(p_stObj) == p_stObj))
+        || (lNbColors >= p_stObj->xNbPoints && !GLI_M_bIsSkin(p_stObj)))
         return d_stColor;
     GLI_fn_vCompleteRLI(GLI_gs_a_stCompletedRLI, d_stColor, lNbColors, p_stObj);
     return GLI_gs_a_stCompletedRLI;
