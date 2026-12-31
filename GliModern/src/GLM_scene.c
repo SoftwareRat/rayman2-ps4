@@ -74,11 +74,12 @@
 #define C_lOpaque   0           /* the pipelines */
 #define C_lCutOut   1
 #define C_lGlow     2           /* more: the two for objects that a glow may reach */
-#define C_lShade    4           /* a shadow over the opaque ones */
-#define C_lBlended  5
-#define C_lSky      6           /* the blended one's corners, over nothing */
-#define C_lLimit    7           /* before a see-through object: the light behind it down to white */
-#define C_lNbPipelines  8
+#define C_lRelief   4           /* more: the four for textures with a relief, made when the setting is on */
+#define C_lShade    8           /* a shadow over the opaque ones */
+#define C_lBlended  9
+#define C_lSky      10          /* the blended one's corners, over nothing */
+#define C_lLimit    11          /* before a see-through object: the light behind it down to white */
+#define C_lNbPipelines  12
 #define C_xSkyDistance  100000.0f   /* behind all else */
 
 typedef struct GLM_tdstView_
@@ -138,7 +139,7 @@ typedef struct GLM_tdstDrawCall_
     GLI_tdstVKElement stElement;
     VkDeviceSize      ulEndOffset;  /* the vertices it morphs towards, else its own */
     VkBuffer          hEndBuffer;
-    unsigned char     ucPipeline;   /* C_lOpaque or C_lCutOut, + C_lGlow */
+    unsigned char     ucPipeline;   /* C_lOpaque or C_lCutOut, + C_lGlow, + C_lRelief */
     unsigned char     bNoZTest;
     unsigned char     bNoZWrite;
     unsigned char     bLate;        /* one of them: after the sky */
@@ -552,10 +553,10 @@ static long GLM_fn_bMakePipelines(const GLI_tdstVKHandOver *_p_stFrame)
     static const VkVertexInputBindingDescription stCornerBinding = { 0, sizeof(GLM_tdstCorner), VK_VERTEX_INPUT_RATE_VERTEX };
     static const VkVertexInputBindingDescription a_stBinding[2] = {
         { 0, 52, VK_VERTEX_INPUT_RATE_VERTEX }, { 1, 52, VK_VERTEX_INPUT_RATE_VERTEX } };
-    static const VkSpecializationMapEntry a5_stEntry[5] = { { 0, 0, sizeof(VkBool32) }, { 1, sizeof(VkBool32), sizeof(VkBool32) },
+    static const VkSpecializationMapEntry a6_stEntry[6] = { { 0, 0, sizeof(VkBool32) }, { 1, sizeof(VkBool32), sizeof(VkBool32) },
                                                            { 2, 2 * sizeof(VkBool32), sizeof(VkBool32) }, { 3, 3 * sizeof(VkBool32), sizeof(VkBool32) },
-                                                           { 4, 4 * sizeof(VkBool32), sizeof(VkBool32) } };
-    VkBool32 a5_bKind[5];       /* cut out, blended, glow, the cut's edge as samples, the limit */
+                                                           { 4, 4 * sizeof(VkBool32), sizeof(VkBool32) }, { 5, 5 * sizeof(VkBool32), sizeof(VkBool32) } };
+    VkBool32 a6_bKind[6];       /* cut out, blended, glow, the cut's edge as samples, the limit, relief */
     VkSpecializationInfo stSpecialization;
     VkPipelineShaderStageCreateInfo a_stStage[2];
     VkPipelineVertexInputStateCreateInfo stVertexInput;
@@ -570,19 +571,24 @@ static long GLM_fn_bMakePipelines(const GLI_tdstVKHandOver *_p_stFrame)
     VkPipelineRenderingCreateInfo stRendering;
     VkGraphicsPipelineCreateInfo stInfo;
     VkShaderModule a2_hScene[2], a2_hShade[2];      /* the vertex shader, the fragment shader */
-    long i, bMade = 1;
+    long i, bMade = 1, bRelief = GLI_fn_xGetVKReliefScale() > 0.0f;
 
-    if ( GLM_gs_a_hPipeline[C_lNbPipelines - 1] != VK_NULL_HANDLE && GLM_gs_eSamples == _p_stFrame->eSamples )
+    if ( GLM_gs_a_hPipeline[C_lNbPipelines - 1] != VK_NULL_HANDLE && GLM_gs_eSamples == _p_stFrame->eSamples
+         && (!bRelief || GLM_gs_a_hPipeline[C_lRelief] != VK_NULL_HANDLE) )
     {
         return 1;
+    }
+    if ( GLM_gs_a_hPipeline[C_lNbPipelines - 1] != VK_NULL_HANDLE )
+    {
+        M_VK(DeviceWaitIdle)(GLI_g_hVKDevice);      /* a frame in flight may draw with them: the relief was switched on */
     }
     GLM_fn_vDropPipelines();
     GLM_gs_eSamples = _p_stFrame->eSamples;
     memset(&stSpecialization, 0, sizeof(stSpecialization));
-    stSpecialization.mapEntryCount = 5;
-    stSpecialization.pMapEntries = a5_stEntry;
-    stSpecialization.dataSize = sizeof(a5_bKind);
-    stSpecialization.pData = a5_bKind;
+    stSpecialization.mapEntryCount = 6;
+    stSpecialization.pMapEntries = a6_stEntry;
+    stSpecialization.dataSize = sizeof(a6_bKind);
+    stSpecialization.pData = a6_bKind;
     memset(a_stStage, 0, sizeof(a_stStage));
     a_stStage[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     a_stStage[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
@@ -650,12 +656,17 @@ static long GLM_fn_bMakePipelines(const GLI_tdstVKHandOver *_p_stFrame)
     stInfo.layout = GLM_gs_hLayout;
     for ( i = 0 ; i < C_lNbPipelines && bMade ; i++ )
     {
-        a5_bKind[0] = i == C_lCutOut || i == C_lCutOut + C_lGlow ? VK_TRUE : VK_FALSE;
-        a5_bKind[1] = i >= C_lBlended ? VK_TRUE : VK_FALSE;
-        a5_bKind[2] = i >= C_lGlow ? VK_TRUE : VK_FALSE;
-        a5_bKind[3] = a5_bKind[0] && _p_stFrame->eSamples != VK_SAMPLE_COUNT_1_BIT ? VK_TRUE : VK_FALSE;
-        a5_bKind[4] = i == C_lLimit ? VK_TRUE : VK_FALSE;
-        stMultisample.alphaToCoverageEnable = a5_bKind[3];     /* nothing reads the scene's alpha */
+        if ( i < C_lShade && (i & C_lRelief) && !bRelief )
+        {
+            continue;
+        }
+        a6_bKind[0] = i < C_lShade && (i & C_lCutOut) ? VK_TRUE : VK_FALSE;
+        a6_bKind[1] = i >= C_lBlended ? VK_TRUE : VK_FALSE;
+        a6_bKind[2] = i >= C_lShade || (i & C_lGlow) ? VK_TRUE : VK_FALSE;
+        a6_bKind[3] = a6_bKind[0] && _p_stFrame->eSamples != VK_SAMPLE_COUNT_1_BIT ? VK_TRUE : VK_FALSE;
+        a6_bKind[4] = i == C_lLimit ? VK_TRUE : VK_FALSE;
+        a6_bKind[5] = i < C_lShade && (i & C_lRelief) ? VK_TRUE : VK_FALSE;
+        stMultisample.alphaToCoverageEnable = a6_bKind[3];     /* nothing reads the scene's alpha */
         a_stStage[0].module = i == C_lShade ? a2_hShade[0] : a2_hScene[0];
         a_stStage[1].module = i == C_lShade ? a2_hShade[1] : a2_hScene[1];
         stDepth.depthCompareOp = i == C_lShade ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_GREATER_OR_EQUAL;
@@ -1538,7 +1549,7 @@ static long GLM_fn_lCollect(GLM_tdstFrame *_p_stData, const SCT_tdstScene *_p_st
                 stDraw.ulFlags |= C_ulRestless;
                 GLM_gs_bRestless |= bBlended;
             }
-            if ( !bBlended && (stDraw.ulFlags & (C_ulTexture | C_ulChrome)) == C_ulTexture )
+            if ( !bBlended && GLM_gs_a_hPipeline[C_lRelief] != VK_NULL_HANDLE && (stDraw.ulFlags & (C_ulTexture | C_ulChrome)) == C_ulTexture )
             {
                 const GLI_tdstVKTexture *p_stVKTexture = (const GLI_tdstVKTexture *)p_stMaterial->p_stTexture->p_stSpecParam;
                 float xSteps = p_stVKTexture->stRelief.xDepth * C_xReliefSteps;
@@ -1604,7 +1615,8 @@ static long GLM_fn_lCollect(GLM_tdstFrame *_p_stData, const SCT_tdstScene *_p_st
             memcpy(&d_stOut[lNbDraws], &stDraw, sizeof(stDraw));    /* mapped: written, never read */
             p_stCall->xKey = a4_xSphere[0] * a4_xSphere[0] + a4_xSphere[1] * a4_xSphere[1] + a4_xSphere[2] * a4_xSphere[2];
             p_stCall->ulIndex = (uint32_t)lNbDraws++;
-            p_stCall->ucPipeline = (unsigned char)(((stDraw.ulFlags & C_ulTexture) != 0 && (stDraw.ulFlags & (C_ulColourKey | C_ulAlphaTest)) != 0 ? C_lCutOut : C_lOpaque) + ((stDraw.ulFlags & C_ulGlow) ? C_lGlow : 0));
+            p_stCall->ucPipeline = (unsigned char)(((stDraw.ulFlags & C_ulTexture) != 0 && (stDraw.ulFlags & (C_ulColourKey | C_ulAlphaTest)) != 0 ? C_lCutOut : C_lOpaque) + ((stDraw.ulFlags & C_ulGlow) ? C_lGlow : 0)
+                                                   + (stDraw.ulFlags >> C_lReliefShift ? C_lRelief : 0));
             p_stCall->bNoZTest = (p_stMaterial->ulFlags & GLI_C_ulSceneNoZTest) != 0;
             p_stCall->bNoZWrite = (p_stMaterial->ulFlags & GLI_C_ulSceneNoZWrite) != 0;
             p_stCall->bLate = p_stCall->bNoZTest || p_stCall->bNoZWrite;
@@ -1711,6 +1723,10 @@ static int SDLCALL GLM_fn_iCompareCalls(const void *_p_vA, const void *_p_vB)
         if ( ((p_stA->ucPipeline ^ p_stB->ucPipeline) & C_lCutOut) != 0 )
         {
             return (int)(p_stA->ucPipeline & C_lCutOut) - (int)(p_stB->ucPipeline & C_lCutOut);
+        }
+        if ( ((p_stA->ucPipeline ^ p_stB->ucPipeline) & C_lRelief) != 0 )
+        {
+            return (int)(p_stA->ucPipeline & C_lRelief) - (int)(p_stB->ucPipeline & C_lRelief);     /* the dear ones after what may hide them */
         }
         if ( p_stA->xKey != p_stB->xKey )
         {

@@ -15,6 +15,7 @@ layout(constant_id = 0) const bool C_bCutOut = false;
 layout(constant_id = 1) const bool C_bBlended = false;
 layout(constant_id = 2) const bool C_bGlow = false;     /* a glow may reach the object; blended: where its flag is set too */
 layout(constant_id = 3) const bool C_bCoverage = false; /* cut out, with anti-aliasing: the alpha is the pixel's part inside the cut */
+layout(constant_id = 5) const bool C_bRelief = false;   /* its texture has heights */
 layout(constant_id = 4) const bool C_bLimit = false;    /* not the colour: the most the picture behind may have (GLM_scene.c) */
 layout(set = 0, binding = 2) uniform sampler u_a_Sampler[4];
 layout(set = 0, binding = 3) uniform texture2D u_a_Texture[];
@@ -85,7 +86,7 @@ vec4 GLM_fn_vLit()
     vec3  n = v_Normal * inversesqrt(max(dot(v_Normal, v_Normal), 1e-12));     /* an object without normals has 0 */
     vec4  stSum = vec4(0.0);
 
-    if ( g_stTilt != vec3(0.0) )
+    if ( C_bRelief && g_stTilt != vec3(0.0) )
         n = normalize(n + g_stTilt);
     for ( uint i = ulFirst ; i < ulEnd ; i++ )
     {
@@ -199,10 +200,9 @@ vec4 GLM_fn_vMirror()
 void main()
 {
     float xCovered = 1.0;
-    bool  bRelief = !C_bBlended && v_Draw.x >> C_ulReliefShift != 0u;       /* the same for the whole triangle */
     vec2  stUV = v_UV, stDx, stDy;
 
-    if ( bRelief )
+    if ( C_bRelief )
     {
         stDx = dFdx(v_UV) * exp2(f.v_Screen.w);
         stDy = dFdy(v_UV) * exp2(f.v_Screen.w);
@@ -214,7 +214,7 @@ void main()
     {
         vec4 t;
 
-        if ( bRelief )
+        if ( C_bRelief )
         {
             /* the jumps between neighbours at a groove's edge are no change of size: the flat surface's */
             t = textureGrad(sampler2D(u_a_Texture[nonuniformEXT(v_Draw.y)], u_a_Sampler[nonuniformEXT((v_Draw.x >> C_ulSampler) & 3u)]), stUV, stDx, stDy);

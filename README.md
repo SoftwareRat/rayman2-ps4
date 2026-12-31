@@ -41,6 +41,7 @@ You need your own copy of the game. This repository contains no game data and no
 - Modern renderer beside the original one: lights per pixel, shadows, materials, probes, effects, released in v0.9.0
 - HD textures: a texture pack beside the original's, switched during play
 - Grass for Modern graphics
+- Surface depth for Modern graphics: planks, carved stones, cages
 
 **New since v0.9.0** (in the next release):
 

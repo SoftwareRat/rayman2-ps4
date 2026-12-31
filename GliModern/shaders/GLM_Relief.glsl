@@ -64,29 +64,33 @@ vec2 GLM_fn_vRelief(vec2 _stDx, vec2 _stDy)
     g_xReliefLod = max(0.5 * log2(max(max(dot(stPixelX, stPixelX), dot(stPixelY, stPixelY)), 1e-12)), 0.0);
 
     /* close enough together not to step over a seam: it would show twice */
-    int   lSteps = int(clamp(length(stWay * g_stReliefSize) * exp2(-g_xReliefLod) / 3.0, 10.0, 48.0));
+    int   lSteps = int(clamp(length(stWay * g_stReliefSize) / 3.0, 8.0, 48.0));
     float xFlat = (v_Draw.x & C_ulReliefOut) != 0u ? 0.5 : 0.0;     /* so far down lies the triangle itself */
     vec2  stTop = v_UV - stWay * xFlat;
-    float xStep = 1.0 / float(lSteps), xAt = 0.0;
+    float xStep = 1.0 / float(lSteps), xAt = 0.0, xAbove = 1.0 - GLM_fn_xHeight(stTop);
 
     /* most of a surface is its top: found by the first look */
-    if ( GLM_fn_xHeight(stTop) < 1.0 - 0.5 / 60.0 )
+    if ( xAbove > 0.5 / 60.0 )
     {
-        float xOver = 0.0;
+        float xOver = 0.0, xIn = 0.0;       /* the last place over the surface, xAbove it; so far under it is xAt */
 
         for ( int i = 1 ; i <= lSteps ; i++ )
         {
             xAt = float(i) * xStep;
-            if ( GLM_fn_xHeight(stTop + stWay * xAt) >= 1.0 - xAt )
+            xIn = GLM_fn_xHeight(stTop + stWay * xAt) - (1.0 - xAt);
+            if ( xIn >= 0.0 )
                 break;
             xOver = xAt;
+            xAbove = -xIn;
         }
-        for ( int i = 0 ; i < 4 ; i++ )
+        for ( int i = 0 ; i < 2 ; i++ )
         {
-            float xMiddle = 0.5 * (xOver + xAt);
+            float xMiddle = 0.5 * (xOver + xAt), xThere = GLM_fn_xHeight(stTop + stWay * xMiddle) - (1.0 - xMiddle);
 
-            if ( GLM_fn_xHeight(stTop + stWay * xMiddle) >= 1.0 - xMiddle ) xAt = xMiddle; else xOver = xMiddle;
+            if ( xThere >= 0.0 ) { xAt = xMiddle; xIn = xThere; } else { xOver = xMiddle; xAbove = -xThere; }
         }
+        /* between the two the surface is a straight line */
+        xAt = mix(xOver, xAt, xAbove / max(xAbove + max(xIn, 0.0), 1e-4));
     }
     vec2  stUV = stTop + stWay * xAt;
     vec2  stTexel = exp2(g_xReliefLod) / g_stReliefSize;
