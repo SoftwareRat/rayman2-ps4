@@ -27,6 +27,8 @@ typedef struct _JFFTXT_
 	char			_pad19[0x03];
 } tdst_JFFTXT;
 
+extern tdst_JFFTXT g_JFFTXT[MAX_JFFTXT];
+
 extern void JFFTXT_vInit(void);
 extern void JFFTXT_vAffiche(GLD_tdstViewportAttributes *p_stVpt);
 extern void JFFTXT_vDrawString(GLD_tdstViewportAttributes *p_stVpt, tdst_JFFTXT *p);

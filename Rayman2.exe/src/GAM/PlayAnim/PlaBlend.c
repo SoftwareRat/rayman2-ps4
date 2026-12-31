@@ -82,6 +82,52 @@ static ACP_tdxBool PLA_fn_bSameFrameObjects(tdstA3dGENERAL *_p_stA3dGENERAL, uns
 
 /*
  ----------------------------------------------------------------------------------------
+  Description   : A channel's matrix at xFraction (0 to 1) after a frame, as
+                  fn_vUpdateFrameMatrix has it at a whole one
+ ----------------------------------------------------------------------------------------
+ */
+void PLA_fn_vGetChannelMatrix(tdstA3dGENERAL *_p_stA3dGENERAL, tdstChannel *_p_stChannel, unsigned short _uwFrame, MTH_tdxReal _xFraction,
+                              POS_tdstCompletePosition *_p_stMatrix)
+{
+    tdstKeyFrame *p_stOldKeyFrame, *p_stCurrentKeyFrame;
+    float xDT;
+
+    p_stOldKeyFrame = &p_stKeyFrames[p_stFramesKF[
+        (unsigned short)(_uwFrame - _p_stA3dGENERAL->uwStartFrame) + _p_stChannel->ulNumOfFirstFrameKF].ulNumOfKeyFrame];
+
+    if ((p_stOldKeyFrame->uwMask & SEB_xMaskLastKey) == 0)
+    {
+        p_stCurrentKeyFrame = p_stOldKeyFrame + 1;
+        if (p_stCurrentKeyFrame->uwFrameNumber != p_stOldKeyFrame->uwFrameNumber)
+            xDT = ((float)(int)(_uwFrame - p_stOldKeyFrame->uwFrameNumber) + _xFraction)
+                / (float)(int)(p_stCurrentKeyFrame->uwFrameNumber - p_stOldKeyFrame->uwFrameNumber);
+        else
+            xDT = MTH_C_ZERO;
+    }
+    else if ((p_stOldKeyFrame->uwMask & SEB_xTypeWrapLastKey) == 0)
+    {
+        xDT = MTH_C_ZERO;
+        p_stCurrentKeyFrame = p_stOldKeyFrame;
+    }
+    else
+    {
+        p_stCurrentKeyFrame = &p_stKeyFrames[p_stFramesKF[_p_stChannel->ulNumOfFirstFrameKF].ulNumOfKeyFrame];
+        xDT = ((float)(int)(_uwFrame - p_stOldKeyFrame->uwFrameNumber) + _xFraction)
+            / (float)(int)(_p_stA3dGENERAL->uwNumberOfFrames
+                           + p_stCurrentKeyFrame->uwFrameNumber - p_stOldKeyFrame->uwFrameNumber);
+    }
+
+    if (p_stOldKeyFrame->swInterpolationParameter != 0 && xDT != MTH_C_ZERO)
+    {
+        float fTmp = (float)(int)p_stCurrentKeyFrame->swInterpolationParameter * PLA_xInterpParamScale;
+        xDT = ((fTmp * xDT - PLA_xInterpParamOne) - fTmp) * xDT;
+    }
+
+    fn_v_InterpolBetweenKeys(p_stOldKeyFrame, p_stCurrentKeyFrame, _p_stChannel, _p_stMatrix, 0, xDT);
+}
+
+/*
+ ----------------------------------------------------------------------------------------
   Description   : The channels of a character at the draw's time (_xFactor of the way from
                   the time before the previous step's to the previous step's: the time
                   base of the poses the steps show), given to the draw. Only a character
@@ -144,52 +190,18 @@ static void PLA_fn_vBlendCharacterAnimation(HIE_tdstSuperObject *_hCharacter, MT
     if (!PLA_fn_bSameFrameObjects(p_stA3dGENERAL, uwFrame, uwStepFrame))
         return;
 
-    /* each channel as fn_vUpdateFrameMatrix, the time between the keys taken at the fraction */
     d_stChannelArray = fn_h3dDataGetChannelSOList(h3dData);
     p_stChannel = &p_stChannels[p_stA3dGENERAL->uwNumOfFirstChannel];
     for (uwCnt = 0; uwCnt < p_stA3dGENERAL->uwNumberOfChannels; uwCnt++, p_stChannel++)
     {
-        tdstKeyFrame *p_stOldKeyFrame, *p_stCurrentKeyFrame;
         POS_tdstCompletePosition stMatrix;
-        float xDT;
 
         if (p_stChannel->uwChannelNumber == SEB_Invalid
          || d_stChannelArray[p_stChannel->uwChannelNumber].bControlledChannel
          || d_stChannelArray[p_stChannel->uwChannelNumber].hSupObject == NULL)
             continue;
 
-        p_stOldKeyFrame = &p_stKeyFrames[p_stFramesKF[
-            (unsigned short)(uwFrame - p_stA3dGENERAL->uwStartFrame) + p_stChannel->ulNumOfFirstFrameKF].ulNumOfKeyFrame];
-
-        if ((p_stOldKeyFrame->uwMask & SEB_xMaskLastKey) == 0)
-        {
-            p_stCurrentKeyFrame = p_stOldKeyFrame + 1;
-            if (p_stCurrentKeyFrame->uwFrameNumber != p_stOldKeyFrame->uwFrameNumber)
-                xDT = ((float)(int)(uwFrame - p_stOldKeyFrame->uwFrameNumber) + xFraction)
-                    / (float)(int)(p_stCurrentKeyFrame->uwFrameNumber - p_stOldKeyFrame->uwFrameNumber);
-            else
-                xDT = MTH_C_ZERO;
-        }
-        else if ((p_stOldKeyFrame->uwMask & SEB_xTypeWrapLastKey) == 0)
-        {
-            xDT = MTH_C_ZERO;
-            p_stCurrentKeyFrame = p_stOldKeyFrame;
-        }
-        else
-        {
-            p_stCurrentKeyFrame = &p_stKeyFrames[p_stFramesKF[p_stChannel->ulNumOfFirstFrameKF].ulNumOfKeyFrame];
-            xDT = ((float)(int)(uwFrame - p_stOldKeyFrame->uwFrameNumber) + xFraction)
-                / (float)(int)(p_stA3dGENERAL->uwNumberOfFrames
-                               + p_stCurrentKeyFrame->uwFrameNumber - p_stOldKeyFrame->uwFrameNumber);
-        }
-
-        if (p_stOldKeyFrame->swInterpolationParameter != 0 && xDT != MTH_C_ZERO)
-        {
-            float fTmp = (float)(int)p_stCurrentKeyFrame->swInterpolationParameter * PLA_xInterpParamScale;
-            xDT = ((fTmp * xDT - PLA_xInterpParamOne) - fTmp) * xDT;
-        }
-
-        fn_v_InterpolBetweenKeys(p_stOldKeyFrame, p_stCurrentKeyFrame, p_stChannel, &stMatrix, 0, xDT);
+        PLA_fn_vGetChannelMatrix(p_stA3dGENERAL, p_stChannel, uwFrame, xFraction, &stMatrix);
         HIE_fn_bSetDrawnLocalMatrix(d_stChannelArray[p_stChannel->uwChannelNumber].hSupObject, &stMatrix);
     }
 }

@@ -55,6 +55,8 @@
 #include "GLI/GLD.h"
 #include "SPO.h"
 #include "GLI/GLI_ratio.h"
+#include "GLI/GLI_skins.h"
+#include "GAM/GAM_characters.h"
 #include "GAM/Basic.h"
 #include "GAM/Specif/Rumble.h"
 #include "IPT/Specif/sdl_ipt.h"
@@ -104,7 +106,7 @@
 #define C_lEntryLastLine        850
 #define C_lMaxEntries           (1 + (C_lEntryLastLine - C_lEntryFirstLine) / C_lEntryLineStepDense)
 
-#define C_lNbPages              5       /* the pages with a behaviour of their own */
+#define C_lNbPages              6       /* the pages with a behaviour of their own */
 #define C_lMaxPatchedTrees      8
 #define C_lMaxPageRules         8
 #define C_lMaxCameraRules       16      /* the camera target's behaviour, the page's rule included */
@@ -166,6 +168,18 @@ static char *const gs_a_szModernTitle[] =
 };
 #endif /* RAYMAN2_MODERN */
 #endif /* USE_GLI_VK */
+#ifdef RAYMAN2_WIDE_LEVELS
+/* the skin page: its entry on the Port Options page and its title */
+static char gs_szActionSkinPage[] = "R2:AdvancedSettings:SkinPage";
+static char *const gs_a_szSkinTitle[] =
+{
+    "/C:SKIN SELECT",
+    "/C:CHOIX APPARENCE",
+    "/C:ELEGIR ASPECTO",
+    "/C:SCELTA ASPETTO",
+    "/C:AUSSEHEN WAEHLEN"
+};
+#endif /* RAYMAN2_WIDE_LEVELS */
 static char *const gs_a_szPadButtonsTitle[] =
 {
     "/C:GAMEPAD BUTTONS",
@@ -208,6 +222,7 @@ static char gs_a_szActionPadButton[GAM_C_lNbPadButtonLines][16] =
 };
 /* the page's rule without condition (each frame): drawn again when a wait is over */
 #define C_szActionPadRefresh    "R2:PadRefresh"
+#define C_szActionSkinPageClose "R2:SkinPageClose"
 static long gs_lPadBindWaitSeen = -1;
 
 /*----------------------------------------------------------------------------------------*/
@@ -566,6 +581,57 @@ static ACP_tdxBool fn_bRendererChanged(void)
 }
 #endif /* USE_GLI_VK */
 
+#ifdef RAYMAN2_WIDE_LEVELS
+/* Which of the character's skins is drawn (GAM/GAM_characters.c). ubi.ini has its name */
+static void fn_vSkinText(char *szValue, long lValue, long lLanguage)
+{
+    strcpy(szValue, GAM_fn_szGetCharacterSkinTitle(GAM_fn_lGetCharacter(), lValue, lLanguage));
+}
+
+static long fn_lNextSkin(long lCurrent)
+{
+    return (lCurrent + 1) % GAM_fn_lGetNbCharacterSkins(GAM_fn_lGetCharacter());
+}
+
+static const tdstSettingKind gs_stKindSkin =
+    { NULL, 0, 0, FALSE, NULL, fn_lNextSkin, fn_vSkinText };
+
+void GAM_fn_vKeepCharacterSkin(long lCharacter, long lNumber)
+{
+    long lSkin = GAM_fn_lGetSkinOfCharacter(lCharacter, lNumber);
+
+    GLI_fn_vSetRaymanSkin(lSkin);
+    GAM_fn_vWriteStringInUbiIniFile(C_szIniSection, GAM_C_szIniRaymanSkin, (char *)GAM_fn_szGetSkinName(lSkin));
+}
+
+static void fn_vSetSkin(long lNumber)
+{
+    GAM_fn_vKeepCharacterSkin(GAM_fn_lGetCharacter(), lNumber);
+}
+
+static void fn_vReadSkin(void)
+{
+    char szValue[40];
+
+    szValue[0] = '\0';
+    GAM_fn_vReadStringInUbiIniFile(C_szIniSection, GAM_C_szIniRaymanSkin, sizeof(szValue), szValue);
+    GLI_fn_vSetRaymanSkin(GAM_fn_lFindSkin(szValue));
+}
+
+static ACP_tdxBool gs_bCloseSkinPage;       /* asked for */
+static ACP_tdxBool gs_bSkinPageCloses;      /* the page has the rule for it */
+
+const char *GAM_fn_szGetSkinPageTitle(void)
+{
+    return gs_bSkinPageCloses ? GAM_fn_szGetAdvancedSettingsText(GAM_C_hSkinTitle) : NULL;
+}
+
+void GAM_fn_vCloseSkinPage(void)
+{
+    gs_bCloseSkinPage = TRUE;
+}
+#endif /* RAYMAN2_WIDE_LEVELS */
+
 static ACP_tdxBool gs_bDreamcastLevels;
 
 static long fn_lGetDreamcastLevels(void)
@@ -715,7 +781,12 @@ static tdstSetting gs_a_stSettings[] =
     { GAM_C_hGraphicsAntiAliasing, "R2:AdvancedSettings:AntiAliasing", GAM_C_szIniAntiAliasing,
       &gs_stKindAntiAliasing, fn_bAntiAliasing, GLD_PC_C_lQualityAntiAliasing, NULL, NULL,
       { "/C:ANTI-ALIASING - %s", "/C:ANTICRENELAGE - %s", "/C:ANTIALIASING - %s", "/C:ANTIALIASING - %s",
-        "/C:KANTENGLAETTUNG - %s" } }
+        "/C:KANTENGLAETTUNG - %s" } },
+#ifdef RAYMAN2_WIDE_LEVELS
+    { GAM_C_hRaymanSkin, "R2:AdvancedSettings:RaymanSkin", NULL,
+      &gs_stKindSkin, NULL, C_lNoQuality, GAM_fn_lGetCharacterSkin, fn_vSetSkin,
+      { "/C:SKIN - %s", "/C:APPARENCE - %s", "/C:ASPECTO - %s", "/C:ASPETTO - %s", "/C:AUSSEHEN - %s" } }
+#endif /* RAYMAN2_WIDE_LEVELS */
 };
 #define C_lNbSettings   M_lNbOf(gs_a_stSettings)
 
@@ -804,6 +875,9 @@ static void fn_vReadSettings(void)
         GAM_fn_vReadStringInUbiIniFile(C_szIniSection, p_stSetting->szIniKey, sizeof(szValue), szValue);
         fn_vSetSetting(p_stSetting, p_stSetting->p_stKind->p_fn_lRead(p_stSetting->p_stKind, szValue));
     }
+#ifdef RAYMAN2_WIDE_LEVELS
+    fn_vReadSkin();
+#endif /* RAYMAN2_WIDE_LEVELS */
 }
 
 /* The value after the current one: the kind's list in turn, from an unlisted value as from the
@@ -919,6 +993,16 @@ static const tdstPageEntry gs_a_stModernEntries[] =
 static tdstPage gs_stModern = { gs_a_stModernEntries, M_lNbOf(gs_a_stModernEntries), GAM_C_hModernTitle, TRUE };
 #endif /* RAYMAN2_MODERN */
 
+#ifdef RAYMAN2_WIDE_LEVELS
+/* The skin page, which the character select screen lies over (GAM/GAM_skinscreen.c) */
+static const tdstPageEntry gs_a_stSkinEntries[] =
+{
+    { GAM_C_hRaymanSkin, NULL, NULL }
+};
+_Static_assert(GAM_C_hSkinTitle < GAM_C_hFirstAdvancedSettingsText + GAM_C_lNbAdvancedSettingsTexts, "the skin page's texts are not looked up here");
+static tdstPage gs_stSkin = { gs_a_stSkinEntries, M_lNbOf(gs_a_stSkinEntries), GAM_C_hSkinTitle, TRUE };
+#endif /* RAYMAN2_WIDE_LEVELS */
+
 /* The Port Options page: the pages it opens, then its own settings; the Dreamcast levels last
    (inactive without DCDATA/) */
 static const tdstPageEntry gs_a_stEntries[] =
@@ -930,9 +1014,14 @@ static const tdstPageEntry gs_a_stEntries[] =
 #ifdef RAYMAN2_MODERN
     { GAM_C_hModernTitle, gs_szActionModernPage, &gs_stModern },
 #endif /* RAYMAN2_MODERN */
+#ifdef RAYMAN2_WIDE_LEVELS
+    { GAM_C_hSkinTitle, gs_szActionSkinPage, &gs_stSkin },
+#endif /* RAYMAN2_WIDE_LEVELS */
     { GAM_C_hAdvancedSettingsRumble, NULL, NULL },
     { GAM_C_hAdvancedSettingsDreamcast, NULL, NULL }
 };
+/* with more the menu, the pause menu's too, would not get the page at all (fn_vMakePortOptionsPage) */
+_Static_assert(M_lNbOf(gs_a_stEntries) <= C_lMaxEntries, "Port Options has more entries than a page holds");
 static tdstPage gs_stPortOptions = { gs_a_stEntries, M_lNbOf(gs_a_stEntries), GAM_C_hAdvancedSettingsTitle, TRUE };
 
 /* The control page itself: Calibration, then the pad page's entry */
@@ -992,6 +1081,10 @@ char *GAM_fn_szGetAdvancedSettingsText(long hText)
     if (hText == GAM_C_hModernTitle)
         return gs_a_szModernTitle[lLanguage];
 #endif /* RAYMAN2_MODERN */
+#ifdef RAYMAN2_WIDE_LEVELS
+    if (hText == GAM_C_hSkinTitle)
+        return gs_a_szSkinTitle[lLanguage];
+#endif /* RAYMAN2_WIDE_LEVELS */
     if (hText == GAM_C_hPadButtonsTitle)
         return gs_a_szPadButtonsTitle[lLanguage];
     if (hText >= GAM_C_hFirstPadButton && hText < GAM_C_hFirstPadButton + GAM_C_lNbPadButtonLines)
@@ -1009,7 +1102,7 @@ char *GAM_fn_szGetAdvancedSettingsText(long hText)
 /* Whether the text is the title of one of the pages */
 ACP_tdxBool GAM_fn_bIsAdvancedSettingsTitle(const char *szText)
 {
-    static const long s_a_hTitle[] = { GAM_C_hAdvancedSettingsTitle, GAM_C_hDisplayTitle, GAM_C_hGraphicsTitle, GAM_C_hModernTitle, GAM_C_hPadButtonsTitle };
+    static const long s_a_hTitle[] = { GAM_C_hAdvancedSettingsTitle, GAM_C_hDisplayTitle, GAM_C_hGraphicsTitle, GAM_C_hModernTitle, GAM_C_hSkinTitle, GAM_C_hPadButtonsTitle };
     long l;
 
     for (l = 0; szText != NULL && l < M_lNbOf(s_a_hTitle); l++)
@@ -1144,6 +1237,17 @@ tdstNodeInterpret *__cdecl fn_p_stAdvancedSettingsProcedure(
         return p_stNext;
     }
 #endif /* USE_GLI_VK */
+#ifdef RAYMAN2_WIDE_LEVELS
+    if (szString != NULL && strcmp(szString, C_szActionSkinPageClose) == 0)
+    {
+        if (!gs_bCloseSkinPage)
+            return fn_p_stSwapNextParameter(p_stNext);
+        gs_bCloseSkinPage = FALSE;
+        /* the setup of Port Options follows the call */
+        fn_vWriteEntryStates();
+        return p_stNext;
+    }
+#endif /* RAYMAN2_WIDE_LEVELS */
     if (szString != NULL && strcmp(szString, C_szActionPadRefresh) == 0)
     {
         long lWas = gs_lPadBindWaitSeen;
@@ -1758,6 +1862,36 @@ static ACP_tdxBool fn_bIsWayOut(tdstNodeInterpret *p_stTree, tdstComport *p_stFr
     return FALSE;
 }
 
+#ifdef RAYMAN2_WIDE_LEVELS
+/* A rule without condition (each frame): 0x171 <close>; <setup of p_stParent, cursor on entry
+   lEntry>, which the procedure skips unless the page is to be left. Without memory for it the
+   page has only its own way back */
+static void fn_vAddCloseRule(tdstPage *p_stPage, tdstPage *p_stParent, long lEntry, tdstScriptAI *p_stIntell,
+                             tdstNodeInterpret *p_stConfirm, tdstNodeInterpret *p_stSetup, long lSetup)
+{
+    tdstNodeInterpret *p_stRule;
+    unsigned char ucDepth = p_stConfirm[0].ucDepth;
+    long l;
+
+    gs_bCloseSkinPage = gs_bSkinPageCloses = FALSE;
+    if (p_stPage->stComport.ucNbRules >= C_lMaxPageRules
+        || (p_stRule = fn_p_stNewTree(2 + lSetup + M_lPageExtraNodes(p_stParent) + 1)) == NULL)
+        return;
+    p_stRule[0] = p_stSetup[0];
+    p_stRule[0].eType = E_ti_Procedure;
+    M_eProcedureIdInterpret(&p_stRule[0]) = C_ulProcShellExecute;
+    p_stRule[0].ucDepth = ucDepth;
+    p_stRule[1] = p_stRule[0];
+    p_stRule[1].eType = E_ti_String;
+    p_stRule[1].uParam.szString = C_szActionSkinPageClose;
+    p_stRule[1].ucDepth = (unsigned char)(ucDepth + 1);
+    l = 2 + fn_lCopyPageSetup(p_stParent, p_stRule + 2, p_stSetup, lSetup, ucDepth, p_stIntell, lEntry);
+    p_stRule[l] = p_stConfirm[fn_lTreeLength(p_stConfirm) - 1];   /* end of tree */
+    p_stPage->a_stRules[p_stPage->stComport.ucNbRules++].p_stNodeInterpret = p_stRule;
+    gs_bSkinPageCloses = TRUE;
+}
+#endif /* RAYMAN2_WIDE_LEVELS */
+
 /*----------------------------------------------------------------------------------------*/
 /* The page opened by entry lEntry of page p_stParent (docs/PLAN.md "Vulkan renderer" VK3): the
    options page's rules, its ways out (fn_bIsWayOut) made ways back to p_stParent with the
@@ -1807,6 +1941,10 @@ static void fn_vPatchSubPage(tdstPage *p_stParent, long lEntry, tdstScriptAI *p_
     if (p_stPage == &gs_stGraphics)
         fn_bAddConfirmRule(p_stPage, p_stConfirm, lBegin, p_stSetup, lSetup, p_stIntell, C_szActionRendererRefresh);
 #endif /* USE_GLI_VK */
+#ifdef RAYMAN2_WIDE_LEVELS
+    if (p_stPage == &gs_stSkin)
+        fn_vAddCloseRule(p_stPage, p_stParent, lEntry, p_stIntell, p_stConfirm, p_stSetup, lSetup);
+#endif /* RAYMAN2_WIDE_LEVELS */
     fn_bPatchCameraTarget(p_stPage, gp_stDynamicWorld, p_stOptions);
 }
 
@@ -2217,5 +2355,8 @@ void GAM_fn_vAdvancedSettingsBeforeUnload(void)
             gs_stPortOptions.a_stEntries[lEntry].p_stSubPage->stComport.ucNbRules = 0;
     }
     gs_stPadButtons.stComport.ucNbRules = 0;
+#ifdef RAYMAN2_WIDE_LEVELS
+    gs_bSkinPageCloses = FALSE;
+#endif /* RAYMAN2_WIDE_LEVELS */
     fn_vFreeTrees();
 }

@@ -84,6 +84,7 @@ void __cdecl IPT_fn_vReadInput(void)
         }
     }
     IPT_fn_vPollPadBindWait();
+    IPT_fn_vPollMenuKeys();
 }
 
 /* 0x0042E850 */

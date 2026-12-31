@@ -63,6 +63,12 @@ extern void GAM_fn_vWriteStringInUbiIniFile( char *_szKey, char *_szID, char *_s
 
 /* PC keys (DirectInput key codes) of the entries */
 #define C_swKeyEscape  1
+#define C_swKeyBackspace 14
+#define C_swKeyEnter  28
+#define C_swKeyUp    200
+#define C_swKeyLeft  203
+#define C_swKeyRight 205
+#define C_swKeyDown  208
 #define C_swKeyQ      16
 #define C_swKeyW      17
 #define C_swKeyA      30
@@ -700,6 +706,128 @@ void IPT_fn_vPollPadBindWait(void)
     if ( gs_bPadBindRelease && !fn_bAnyPadButtonDown(hDevice) && !fn_bEscapeDown(0) )
     {
         fn_vEndPadBindWait();
+    }
+}
+
+/*
+ ----------------------------------------------------------------------------------------
+  The menu's keys for one screen. The entries are read as always, so the pad's operands and
+  the player's own keys count; then each is set to not pressed, before the game sees it
+ ----------------------------------------------------------------------------------------
+ */
+#define C_lNotPressed  (-2)     /* -1 would be: just released */
+#define C_ulPlainKey   2        /* the elements of an entry that is one KeyPressed */
+#define C_xStickPressed   50.0f  /* percent */
+#define C_xStickReleased  30.0f
+
+typedef struct tdstMenuKey_
+{
+    short         swKey;
+    unsigned long ulKey;
+} tdstMenuKey;
+
+static const tdstMenuKey gs_a_stMenuKey[] =
+{
+    { C_swKeyUp,     IPT_C_ulMenuUp      },
+    { C_swKeyDown,   IPT_C_ulMenuDown    },
+    { C_swKeyLeft,   IPT_C_ulMenuLeft    },
+    { C_swKeyRight,  IPT_C_ulMenuRight   },
+    { C_swKeyEnter,  IPT_C_ulMenuConfirm },
+    { C_swKeyA,      IPT_C_ulMenuConfirm },     /* jump: the pad's A */
+    { C_swKeyEscape, IPT_C_ulMenuBack    },
+    { C_swKeyBackspace, IPT_C_ulMenuBack },     /* the pad's B */
+};
+
+static unsigned char gs_bMenuKeysHeld, gs_bMenuKeysRelease;
+static unsigned long gs_ulMenuKeysDown, gs_ulMenuKeysPressed;
+
+void IPT_fn_vHoldMenuKeys(unsigned char bHold)
+{
+    if ( bHold == gs_bMenuKeysHeld )
+    {
+        return;
+    }
+    gs_bMenuKeysHeld = bHold;
+    gs_bMenuKeysRelease = !bHold;
+    gs_ulMenuKeysDown = ~0ul;       /* what is pressed now belongs to the page before */
+    gs_ulMenuKeysPressed = 0;
+}
+
+/* the left stick, and the directional pad through it (INO/sdl_ino.c): entries of one axis each */
+static unsigned long fn_ulMenuStick(const IPT_tdstEntryElement *hEntry)
+{
+    unsigned long ulBefore, ulAfter;
+
+    if ( hEntry->d_stKeyWordElementArray == NULL || hEntry->ulNumberOfKeyWordElement != 5
+         || hEntry->d_stKeyWordElementArray[0].u_ElementUnion.swKeyWord != C_swKeyWordJoystickAxeValue )
+    {
+        return 0;
+    }
+    switch ( hEntry->d_stKeyWordElementArray[2].u_ElementUnion.swJoyAction )
+    {
+    case IPT_E_JoyXValue: ulBefore = IPT_C_ulMenuLeft; ulAfter = IPT_C_ulMenuRight; break;
+    case IPT_E_JoyYValue: ulBefore = IPT_C_ulMenuUp;   ulAfter = IPT_C_ulMenuDown;  break;
+    default:              return 0;
+    }
+    if ( hEntry->xAnalogicValue >= ((gs_ulMenuKeysDown & ulAfter) ? C_xStickReleased : C_xStickPressed) )
+    {
+        return ulAfter;
+    }
+    if ( -hEntry->xAnalogicValue >= ((gs_ulMenuKeysDown & ulBefore) ? C_xStickReleased : C_xStickPressed) )
+    {
+        return ulBefore;
+    }
+    return 0;
+}
+
+unsigned long IPT_fn_ulTakeMenuKeys(void)
+{
+    unsigned long ulPressed = gs_ulMenuKeysPressed;
+
+    gs_ulMenuKeysPressed = 0;
+    return ulPressed;
+}
+
+void IPT_fn_vPollMenuKeys(void)
+{
+    unsigned long ulE, ulKeys, ulDown = 0;
+    long          lK;
+
+    if ( !gs_bMenuKeysHeld && !gs_bMenuKeysRelease )
+    {
+        return;
+    }
+    for ( ulE = 0; ulE < IPT_g_hInputStructure.ulNumberOfEntryElement; ulE++ )
+    {
+        IPT_tdstEntryElement *hEntry = &IPT_g_hInputStructure.d_stEntryElementArray[ulE];
+
+        if ( hEntry->bIsActivate != IPT_C_TRUE || hEntry->lState <= 0 )
+        {
+            continue;
+        }
+        ulKeys = fn_ulMenuStick(hEntry);
+        for ( lK = 0; lK < (long)(sizeof(gs_a_stMenuKey) / sizeof(gs_a_stMenuKey[0])); lK++ )
+        {
+            if ( fn_bEntryMatches(hEntry, gs_a_stMenuKey[lK].swKey) )
+            {
+                ulKeys |= gs_a_stMenuKey[lK].ulKey;
+            }
+        }
+        /* the entry of left, right and Enter together does not say which it was; each has its own.
+           The entries of left or the pad's A, and of right or its B, are no direction either */
+        if ( (ulKeys & (ulKeys - 1)) == 0
+             && ((ulKeys & (IPT_C_ulMenuConfirm | IPT_C_ulMenuBack)) || hEntry->ulNumberOfKeyWordElement == C_ulPlainKey
+                 || fn_ulMenuStick(hEntry) != 0) )
+        {
+            ulDown |= ulKeys;
+        }
+        hEntry->lState = C_lNotPressed;
+    }
+    gs_ulMenuKeysPressed |= ulDown & ~gs_ulMenuKeysDown;
+    gs_ulMenuKeysDown = ulDown;
+    if ( gs_bMenuKeysRelease && ulDown == 0 )
+    {
+        gs_bMenuKeysRelease = FALSE;
     }
 }
 

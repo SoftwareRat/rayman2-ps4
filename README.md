@@ -40,6 +40,11 @@ You need your own copy of the game. This repository contains no game data and no
 - Original and modern apart: the lighting extras leave the original renderer
 - Modern renderer beside the original one: lights per pixel, shadows, materials, probes, effects, released in v0.9.0
 
+**New since v0.9.0** (in the next release):
+
+- New: Skin select
+- New: smooth Rayman
+
 **In progress:**
 
 - Windows (32- and 64-bit) and Linux: builds released; all play identically (2026-12-25)
@@ -137,6 +142,7 @@ Gamepad (Xbox layout, other pads by position):
 
 - **Display**: High FPS, VSync, FPS limit, Interpolation, Widescreen
 - **Graphics**: renderer (OpenGL, Vulkan), anisotropy (texture filtering), render scale, anti-aliasing
+- **Skin select** (64-bit): the character, then its skin, on a screen of their own with the character beside the list: up and down, Enter to choose, Esc for a step back. Rayman has the original and smooth (rounder)
 - **Modern graphics** (a new renderer in the making: 64-bit, Vulkan): on or off, quality (low to ultra: the settings here and in Graphics at once), shadows, glow light, bloom, water reflections, TAA (smooth edges from several pictures, while anti-aliasing is off)
 - Rumble, Dreamcast levels
 
@@ -182,6 +188,7 @@ CMake options (default in brackets):
 | `python tools/run.py EXE --level Morb_00 --shot 10` | run in a sandbox (the install is never written), load a level, take screenshots |
 | `python tools/regress.py run EXE OUT` / `diff A B` | regression run and comparison |
 | `python3 tools/smooth_check.py` | check the rounder body parts (GLI/GLI_smooth.c, GLI/GLI_skins.c) without the game; needs SDL3 and pkg-config |
+| `python3 tools/skin_screen_check.py` | check the select screen's keys, gamepad buttons and lists (GAM/GAM_skinscreen.c, GAM/GAM_characters.c, IPT/Specif/sdl_ipt.c) without the game; needs SDL3 and pkg-config |
 | `python3 tools/list_check.py` | check the list see-through triangles are sorted in (`GliShared/src/clip`) without the game: long rows, their order, a full list; builds `tools/list_check/check.c`; macOS or Linux, needs cc and SDL3 |
 
 ## Documentation

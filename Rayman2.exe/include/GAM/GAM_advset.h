@@ -39,7 +39,9 @@
 /* 19029, 19030: free */
 #define GAM_C_hDisplayTitle                 19027   /* Port Options entry and page title: the frames and the view */
 #define GAM_C_hGraphicsRenderer             19031   /* "Renderer" with its value (GLI/Specif/GLI_Drivers.h) */
-#define GAM_C_lNbAdvancedSettingsTexts      32
+#define GAM_C_hRaymanSkin                   19032   /* "Skin" with its value (GAM/GAM_characters.c) */
+#define GAM_C_hSkinTitle                    19033   /* "Skin select", Port Options entry and page title */
+#define GAM_C_lNbAdvancedSettingsTexts      34
 
 /* ubi.ini key beside the original's Language, in its section: 0 or 1 */
 #define GAM_C_szIniDreamcastLevels          "DreamcastLevels"
@@ -70,6 +72,18 @@
 #define GAM_C_szIniModernTAA                "ModernTAA"
 /* ubi.ini key in the same section: 1 water mirrors what is on the screen, 0 (default) not */
 #define GAM_C_szIniModernMirror             "ModernMirror"
+
+/* ubi.ini key in the same section: what Rayman is drawn as (64-bit), "original" (default) or "smooth" (his parts rounder) */
+#define GAM_C_szIniRaymanSkin               "RaymanSkin"
+
+#ifdef RAYMAN2_WIDE_LEVELS
+/* The skin page, for the screen shown in its place (GAM/GAM_skinscreen.c): its title as the menu
+   shows it (NULL: the page cannot be closed from outside, so it stays itself), a choice kept in
+   ubi.ini, and the way back to Port Options, as the page's own */
+extern const char *GAM_fn_szGetSkinPageTitle(void);
+extern void GAM_fn_vKeepCharacterSkin(long lCharacter, long lNumber);
+extern void GAM_fn_vCloseSkinPage(void);
+#endif /* RAYMAN2_WIDE_LEVELS */
 
 /* The text of a fork handle in the current language (FON_fn_szGetTextPointerForHandle) */
 extern char *GAM_fn_szGetAdvancedSettingsText(long hText);

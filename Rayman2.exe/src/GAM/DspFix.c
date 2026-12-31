@@ -11,6 +11,7 @@ unsigned char GAM_g_ucRefreshUi;
 #include "GLI/ZBuffer.h"
 #include "GAM.h"
 #include "GAM/DspFix.h"
+#include "GAM/GAM_skinscreen.h"
 #include "GAM/Actions/StdGame.h"
 #include "GAM/PlayAnim.h"
 #include "GAM/ErrGame.h"
@@ -44,7 +45,10 @@ void fn_vDisplayFix(void)
 
     GEO_fn_vComputeCameraParametersForCulling(&g_stEngineStructure.stFixViewportAttr, 0.0f);
 
-    HIE_fn_bSendSPOToFixViewport(&g_stEngineStructure.stFixViewportAttr, g_stEngineStructure.ulDisplayMode);
+    /* the menu's pointer would stand before the character */
+    if (!GAM_fn_bIsSkinScreenShown())
+        HIE_fn_bSendSPOToFixViewport(&g_stEngineStructure.stFixViewportAttr, g_stEngineStructure.ulDisplayMode);
+    GAM_fn_vDrawSkinScreen(&g_stEngineStructure.stFixViewportAttr);
     AGO_vDisplayGAUGES(&g_stEngineStructure.stFixViewportAttr);
     GLI_xSendListToViewport(&g_stEngineStructure.stFixViewportAttr);
 
