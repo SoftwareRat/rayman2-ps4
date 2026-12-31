@@ -102,6 +102,7 @@
 #define C_lEntryLineStepDense   100
 #define C_lEntryFirstLine       250
 #define C_lEntryLastLine        850
+/* no more than these seven: the pause menu's arrays hold the title and seven, an eighth crashes it */
 #define C_lMaxEntries           (1 + (C_lEntryLastLine - C_lEntryFirstLine) / C_lEntryLineStepDense)
 
 #define C_lNbPages              5       /* the pages with a behaviour of their own */
@@ -396,6 +397,21 @@ static void fn_vPresetText(char *szValue, long lValue, long lLanguage)
     strcpy(szValue, gs_a_a_szPreset[lValue][lLanguage]);
 }
 static const long gs_a_lPresets[] = { 0, 1, 2, 3 };
+
+static char *const gs_a_a_szGrass[2][C_lNbLanguages] =
+{
+    { "MODERATE", "MOD\xE9R\xE9" "E", "MODERADA", "MODERATA", "MITTEL" },
+    { "LUSH", "DENSE", "FRONDOSA", "RIGOGLIOSA", "\xFCPPIG" }
+};
+
+static void fn_vGrassText(char *szValue, long lValue, long lLanguage)
+{
+    if (lValue == 0)
+        fn_vOnOffText(szValue, lValue, lLanguage);
+    else
+        strcpy(szValue, gs_a_a_szGrass[lValue - 1][lLanguage]);
+}
+static const long gs_a_lGrass[] = { 0, 1, 2 };
 #endif /* RAYMAN2_MODERN */
 
 static const long gs_a_lOnOff[] = { 0, 1 };
@@ -436,6 +452,8 @@ static const tdstSettingKind gs_stKindModern =
     { gs_a_lOnOff, M_lNbOf(gs_a_lOnOff), 0, TRUE, fn_lReadListed, NULL, fn_vOnOffText };
 static const tdstSettingKind gs_stKindOff =
     { gs_a_lOnOff, M_lNbOf(gs_a_lOnOff), 0, FALSE, fn_lReadListed, NULL, fn_vOnOffText };
+static const tdstSettingKind gs_stKindGrass =
+    { gs_a_lGrass, M_lNbOf(gs_a_lGrass), 0, FALSE, fn_lReadListed, NULL, fn_vGrassText };
 static const tdstSettingKind gs_stKindPreset =
     { gs_a_lPresets, M_lNbOf(gs_a_lPresets), 1, FALSE, NULL, NULL, fn_vPresetText };
 #endif /* RAYMAN2_MODERN */
@@ -700,6 +718,9 @@ static tdstSetting gs_a_stSettings[] =
     { GAM_C_hModernMirror, "R2:AdvancedSettings:ModernMirror", GAM_C_szIniModernMirror,
       &gs_stKindOff, fn_bModernOn, GLD_PC_C_lQualityMirror, NULL, NULL,
       { "/C:WATER REFLECTIONS - %s", "/C:REFLETS SUR EAU - %s", "/C:REFLEJOS EN AGUA - %s", "/C:RIFLESSI IN ACQUA - %s", "/C:WASSERSPIEGELUNG - %s" } },
+    { GAM_C_hModernGrass, "R2:AdvancedSettings:ModernGrass", GAM_C_szIniModernGrass,
+      &gs_stKindGrass, fn_bModernOn, GLD_PC_C_lQualityGrass, NULL, NULL,
+      { "/C:GRASS - %s", "/C:HERBE - %s", "/C:HIERBA - %s", "/C:ERBA - %s", "/C:GRAS - %s" } },
     { GAM_C_hModernTAA, "R2:AdvancedSettings:ModernTAA", GAM_C_szIniModernTAA,
       &gs_stKindOff, fn_bModernTAA, GLD_PC_C_lQualitySteady, NULL, NULL,
       { "/C:TAA - %s", "/C:TAA - %s", "/C:TAA - %s", "/C:TAA - %s", "/C:TAA - %s" } },
@@ -899,7 +920,10 @@ static const tdstPageEntry gs_a_stGraphicsEntries[] =
     { GAM_C_hGraphicsRenderer, NULL, NULL },
     { GAM_C_hGraphicsAnisotropy, NULL, NULL },
     { GAM_C_hGraphicsRenderScale, NULL, NULL },
-    { GAM_C_hGraphicsAntiAliasing, NULL, NULL }
+    { GAM_C_hGraphicsAntiAliasing, NULL, NULL },
+#ifdef RAYMAN2_MODERN
+    { GAM_C_hModernGrass, NULL, NULL }    /* here: the Modern graphics page is full */
+#endif /* RAYMAN2_MODERN */
 };
 static tdstPage gs_stGraphics = { gs_a_stGraphicsEntries, M_lNbOf(gs_a_stGraphicsEntries), GAM_C_hGraphicsTitle, TRUE };
 #endif /* USE_GLI_VK */

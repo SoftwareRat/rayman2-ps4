@@ -154,6 +154,19 @@
       "when": { "Rayman2/ModernGraphics": "1" }
     },
     {
+      "id": "moderngrass",
+      "label": "Grass",
+      "group": "Modern Graphics",
+      "help": "Grass on the grass and moss of the forests and glades. With Modern Graphics only.",
+      "choices": [
+        { "label": "Off", "set": { "Rayman2/ModernGrass": "0" } },
+        { "label": "Moderate", "set": { "Rayman2/ModernGrass": "1" } },
+        { "label": "Lush", "set": { "Rayman2/ModernGrass": "2" } }
+      ],
+      "defaults": { "Rayman2/ModernGrass": "0" },
+      "when": { "Rayman2/ModernGraphics": "1" }
+    },
+    {
       "id": "moderntaa",
       "label": "TAA",
       "group": "Modern Graphics",
