@@ -126,6 +126,7 @@ void FIL_fn_vBuildConcatCompleteFileName(char *szCompleteFilename,FIL_tdxHandleT
 FIL_tdxHandleToConcatFile FIL_fn_vOpenConcatFile(char *p_szFilename);
 void FIL_fn_vCloseConcatFile(FIL_tdxHandleToConcatFile *hConcatFile);
 FIL_tdxHandleToFileInConcatFile FIL_fn_hOpenFileInConcatFile(FIL_tdxHandleToConcatFile hConcatFile,char *p_szPath,char *p_szFilename);
+int __cdecl FIL_fn_bGetGFSizeInConcatFile(FIL_tdxHandleToConcatFile hConcatFile,const char *p_szFilename,unsigned long *p_ulWidth,unsigned long *p_ulHeight);
 void FIL_fn_vCloseFileInConcatFile(FIL_tdxHandleToFileInConcatFile *hHandleToFile);
 long FIL_fn_lReadFileInConcatFile(void *p_vBuffer,long lSize,long lNumber,FIL_tdxHandleToFileInConcatFile hHandleToFile);
 

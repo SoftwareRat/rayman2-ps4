@@ -6,6 +6,9 @@ not listed here.
 
 ## Unreleased
 
+- **Texture packs with larger textures work**: a `Textures.cnt` with larger pictures in the Data folder no longer crashes the game,
+  and its textures are shown at their full size.
+
 ## v0.9.0 (2026-12-31)
 
 A second look for the game: Modern graphics, beside the original one. The original look stays the default.

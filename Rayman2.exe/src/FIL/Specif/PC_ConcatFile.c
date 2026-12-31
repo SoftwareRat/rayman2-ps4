@@ -761,6 +761,8 @@ static void FIL_fn_vDecodeGFPlanes(unsigned char *p_ucBitMap, unsigned long ulBp
             if (ucByte == ucRLECode) {
                 M_FIL_vReadByteOfDecode(ucRepeatVal);
                 M_FIL_vReadByteOfDecode(ucRepeatCount);
+                if ((unsigned long)ucRepeatCount > ulImageSize - ulPixel)   /* a run past the picture's end */
+                    ucRepeatCount = (unsigned char)(ulImageSize - ulPixel);
                 for (ulCount = ucRepeatCount; ulCount != 0; ulCount--) {
                     *p_ucDst = ucRepeatVal;
                     p_ucDst += ulBpp;
@@ -777,6 +779,50 @@ static void FIL_fn_vDecodeGFPlanes(unsigned char *p_ucBitMap, unsigned long ulBp
 }
 
 #undef M_FIL_vReadByteOfDecode
+
+/* The size of a picture in a container, from its header alone. 0: not there. */
+int __cdecl FIL_fn_bGetGFSizeInConcatFile(FIL_tdxHandleToConcatFile hConcatFile, const char *p_szFilename,
+                                          unsigned long *p_ulWidth, unsigned long *p_ulHeight)
+{
+    FIL_tdstRealGFFileHeader hdr;
+    FIL_tdstConcatFileElement *p_stElement;
+    unsigned int  a_ulRaw[4];
+    char          szWanted[260];
+    char          szName[260];
+    char         *p_cSlash;
+    const char   *p_szBase;
+    unsigned long ulIndex;
+    long          i;
+
+    if (hConcatFile == NULL || strlen(p_szFilename) >= sizeof(szWanted))
+        return 0;
+    strcpy(szWanted, p_szFilename);
+    while ((p_cSlash = strchr(szWanted, '/')) != NULL)
+        *p_cSlash = '\\';
+    p_szBase = strrchr(szWanted, '\\');
+    p_szBase = p_szBase != NULL ? p_szBase + 1 : szWanted;
+
+    for (ulIndex = 0; ulIndex < hConcatFile->ulNumberOfFile; ulIndex++) {
+        p_stElement = &hConcatFile->d_stConcatFileElement[ulIndex];
+        if (_stricmp(p_szBase, p_stElement->p_szFileName) != 0)
+            continue;
+        FIL_fn_vBuildConcatCompleteFileName(szName, hConcatFile, ulIndex);
+        if (_stricmp(szWanted, szName) != 0)
+            continue;
+        if (fn_ulReadThroughBlocks(hConcatFile->p_stFile, p_stElement->lOffset, sizeof(a_ulRaw),
+                                   (unsigned char *)a_ulRaw) != sizeof(a_ulRaw))
+            return 0;
+        if (hConcatFile->bUseXorCode || hConcatFile->bUseCheckSum) {
+            for (i = 0; i < 4; i++)
+                a_ulRaw[i] ^= (unsigned int)p_stElement->ulXorCode;
+        }
+        memcpy(&hdr, a_ulRaw, sizeof(hdr));
+        *p_ulWidth = hdr.ulWidth;
+        *p_ulHeight = hdr.ulHeight;
+        return 1;
+    }
+    return 0;
+}
 
 /* 0x00493a40 */
 void __cdecl FIL_fn_vLoadGFFromConcatFileWithoutInvertPicture(FIL_tdxHandleToConcatFile hConcatFile,
