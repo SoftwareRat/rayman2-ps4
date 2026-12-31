@@ -49,9 +49,12 @@
 #include "GAM.h"
 #include "GAM/GAM_advset.h"
 #include "GLI/Specif/PC_DisplayMode.h"
-#ifdef USE_GLI_VK
+#if defined(USE_GLI_VK) || defined(USE_GLI_MTL)
+#define GRAPHICS_PAGE       /* a second renderer beside OpenGL, with the picture's settings */
+#endif /* USE_GLI_VK || USE_GLI_MTL */
+#ifdef GRAPHICS_PAGE
 #include "GLI/Specif/GLI_Drivers.h"
-#endif /* USE_GLI_VK */
+#endif /* GRAPHICS_PAGE */
 #include "GLI/GLD.h"
 #include "SPO.h"
 #include "GLI/GLI_ratio.h"
@@ -69,17 +72,23 @@
 /* strings of procedure 0x171 in the pages' confirm rules that open a page (the settings' own:
    gs_a_stSettings) */
 #define C_szActionDisplay       "R2:AdvancedSettings:Display"
-#ifdef USE_GLI_VK
+#ifdef GRAPHICS_PAGE
 #define C_szActionGraphics      "R2:AdvancedSettings:Graphics"
 /* the Graphics page's rule without condition (each frame): drawn again once the renderer has changed */
 #define C_szActionRendererRefresh "R2:AdvancedSettings:RendererRefresh"
 #ifdef RAYMAN2_MODERN
 #define C_szActionModernPage    "R2:AdvancedSettings:ModernPage"
 #endif /* RAYMAN2_MODERN */
-/* the renderers' names in ubi.ini (GLI/Specif/GLI_Drivers.h) */
+/* the renderers: their names in ubi.ini (GLI/Specif/GLI_Drivers.h), the second one's on the page */
 #define C_szDllFileGL3          "GliGL3"
-#define C_szDllFileVK           "GliVK"
-#endif /* USE_GLI_VK */
+#ifdef USE_GLI_MTL
+#define C_szDllFileSecond       "GliMTL"
+#define C_szTextSecond          "METAL"
+#else
+#define C_szDllFileSecond       "GliVK"
+#define C_szTextSecond          "VULKAN"
+#endif /* USE_GLI_MTL */
+#endif /* GRAPHICS_PAGE */
 
 /* the Menu level's data (measured, PLAN "Advanced settings and Dreamcast levels") */
 #define C_ulProcShellExecute    0x171   /* procedure: open a file with the shell */
@@ -142,7 +151,7 @@ static char *const gs_a_szDisplayTitle[] =
     "/C:SCHERMO",
     "/C:ANZEIGE"
 };
-#ifdef USE_GLI_VK
+#ifdef GRAPHICS_PAGE
 /* the Graphics page: its entry on the Port Options page and its title */
 static char gs_szActionGraphics[] = C_szActionGraphics;
 static char *const gs_a_szGraphicsTitle[] =
@@ -165,7 +174,7 @@ static char *const gs_a_szModernTitle[] =
     "/C:MODERNE GRAFIK"
 };
 #endif /* RAYMAN2_MODERN */
-#endif /* USE_GLI_VK */
+#endif /* GRAPHICS_PAGE */
 static char *const gs_a_szPadButtonsTitle[] =
 {
     "/C:GAMEPAD BUTTONS",
@@ -371,13 +380,13 @@ static void fn_vRenderScaleText(char *szValue, long lValue, long lLanguage)
         sprintf(szValue, "%ld.%ldX", lValue / 100, (lValue % 100) % 10 == 0 ? (lValue % 100) / 10 : lValue % 100);
 }
 
-#ifdef USE_GLI_VK
+#ifdef GRAPHICS_PAGE
 static void fn_vRendererText(char *szValue, long lValue, long lLanguage)
 {
     (void)lLanguage;
-    strcpy(szValue, lValue ? "VULKAN" : "OPENGL");
+    strcpy(szValue, lValue ? C_szTextSecond : "OPENGL");
 }
-#endif /* USE_GLI_VK */
+#endif /* GRAPHICS_PAGE */
 
 #ifdef RAYMAN2_MODERN
 #define C_lNbPresets    4
@@ -421,10 +430,10 @@ static long fn_lNextFrameLimit(long lCurrent)
 
 static const tdstSettingKind gs_stKindOn =
     { gs_a_lOnOff, M_lNbOf(gs_a_lOnOff), 1, FALSE, fn_lReadOnUnlessZero, NULL, fn_vOnOffText };
-#ifdef USE_GLI_VK
+#ifdef GRAPHICS_PAGE
 static const tdstSettingKind gs_stKindRenderer =
     { gs_a_lOnOff, M_lNbOf(gs_a_lOnOff), 0, FALSE, NULL, NULL, fn_vRendererText };
-#endif /* USE_GLI_VK */
+#endif /* GRAPHICS_PAGE */
 static const tdstSettingKind gs_stKindDreamcast =
     { gs_a_lOnOff, M_lNbOf(gs_a_lOnOff), 0, FALSE, fn_lReadDreamcast, NULL, fn_vOnOffText };
 static const tdstSettingKind gs_stKindVSync =
@@ -507,44 +516,44 @@ static ACP_tdxBool fn_bAntiAliasing(void)
 /*----------------------------------------------------------------------------------------*/
 /* The settings' own get and set */
 
-#ifdef USE_GLI_VK
-/* The renderer (0 OpenGL, 1 Vulkan). A press asks for the other driver, which is bound before the
+#ifdef GRAPHICS_PAGE
+/* The renderer (0 OpenGL, 1 the second one: Vulkan, on macOS Metal). A press asks for the other driver, which is bound before the
    next frame (GLI_PC_fn_bApplyDeferredMode); the Graphics page's rule C_szActionRendererRefresh
    then keeps it in ubi.ini, never before: a driver that ends the game as it starts is not the
    next start's. ubi.ini is not read here, the engine binds its driver at the start. */
 static long gs_lRendererAsked = -1;             /* -1: no change waits */
-static ACP_tdxBool gs_bVulkanUsable = TRUE;     /* until fn_vTestVulkan */
+static ACP_tdxBool gs_bSecondUsable = TRUE;     /* until fn_vTestSecondRenderer */
 
 static const GLI_tdstDriver *fn_p_stRendererDriver(long lRenderer)
 {
-    return GLI_fn_p_stFindDriver(lRenderer ? C_szDllFileVK : C_szDllFileGL3, "");
+    return GLI_fn_p_stFindDriver(lRenderer ? C_szDllFileSecond : C_szDllFileGL3, "");
 }
 
-static ACP_tdxBool fn_bVulkanBound(void)
+static ACP_tdxBool fn_bSecondBound(void)
 {
     return (ACP_tdxBool)(GLI_g_p_stDriver == fn_p_stRendererDriver(1));
 }
 
-/* Whether the computer can run the Vulkan driver, once, when the Graphics page is opened: a
+/* Whether the computer can run the second renderer, once, when the Graphics page is opened: a
    player who never does loads no Vulkan */
-static void fn_vTestVulkan(void)
+static void fn_vTestSecondRenderer(void)
 {
     static ACP_tdxBool s_bTested = FALSE;
 
-    if (s_bTested || fn_bVulkanBound())
+    if (s_bTested || fn_bSecondBound())
         return;
     s_bTested = TRUE;
-    gs_bVulkanUsable = (ACP_tdxBool)(fn_p_stRendererDriver(1)->bCanStart() != 0);
+    gs_bSecondUsable = (ACP_tdxBool)(fn_p_stRendererDriver(1)->bCanStart() != 0);
 }
 
 static ACP_tdxBool fn_bRenderer(void)
 {
-    return (ACP_tdxBool)(gs_bVulkanUsable || fn_bVulkanBound());
+    return (ACP_tdxBool)(gs_bSecondUsable || fn_bSecondBound());
 }
 
 static long fn_lGetRenderer(void)
 {
-    return (gs_lRendererAsked >= 0) ? gs_lRendererAsked : (long)fn_bVulkanBound();
+    return (gs_lRendererAsked >= 0) ? gs_lRendererAsked : (long)fn_bSecondBound();
 }
 
 static void fn_vSetRenderer(long lRenderer)
@@ -564,7 +573,7 @@ static ACP_tdxBool fn_bRendererChanged(void)
     GAM_fn_vWriteStringInUbiIniFile(C_szIniSection, "GLI_Dll", (char *)GLI_g_p_stDriver->szName);
     return TRUE;
 }
-#endif /* USE_GLI_VK */
+#endif /* GRAPHICS_PAGE */
 
 static ACP_tdxBool gs_bDreamcastLevels;
 
@@ -674,11 +683,11 @@ static tdstSetting gs_a_stSettings[] =
     { GAM_C_hAdvancedSettingsFrameLimit, "R2:AdvancedSettings:FrameLimit", GAM_C_szIniFrameLimit,
       &gs_stKindFrameLimit, fn_bHighFrameRate, C_lNoQuality, GLD_PC_lGetFrameLimit, GLD_PC_vSetFrameLimit,
       { "/C:FPS LIMIT - %s", "/C:LIMITE FPS - %s", "/C:L\xEDMITE FPS - %s", "/C:LIMITE FPS - %s", "/C:FPS-LIMIT - %s" } },
-#ifdef USE_GLI_VK
+#ifdef GRAPHICS_PAGE
     { GAM_C_hGraphicsRenderer, "R2:AdvancedSettings:Renderer", NULL,
       &gs_stKindRenderer, fn_bRenderer, C_lNoQuality, fn_lGetRenderer, fn_vSetRenderer,
       { "/C:RENDERER - %s", "/C:RENDU - %s", "/C:RENDERIZADOR - %s", "/C:RENDERER - %s", "/C:RENDERER - %s" } },
-#endif /* USE_GLI_VK */
+#endif /* GRAPHICS_PAGE */
     /* the renderer's: the driver takes a change at its next frame */
 #ifdef RAYMAN2_MODERN
     { GAM_C_hGraphicsModern, "R2:AdvancedSettings:Modern", GAM_C_szIniModern,
@@ -891,9 +900,9 @@ static const tdstPageEntry gs_a_stDisplayEntries[] =
 };
 static tdstPage gs_stDisplay = { gs_a_stDisplayEntries, M_lNbOf(gs_a_stDisplayEntries), GAM_C_hDisplayTitle, TRUE };
 
-#ifdef USE_GLI_VK
+#ifdef GRAPHICS_PAGE
 /* The Graphics page (docs/PLAN.md "Vulkan renderer" VK3): the renderer and the picture's
-   settings, which only the Vulkan driver has: a build without it has no such page */
+   settings, which only the second one has: a build with OpenGL alone has no such page */
 static const tdstPageEntry gs_a_stGraphicsEntries[] =
 {
     { GAM_C_hGraphicsRenderer, NULL, NULL },
@@ -902,7 +911,7 @@ static const tdstPageEntry gs_a_stGraphicsEntries[] =
     { GAM_C_hGraphicsAntiAliasing, NULL, NULL }
 };
 static tdstPage gs_stGraphics = { gs_a_stGraphicsEntries, M_lNbOf(gs_a_stGraphicsEntries), GAM_C_hGraphicsTitle, TRUE };
-#endif /* USE_GLI_VK */
+#endif /* GRAPHICS_PAGE */
 
 #ifdef RAYMAN2_MODERN
 /* The Modern graphics page: the modern renderer (docs/PLAN.md "Modern renderer"), its children after it */
@@ -924,9 +933,9 @@ static tdstPage gs_stModern = { gs_a_stModernEntries, M_lNbOf(gs_a_stModernEntri
 static const tdstPageEntry gs_a_stEntries[] =
 {
     { GAM_C_hDisplayTitle, gs_szActionDisplay, &gs_stDisplay },
-#ifdef USE_GLI_VK
+#ifdef GRAPHICS_PAGE
     { GAM_C_hGraphicsTitle, gs_szActionGraphics, &gs_stGraphics },
-#endif /* USE_GLI_VK */
+#endif /* GRAPHICS_PAGE */
 #ifdef RAYMAN2_MODERN
     { GAM_C_hModernTitle, gs_szActionModernPage, &gs_stModern },
 #endif /* RAYMAN2_MODERN */
@@ -984,10 +993,10 @@ char *GAM_fn_szGetAdvancedSettingsText(long hText)
         return fn_szSettingText(p_stSetting, lLanguage);
     if (hText == GAM_C_hDisplayTitle)
         return gs_a_szDisplayTitle[lLanguage];
-#ifdef USE_GLI_VK
+#ifdef GRAPHICS_PAGE
     if (hText == GAM_C_hGraphicsTitle)
         return gs_a_szGraphicsTitle[lLanguage];
-#endif /* USE_GLI_VK */
+#endif /* GRAPHICS_PAGE */
 #ifdef RAYMAN2_MODERN
     if (hText == GAM_C_hModernTitle)
         return gs_a_szModernTitle[lLanguage];
@@ -1120,10 +1129,10 @@ tdstNodeInterpret *__cdecl fn_p_stAdvancedSettingsProcedure(
 
     if (szString != NULL && fn_bOpensPage(szString))
     {
-#ifdef USE_GLI_VK
+#ifdef GRAPHICS_PAGE
         if (strcmp(szString, C_szActionGraphics) == 0)
-            fn_vTestVulkan();
-#endif /* USE_GLI_VK */
+            fn_vTestSecondRenderer();
+#endif /* GRAPHICS_PAGE */
         /* the page opens in the confirm rule's setup */
         fn_vWriteEntryStates();
         return p_stNext;
@@ -1134,7 +1143,7 @@ tdstNodeInterpret *__cdecl fn_p_stAdvancedSettingsProcedure(
         fn_vWriteEntryStates();
         return p_stNext;
     }
-#ifdef USE_GLI_VK
+#ifdef GRAPHICS_PAGE
     if (szString != NULL && strcmp(szString, C_szActionRendererRefresh) == 0)
     {
         if (!fn_bRendererChanged())
@@ -1143,7 +1152,7 @@ tdstNodeInterpret *__cdecl fn_p_stAdvancedSettingsProcedure(
         fn_vWriteEntryStates();
         return p_stNext;
     }
-#endif /* USE_GLI_VK */
+#endif /* GRAPHICS_PAGE */
     if (szString != NULL && strcmp(szString, C_szActionPadRefresh) == 0)
     {
         long lWas = gs_lPadBindWaitSeen;
@@ -1803,10 +1812,10 @@ static void fn_vPatchSubPage(tdstPage *p_stParent, long lEntry, tdstScriptAI *p_
         p_stPage->stComport.ucNbRules = 0;
         return;
     }
-#ifdef USE_GLI_VK
+#ifdef GRAPHICS_PAGE
     if (p_stPage == &gs_stGraphics)
         fn_bAddConfirmRule(p_stPage, p_stConfirm, lBegin, p_stSetup, lSetup, p_stIntell, C_szActionRendererRefresh);
-#endif /* USE_GLI_VK */
+#endif /* GRAPHICS_PAGE */
     fn_bPatchCameraTarget(p_stPage, gp_stDynamicWorld, p_stOptions);
 }
 
