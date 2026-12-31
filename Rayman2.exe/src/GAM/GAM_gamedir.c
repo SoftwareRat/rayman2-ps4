@@ -12,6 +12,7 @@
     3. The folder recorded by an earlier pick (LINUX: also by `rayman2-pc-sdl --setup`):
          WIN32  %APPDATA%\rayman2-pc-sdl\gamedir (through SDL)
          LINUX  $XDG_CONFIG_HOME/rayman2-pc-sdl/gamedir (~/.config)
+         OSX    ~/Library/Application Support/rayman2-pc-sdl/gamedir
        One line, the folder in UTF-8.
     4. A folder dialog (SDL: the system's dialog; LINUX: the desktop portal, else zenity)
        asks for it and the pick is recorded. A folder without Data is refused and the

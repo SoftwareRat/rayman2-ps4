@@ -317,7 +317,7 @@ original's drivers work: [history/SOUND.md](history/SOUND.md).
 ## User folder
 
 `ubi.ini`, options and saves are kept per user: Windows `Documents\UbiSoft\Rayman 2`, Linux the XDG
-folders under `UbiSoft/Rayman 2`. A `portable.txt` in the game folder keeps them there;
+folders under `UbiSoft/Rayman 2`, macOS `~/Library/Application Support/UbiSoft/Rayman 2`. A `portable.txt` in the game folder keeps them there;
 `RAYMAN2_USER_DIR` names any other folder. On the first start the game folder's files are copied once.
 
 ## Startup errors

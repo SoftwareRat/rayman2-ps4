@@ -11,6 +11,7 @@
            the saves in $XDG_DATA_HOME/UbiSoft/Rayman 2 (~/.local/share), the logs in
            $XDG_STATE_HOME/UbiSoft/Rayman 2/logs (~/.local/state), as the XDG base
            directory specification places configuration, data and state
+    OSX    ~/Library/Application Support/UbiSoft/Rayman 2
   The log files go to a logs folder in the others' (GAM/GAM_errlog.c creates it).
   RAYMAN2_USER_DIR, when set, names one folder for all three instead, and wins over
   portable.txt: a launcher that keeps each game's data with the game passes it. Such a

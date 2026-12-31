@@ -24,14 +24,22 @@
 #include "GAM/GAM_system.h"
 
 #define C_szUserSubFolder   "/UbiSoft/Rayman 2"
+#if defined(OSX)
+#define C_szSupportFolder   "Library/Application Support"     /* in $HOME */
+#endif /* OSX */
 
 const char GAM_g_szLogSubFolder[] = "/logs";
 const char GAM_g_szGameDirHelp[] =
     "Rayman 2 needs the data of your own copy of the game (GOG).\n\n"
-    "Start it again and choose the installed game folder (it holds the Data folder), "
+    "Start it again and choose the installed game folder (it holds the Data folder)"
+#if defined(OSX)
+    ".";
+#else /* OSX */
+    ", "
     "or set it up in a terminal:\n"
     "  rayman2-pc-sdl --setup /path/to/your/Rayman2/folder\n"
     "  rayman2-pc-sdl --setup /path/to/setup_rayman_2_*.exe   (GOG installer, needs innoextract)";
+#endif /* OSX */
 
 /*
  ----------------------------------------------------------------------------------------
@@ -51,8 +59,14 @@ int GAM_fn_iChangeDir(const char *szFolder)
  */
 int GAM_fn_bGetGameDirRecord(char *szPath, size_t ulSize)
 {
-    const char *szConfig = SDL_getenv("XDG_CONFIG_HOME");
     const char *szHome   = SDL_getenv("HOME");
+#if defined(OSX)
+    if ( szHome == NULL || szHome[0] != '/' )
+        return 0;
+    SDL_snprintf(szPath, ulSize, "%s/%s/%s/%s", szHome, C_szSupportFolder, GAM_C_szGameDirApp, GAM_C_szGameDirRecord);
+    return 1;
+#else /* OSX */
+    const char *szConfig = SDL_getenv("XDG_CONFIG_HOME");
 
     if ( szConfig != NULL && szConfig[0] == '/' )
         SDL_snprintf(szPath, ulSize, "%s/%s/%s", szConfig, GAM_C_szGameDirApp, GAM_C_szGameDirRecord);
@@ -61,8 +75,10 @@ int GAM_fn_bGetGameDirRecord(char *szPath, size_t ulSize)
     else
         return 0;
     return 1;
+#endif /* OSX */
 }
 
+#if !defined(OSX)
 /*
  ----------------------------------------------------------------------------------------
   Description   : An XDG base directory: the variable when it holds an absolute path,
@@ -84,6 +100,7 @@ static int fn_bGetXdgFolder(const char *szVariable, const char *szDefault, char 
     snprintf(szFolder, GAM_C_lMaxUserFolder, "%s/%s%s", szValue, szDefault, C_szUserSubFolder);
     return 1;
 }
+#endif /* !OSX */
 
 /*
  ----------------------------------------------------------------------------------------
@@ -93,10 +110,20 @@ static int fn_bGetXdgFolder(const char *szVariable, const char *szDefault, char 
  */
 int GAM_fn_bGetUserFolders(char a_szFolder[][GAM_C_lMaxUserFolder])
 {
+#if defined(OSX)
+    const char *szHome = getenv("HOME");
+
+    if ( szHome == NULL || szHome[0] != '/' )
+        return 0;
+    snprintf(a_szFolder[GAM_C_lUserIni], GAM_C_lMaxUserFolder, "%s/%s%s", szHome, C_szSupportFolder, C_szUserSubFolder);
+    strcpy(a_szFolder[GAM_C_lUserSave], a_szFolder[GAM_C_lUserIni]);
+    strcpy(a_szFolder[GAM_C_lUserLog], a_szFolder[GAM_C_lUserIni]);
+#else /* OSX */
     if ( !fn_bGetXdgFolder("XDG_CONFIG_HOME", ".config", a_szFolder[GAM_C_lUserIni])
       || !fn_bGetXdgFolder("XDG_DATA_HOME", ".local/share", a_szFolder[GAM_C_lUserSave])
       || !fn_bGetXdgFolder("XDG_STATE_HOME", ".local/state", a_szFolder[GAM_C_lUserLog]) )
         return 0;
+#endif /* OSX */
     strcpy(a_szFolder[GAM_C_lUserOptions], a_szFolder[GAM_C_lUserIni]);
     strncat(a_szFolder[GAM_C_lUserLog], GAM_g_szLogSubFolder,
             GAM_C_lMaxUserFolder - 1 - strlen(a_szFolder[GAM_C_lUserLog]));
