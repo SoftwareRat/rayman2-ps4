@@ -6,28 +6,43 @@ not listed here.
 
 ## Unreleased
 
-- **The original's look only, for now**: HDR, bloom, dynamic lighting, moving lights, per-pixel lighting, shadows,
-  ambient occlusion and global illumination are gone from the game, its menu and the launcher, with their pages Lighting
-  and Effects. They were built onto the original renderer one by one; a separate modern renderer beside it will replace
-  them. Until then v0.8.2 has them. Renderer, anisotropy, render scale, anti-aliasing, widescreen and High FPS stay.
-- **New: Modern graphics** (Port Options, a page of its own; 64-bit with Vulkan; off by default): the start of a new renderer
-  beside the original one. Characters and objects are lit at every pixel instead of at their corners, so light falls
-  smoothly over them, and they throw soft shadows in the shape of their body onto the ground and onto each other. What glows, such as lums,
-  sparks, teleporters, laser beams, fire and the bulbs of switches, lights its surroundings; blue sparks tint wood and grass too. Metal, water and wet stone shine where
-  such a light or a lamp falls on them. The surroundings throw their light back on the characters, so the side turned away
-  from the lamps is no longer black. Glows, smoke and explosions fade out where they touch a wall or the ground, without
-  the straight cut, and water gets clear towards its shore. Level water can mirror what is around it (Water reflections, off by default, on with quality ultra). Fog lies evenly on large
-  surfaces such as sky and water. Beams, sparks, fire and polished metal have a soft halo, which leaves whoever stands in it visible. Anti-aliasing smooths the edges of leaves and nets too. Shadows, glow light and bloom can be switched off, and Quality (low, medium,
-  high, ultra) sets them together with anisotropy, render scale and anti-aliasing. TAA (off by default) smooths and calms all edges with the pictures before,
-  where anti-aliasing is off. With a render scale of 0.5X or 0.75X only the world is drawn smaller and then enlarged along its edges
-  (after AMD FidelityFX Super Resolution 1), so it stays clearer than before, and text and displays stay sharp. All of it can be switched during play. Levels with many beams of
-  light, such as the Whale Bay, no longer cost it several times what others do.
+## v0.9.0 (2026-12-31)
+
+A second look for the game: Modern graphics, beside the original one. The original look stays the default.
+Settings and saves carry over.
+
+- **New: Modern graphics** (Port Options, Modern graphics; 64-bit version with the Vulkan renderer; off by default). All of it can be
+  switched during play:
+  - What glows lights its surroundings: lums, sparks, portals, laser beams, fire and the bulbs of switches.
+  - Characters are lit at every pixel and throw soft shadows in the shape of their body. Light from the surroundings falls back on
+    them, so the side turned away from the lamps is no longer black.
+  - Metal, water and wet stone shine where a light falls on them. Beams, sparks and fire have a soft halo.
+  - Glows, smoke and explosions fade out where they touch a wall, water gets clear towards its shore, and fog lies evenly.
+  - Water reflections and TAA (calmer, smoother edges; needs anti-aliasing off) are there too, off by default.
+  - Quality (low, medium, high, ultra) sets everything at once. With a render scale of 0.5X or 0.75X only the world is drawn smaller
+    and then enlarged along its edges (after AMD FidelityFX Super Resolution 1); text stays sharp.
+- **Gone: the lighting and effects options of v0.8**: HDR, bloom, dynamic and moving lights, per-pixel lighting, shadows, ambient
+  occlusion and global illumination, with their pages Lighting and Effects. They were built onto the original renderer; Modern
+  graphics takes their place, without the options for ambient occlusion and global illumination. The original renderer now shows
+  the original's look only; renderer, anisotropy, render scale, anti-aliasing, widescreen and High FPS stay.
 - **Port Options in the pause menu are easier to read**: the lum and cage counters and the row of items no longer lie across the
   title and the last lines.
-- **Vulkan is faster**: at 100 % render scale the picture is drawn straight into the window's image instead of being
-  copied there at the end. A frame costs the graphics card up to a quarter less (GeForce MX130, Full HD).
+- **Vulkan is faster**: a frame costs the graphics card up to a quarter less (GeForce MX130, Full HD, 100 % render scale).
 - **Vulkan stutters less**: the graphics card's programs are made at the start, not when a picture first needs one, and
   the game no longer waits for the graphics card when something new appears during play.
+
+### Downloads
+
+| System | 64-bit | 32-bit |
+|---|---|---|
+| Windows | `rayman2-pc-sdl-v0.9.0-win64.zip` | `rayman2-pc-sdl-v0.9.0-win32.zip` |
+| Linux, any distribution | `rayman2-pc-sdl-0.9.0-x86_64.AppImage` | `rayman2-pc-sdl-0.9.0-i686.AppImage` |
+| Debian 13 / Ubuntu 26.04+ | `rayman2-pc-sdl_0.9.0_amd64.deb` | `rayman2-pc-sdl_0.9.0_i386.deb` |
+| Linux, plain folder (start `AppRun`) | `rayman2-pc-sdl-0.9.0-linux-x86_64.tar.xz` | `rayman2-pc-sdl-0.9.0-linux-i686.tar.xz` |
+
+On a 64-bit system take the 64-bit file (Windows: the Visual C++ 2015-2022 x64
+redistributable; Linux AppImage and folder: glibc 2.35 or newer, OpenGL 3.3). RecompLauncher
+picks the right file by itself.
 
 ## v0.8.2 (2026-12-31)
 
@@ -49,19 +64,6 @@ Settings and saves carry over.
 - **Three fixes found in the code**, no place in the game is known: a see-through character could vanish when the one
   drawn before it was far away, a moving light could go missing on the scenery, and a particle or sprite just below full
   opacity vanished for a moment.
-
-### Downloads
-
-| System | 64-bit | 32-bit |
-|---|---|---|
-| Windows | `rayman2-pc-sdl-v0.8.2-win64.zip` | `rayman2-pc-sdl-v0.8.2-win32.zip` |
-| Linux, any distribution | `rayman2-pc-sdl-0.8.2-x86_64.AppImage` | `rayman2-pc-sdl-0.8.2-i686.AppImage` |
-| Debian 13 / Ubuntu 26.04+ | `rayman2-pc-sdl_0.8.2_amd64.deb` | `rayman2-pc-sdl_0.8.2_i386.deb` |
-| Linux, plain folder (start `AppRun`) | `rayman2-pc-sdl-0.8.2-linux-x86_64.tar.xz` | `rayman2-pc-sdl-0.8.2-linux-i686.tar.xz` |
-
-On a 64-bit system take the 64-bit file (Windows: the Visual C++ 2015-2022 x64
-redistributable; Linux AppImage and folder: glibc 2.35 or newer, OpenGL 3.3). RecompLauncher
-picks the right file by itself.
 
 ## v0.8.1 (2026-12-28)
 

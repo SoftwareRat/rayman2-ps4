@@ -3,7 +3,7 @@
 Milestones of this fork. The detailed plan, its rules and measurements are in [PLAN.md](PLAN.md);
 this page is the overview. Milestone numbers are not release numbers: the last column names the
 release that shipped a milestone or a large part of it ([CHANGELOG.md](../CHANGELOG.md)). Order can
-change when measurements say so. Latest release: v0.8.2 (2026-12-31).
+change when measurements say so. Latest release: v0.9.0 (2026-12-31).
 
 | Milestone | Content | Status | Released in |
 |---|---|---|---|
@@ -25,7 +25,7 @@ change when measurements say so. Latest release: v0.8.2 (2026-12-31).
 | later | Homebrew ports (PSP, Wii U, the first Xbox) | open | |
 | later | Vulkan renderer: the original's look, transform and lighting on the GPU | **done** (2026-12-25) | v0.7.0 |
 | later | Original and modern apart: the lighting extras leave the original renderer | **done** (2026-12-28) | |
-| later | Modern renderer beside the original one: lights per pixel, shadows, materials, probes, effects | open | |
+| v0.9 | Modern renderer beside the original one: lights per pixel, shadows, materials, probes, effects | **done** (2026-12-31) | v0.9.0 |
 | later | Path traced renderer | open, after the modern renderer | |
 | later | Reading the Dreamcast level files | inventory done (2026-11-29), loading open | |
 

@@ -38,14 +38,7 @@ You need your own copy of the game. This repository contains no game data and no
 - Gamepad rumble, released in v0.6.0
 - Vulkan renderer: the original's look, transform and lighting on the GPU, released in v0.7.0
 - Original and modern apart: the lighting extras leave the original renderer
-
-**New since v0.8.2** (in the next release):
-
-- The original's look only, for now
-- New: Modern graphics
-- Port Options in the pause menu are easier to read
-- Vulkan is faster
-- Vulkan stutters less
+- Modern renderer beside the original one: lights per pixel, shadows, materials, probes, effects, released in v0.9.0
 
 **In progress:**
 
@@ -53,7 +46,7 @@ You need your own copy of the game. This repository contains no game data and no
 - Loading without stutter: music, saving, level changes and the start done (2026-12-26); a test on a slow machine open
 - Reading the Dreamcast level files: inventory done (2026-11-29), loading open
 
-**Planned:** macOS; Homebrew ports (PSP, Wii U, the first Xbox); Modern renderer beside the original one: lights per pixel, shadows, materials, probes, effects; Path traced renderer.
+**Planned:** macOS; Homebrew ports (PSP, Wii U, the first Xbox); Path traced renderer.
 
 Every change is measured with a regression harness (fixed input, engine state hashed every frame,
 compared against a baseline).
@@ -63,8 +56,8 @@ Details: [CHANGELOG.md](CHANGELOG.md). Next: [docs/ROADMAP.md](docs/ROADMAP.md).
 ## Original and Modern graphics
 
 The original look is the default. Modern, a second renderer for 64-bit with Vulkan (Port Options,
-Modern graphics), adds light from what glows, soft shadows and shining metal. It is not in a release
-yet; until then [build it](BUILDING.md). Left Original, right Modern:
+Modern graphics), adds light from what glows, soft shadows and shining metal. Left Original, right
+Modern:
 
 | | |
 |---|---|
@@ -73,15 +66,15 @@ yet; until then [build it](BUILDING.md). Left Original, right Modern:
 
 ## Install
 
-Latest release: **[v0.8.2](https://github.com/Torisutan/rayman2-pc-sdl/releases/tag/v0.8.2)**
-(2026-12-31): Bugfixes: Rayman no longer loses his shots, and a crash on Linux when a screen is switched off. Settings and saves carry over. Older ones: [Releases](https://github.com/Torisutan/rayman2-pc-sdl/releases).
+Latest release: **[v0.9.0](https://github.com/Torisutan/rayman2-pc-sdl/releases/tag/v0.9.0)**
+(2026-12-31): A second look for the game: Modern graphics, beside the original one. The original look stays the default. Settings and saves carry over. Older ones: [Releases](https://github.com/Torisutan/rayman2-pc-sdl/releases).
 
 | System | 64-bit | 32-bit |
 |---|---|---|
-| Windows | [`rayman2-pc-sdl-v0.8.2-win64.zip`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.2/rayman2-pc-sdl-v0.8.2-win64.zip) | [`rayman2-pc-sdl-v0.8.2-win32.zip`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.2/rayman2-pc-sdl-v0.8.2-win32.zip) |
-| Linux, any distribution | [`rayman2-pc-sdl-0.8.2-x86_64.AppImage`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.2/rayman2-pc-sdl-0.8.2-x86_64.AppImage) | [`rayman2-pc-sdl-0.8.2-i686.AppImage`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.2/rayman2-pc-sdl-0.8.2-i686.AppImage) |
-| Debian 13 / Ubuntu 26.04+ | [`rayman2-pc-sdl_0.8.2_amd64.deb`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.2/rayman2-pc-sdl_0.8.2_amd64.deb) | [`rayman2-pc-sdl_0.8.2_i386.deb`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.2/rayman2-pc-sdl_0.8.2_i386.deb) |
-| Linux, plain folder (start `AppRun`) | [`rayman2-pc-sdl-0.8.2-linux-x86_64.tar.xz`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.2/rayman2-pc-sdl-0.8.2-linux-x86_64.tar.xz) | [`rayman2-pc-sdl-0.8.2-linux-i686.tar.xz`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.8.2/rayman2-pc-sdl-0.8.2-linux-i686.tar.xz) |
+| Windows | [`rayman2-pc-sdl-v0.9.0-win64.zip`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.9.0/rayman2-pc-sdl-v0.9.0-win64.zip) | [`rayman2-pc-sdl-v0.9.0-win32.zip`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.9.0/rayman2-pc-sdl-v0.9.0-win32.zip) |
+| Linux, any distribution | [`rayman2-pc-sdl-0.9.0-x86_64.AppImage`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.9.0/rayman2-pc-sdl-0.9.0-x86_64.AppImage) | [`rayman2-pc-sdl-0.9.0-i686.AppImage`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.9.0/rayman2-pc-sdl-0.9.0-i686.AppImage) |
+| Debian 13 / Ubuntu 26.04+ | [`rayman2-pc-sdl_0.9.0_amd64.deb`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.9.0/rayman2-pc-sdl_0.9.0_amd64.deb) | [`rayman2-pc-sdl_0.9.0_i386.deb`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.9.0/rayman2-pc-sdl_0.9.0_i386.deb) |
+| Linux, plain folder (start `AppRun`) | [`rayman2-pc-sdl-0.9.0-linux-x86_64.tar.xz`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.9.0/rayman2-pc-sdl-0.9.0-linux-x86_64.tar.xz) | [`rayman2-pc-sdl-0.9.0-linux-i686.tar.xz`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.9.0/rayman2-pc-sdl-0.9.0-linux-i686.tar.xz) |
 
 On a 64-bit system take the 64-bit file: it needs no 32-bit libraries.
 

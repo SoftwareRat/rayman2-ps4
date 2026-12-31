@@ -31,8 +31,8 @@ Details: [CHANGELOG.md](CHANGELOG.md). Next: [docs/ROADMAP.md](docs/ROADMAP.md).
 ## Original and Modern graphics
 
 The original look is the default. Modern, a second renderer for 64-bit with Vulkan (Port Options,
-Modern graphics), adds light from what glows, soft shadows and shining metal. It is not in a release
-yet; until then [build it](BUILDING.md). Left Original, right Modern:
+Modern graphics), adds light from what glows, soft shadows and shining metal. Left Original, right
+Modern:
 
 | | |
 |---|---|
