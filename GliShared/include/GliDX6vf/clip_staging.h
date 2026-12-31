@@ -4,8 +4,10 @@
 
 #define GLI_C_lZListeNbSelectors 1
 #define GLI_C_lZListeNbBuckets   0x1000
-#define GLI_C_lZListeNbNodes     2048
-#define GLI_C_lZListeDataSize    0x30000
+/* FIX: 2048 (0x30000) in the original; the rounder Rayman (GLI/GLI_skins.c) sends up to 6000 triangles while he is
+   see-through, and what does not fit is left out */
+#define GLI_C_lZListeNbNodes     16384
+#define GLI_C_lZListeDataSize    (GLI_C_lZListeNbNodes * 0x60)
 
 typedef struct GLI_tdstZListeNode_
 {

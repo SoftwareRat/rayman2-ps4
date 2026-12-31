@@ -7,8 +7,8 @@
 #define GLI_BUCKET_KEY_SUBTRACT        0x2c8
 #define GLI_BUCKET_KEY_MASK            0x0fff
 
-#define GLI_LIST_SPRITE_BOUND_ADDEND   0x2ff80  /* 0x10001340 */
-#define GLI_LIST_TRIANGLE_BOUND_ADDEND 0x2ffa0  /* 0x100014f0 */
+#define GLI_LIST_SPRITE_BOUND_ADDEND   (GLI_C_lZListeDataSize - 0x80)  /* 0x10001340 */
+#define GLI_LIST_TRIANGLE_BOUND_ADDEND (GLI_C_lZListeDataSize - 0x60)  /* 0x100014f0 */
 
 #define GLI_VERTEX_STRIDE_SHIFT 5
 
@@ -146,9 +146,20 @@ void __cdecl GLI_DrawStagedLine(void)
         GLI_D3DDP_DONOTLIGHT);
 }
 
+/* FIX: a longer row of nodes with the same states than the buffer holds (1000 triangles) was written past its
+   end; what is there is drawn first */
+static void GLI_MakeStagingRoom(long _lSize)
+{
+    if (GLI_g_pStagingCursor + _lSize > GLI_g_StagingBuffer + GLI_STAGING_BUFFER_SIZE) {
+        GLI_FlushStagedPrimitives();
+        GLI_ResetStagingCursor();
+    }
+}
+
 /* 0x10001410 */
 void __cdecl GLI_CopyStagedBlock60(const void *src)
 {
+    GLI_MakeStagingRoom(0x60);
     memcpy(GLI_g_pStagingCursor, src, 0x60);
     GLI_g_pStagingCursor += 0x60;
 }
@@ -156,6 +167,7 @@ void __cdecl GLI_CopyStagedBlock60(const void *src)
 /* 0x10001440 */
 void __cdecl GLI_CopyStagedBlockC0(const void *src)
 {
+    GLI_MakeStagingRoom(0xc0);
 
     memcpy(GLI_g_pStagingCursor, src, 0x80);
 

@@ -35,7 +35,7 @@
 #define C_lMaxDraws             8192
 #define C_lMaxPoints            2500            /* GLI_xSendObjectToViewportWithLights draws no larger object */
 #define C_ulColorBytes          (4ul << 20)     /* the start colours of a frame: 512 K points */
-#define C_lMaxBlended           8192            /* triangles; the original's list holds 2048 */
+#define C_lMaxBlended           16384           /* triangles; the original's list held 2048 */
 #define C_lMaxLights            1024            /* of a scene; at most 400 were seen in one */
 #define C_lMaxObjectLights      8192            /* the objects' lists together */
 #define C_ulLightParallel       1u
