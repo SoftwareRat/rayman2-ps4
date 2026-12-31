@@ -7,8 +7,8 @@
 #define GLI_BUCKET_KEY_SUBTRACT        0x2c8
 #define GLI_BUCKET_KEY_MASK            0x0fff
 
-#define GLI_LIST_SPRITE_BOUND_ADDEND   0x2ff80  /* 0x10001340 */
-#define GLI_LIST_TRIANGLE_BOUND_ADDEND 0x2ffa0  /* 0x100014f0 */
+#define GLI_LIST_SPRITE_BOUND_ADDEND   (GLI_C_lZListeDataSize - 0x80)  /* 0x10001340 */
+#define GLI_LIST_TRIANGLE_BOUND_ADDEND (GLI_C_lZListeDataSize - 0x60)  /* 0x100014f0 */
 
 #define GLI_VERTEX_STRIDE_SHIFT 5
 

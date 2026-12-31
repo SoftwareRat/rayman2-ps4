@@ -26,6 +26,7 @@
 #include "COL/COL.h"
 #include "GAM/Specif/WideLoad.h"
 #include "GLI/GLI_hwdrv.h"
+#include "GLI/GLI_skins.h"
 
 /* GEO_tdstGeometricObject, retail layout (0x44 bytes) */
 #define C_ulGeometricObjectPoints               0x00
@@ -514,6 +515,7 @@ ACP_tdxHandleOfObject fn_h_LoadGeometricObject(SNA_tdxWideAddress _xGeometricObj
     /* the elements' GPU twins when the bound driver keeps them: the console's platform
        elements, made at load (GLI/GLI_hwdrv.c) */
     GLI_fn_vHwLoadGeometricObject(hObject, xList);
+    GLI_fn_vLoadSkinObject(hObject, _xGeometricObject);
     return hObject;
 }
 

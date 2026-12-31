@@ -28,6 +28,13 @@ not listed here.
   pirates' wooden walls, doors and crates, carved stones, cages and the mud of the marshes have depth instead of a flat picture. The
   heights are made from the textures, so nothing has to be added
   (unbelievableflavour, #21).
+- **New: Skin select** (Port Options, from the main menu and the pause; 64-bit version, every renderer): what Rayman looks like, on a
+  screen of its own. First the character, then its skin, with the character large beside the list, turning in its idle. Enter goes on
+  and keeps the skin, Esc goes a step back; a gamepad works, too. Rayman is the only character, with two skins: the original (the
+  default) and smooth (unbelievableflavour, #22).
+- **New: smooth Rayman** (Skin select): Rayman's head, hair, body, hands and shoes are rounder, made from the original's parts as the
+  game runs, with his own textures. His shadow in Modern graphics is rounder, too
+  (unbelievableflavour, #22).
 
 ## v0.9.0 (2026-12-31)
 

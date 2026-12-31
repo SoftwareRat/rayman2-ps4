@@ -164,6 +164,7 @@ AGO_Icone g_TheIcones[MAX_ICONES];   /* 0x004E54A0 */
 #ifdef RAYMAN2_MODERN
 #include "SCT/SctScene.h"
 #endif /* RAYMAN2_MODERN */
+#include "GAM/GAM_skinscreen.h"
 tdst_JFFTXT g_JFFTXT[MAX_JFFTXT];     /* 0x004E1080 */
 
 #define M_vSetZValueForSprites(Z) (GLI_g_fZValueForSprite = (Z))
@@ -3073,6 +3074,13 @@ void __cdecl JFFTXT_vAffiche(GLD_tdstViewportAttributes *p_stVpt)
 {
     tdst_JFFTXT *p;
     int i, bNoCounters = AGO_fn_bOnPortOptionsPage();
+
+    if (GAM_fn_bIsSkinScreenShown())
+    {
+        GAM_fn_vWriteSkinScreen(p_stVpt);
+        g_GLI_bForceAAAColor = 0;
+        return;
+    }
 
     for (i = 0; i < MAX_JFFTXT; i++)
     {

@@ -53,6 +53,11 @@ unsigned short __cdecl PLA_fn_uwGetNbFrameInCurrAnim(HIE_tdxHandleToSuperObject 
 
 /* PlaBlend.c: the animations drawn between two frames */
 void PLA_fn_vKeepStepTime(void);
+struct tdstA3dGENERAL_;
+struct tdstChannel_;
+struct POS_stCompletePosition;
+void PLA_fn_vGetChannelMatrix(struct tdstA3dGENERAL_ *_p_stA3dGENERAL, struct tdstChannel_ *_p_stChannel, unsigned short _uwFrame,
+                              MTH_tdxReal _xFraction, struct POS_stCompletePosition *_p_stMatrix);
 void PLA_fn_vBlendAnimations(HIE_tdstSuperObject *_hDynamicWorld, MTH_tdxReal _xFactor);
 
 /* 0x0040F840 */

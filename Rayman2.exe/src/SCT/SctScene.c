@@ -41,6 +41,7 @@
 #include "GLI/matstack.h"
 #include "GLI/VisuSet.h"
 #include "GLI/VisuS_st.h"
+#include "GLI/GLI_skins.h"
 #include "IPO/IPOFunct.h"
 #include "PO/POProto.h"
 #include "POS.h"
@@ -382,6 +383,7 @@ static void SCT_fn_vSetSceneStartColors(SCT_tdstSceneObject *_p_stObject, long _
 {
 	unsigned long				ulType = HIE_fn_ulGetSuperObjectType(_p_stObject->hSprObj);
 	ACP_tdxHandleToRadiosity	hRLI = NULL, hEnd = NULL;
+	const GEO_tdstGeometricObject	*p_stGeo = GLI_fn_p_stGetSkinned(_p_stObject->p_stGeo);
 	GEO_tdstVisualSet			*hVS;
 	ACP_tdxIndex				xLOD;
 
@@ -414,7 +416,7 @@ static void SCT_fn_vSetSceneStartColors(SCT_tdstSceneObject *_p_stObject, long _
 		return;
 	if (hRLI == NULL)
 		return;
-	for (xLOD = 0; xLOD < hVS->xNbLodDefinitions && hVS->d_p_stLodDefinitions[xLOD] != _p_stObject->p_stGeo; xLOD++)
+	for (xLOD = 0; xLOD < hVS->xNbLodDefinitions && hVS->d_p_stLodDefinitions[xLOD] != p_stGeo; xLOD++)
 		;
 	if (xLOD >= ISI_fn_xGetNbLOD(hRLI) || (hEnd != NULL && xLOD != 0))	/* only the first level is blended */
 		return;
@@ -477,10 +479,10 @@ static GEO_tdstGeometricObject *SCT_fn_p_stSceneGeometry(HIE_tdstSuperObject *_h
 		return NULL;
 	hSphere = PO_fn_hGetBoundingVolume(hPO);
 	if (hVS->xNbLodDefinitions == 1 || hSphere == NULL || SCT_gs_p_stSceneCamera == NULL)
-		return hVS->d_p_stLodDefinitions[0];
+		return GLI_fn_p_stGetSkin(hVS->d_p_stLodDefinitions[0]);
 	POS_fn_vMulMatrixVertex(&stCenter, (POS_tdstCompletePosition *)_p_stMatrix, GEO_fn_pGetCenterPointOfBoundingSphere(hSphere));
 	POS_fn_vMulMatrixVertex(&stCenter, (POS_tdstCompletePosition *)SCT_gs_p_stSceneCamera, &stCenter);
-	return GLI_hGetVisualSetGeometricForADistance(hVS, MTH3D_M_xNormVector(&stCenter));
+	return GLI_fn_p_stGetSkin(GLI_hGetVisualSetGeometricForADistance(hVS, MTH3D_M_xNormVector(&stCenter)));
 }
 
 static SCT_tdstSceneSprite *SCT_fn_p_stNewSceneSprite(void)

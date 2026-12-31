@@ -36,4 +36,21 @@ extern long IPT_fn_lGetPadBindWait(void);
 /* Each frame, after the devices are read (IPT_fn_vReadInput) */
 extern void IPT_fn_vPollPadBindWait(void);
 
+/* The menu's keys for one screen of the port (GAM/GAM_skinscreen.c): while they are held no entry
+   acts in the game, and what is pressed is asked for here. Let go, the entries stay off until
+   none of those is pressed any more, so the press that closed the screen does not act again */
+#define IPT_C_ulMenuUp       0x01ul
+#define IPT_C_ulMenuDown     0x02ul
+#define IPT_C_ulMenuLeft     0x04ul
+#define IPT_C_ulMenuRight    0x08ul
+#define IPT_C_ulMenuConfirm  0x10ul
+#define IPT_C_ulMenuBack     0x20ul
+extern void IPT_fn_vHoldMenuKeys(unsigned char bHold);
+
+/* The keys newly pressed since the last call */
+extern unsigned long IPT_fn_ulTakeMenuKeys(void);
+
+/* Each frame, after the entries are read (IPT_fn_vReadInput) */
+extern void IPT_fn_vPollMenuKeys(void);
+
 #endif /* __SDL_IPT_H__ */

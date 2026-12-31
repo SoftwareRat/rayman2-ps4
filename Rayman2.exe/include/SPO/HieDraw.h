@@ -20,6 +20,12 @@ extern void HIE_fn_vSendCharacterToViewport(
 	long _lCullingResult
 );
 
+extern void HIE_fn_vSendCharacterModulesToViewPort(
+	GLD_tdxHandleToViewportAttributes _hVpt,
+	HIE_tdxHandleToSuperObject   _hSprObj,
+	long _DrawMask
+);
+
 /* 0x0045C850 */
 extern void HIE_fn_hFindAllMirrorsInHierarchy(
 	GLD_tdxHandleToViewportAttributes _hVpt ,

@@ -336,6 +336,41 @@ comes first and clears the target itself: ending a pass and going on with it cos
 - Every pipeline is made while a level loads or at start, none during play.
 - Where the device lacks what this needs, Modern is not offered and Original runs.
 
+## Skins
+
+A body part's geometry is swapped as it is drawn; the engine's objects stay the original's, for
+collisions, morphs and scripts. `GLI/GLI_skins.c` keeps the loaded objects that are parts of Rayman,
+found by their textures' names (`textures_personnages\divers\ray_...`: a level may have parts of its own), and answers what is drawn
+for an object. Two places ask it: the draw (`GLI/VisuaSet.c`) and the modern renderer's list
+(`SCT/SctScene.c`), so all renderers show the same. A skin is freed with the level block of the object it
+stands for, after its GPU twins. `RaymanSkin` in ubi.ini names the skin: `original` (default) or `smooth`.
+
+- **Smooth Rayman**: the part itself with curved triangles (PN triangles, `GLI/GLI_smooth.c`),
+  16 for one, fewer pieces where that would be over 2500 points. The original's points keep their places and
+  their numbers; baked light, normals and UVs run straight between them (the curved normals of PN triangles made
+  spots on Rayman's brow and soles).
+- An element of a copy has 768 triangles at most: the clipping of the original renderer has room for about 1000
+  and does not look.
+- He stays rounder while he is see-through (after a hit). The lists such triangles are sorted in have 16384 places for it, the
+  original renderer's (2048 before) and the modern one's (8192 before): 6000 of his triangles were
+  counted there after a hit (what is seen from behind is left out; all of them are some 11000), and at most 700 of a level's own
+  in the first four seconds of 53 levels. The buffer they are drawn from holds 1000 and is now emptied when it is full
+  (`GLI_CopyStagedBlock60`, `tools/list_check.py`).
+- **Select screen** (`GAM/GAM_skinscreen.c`): a list of the characters, then one of the skins of the chosen one (both from the table
+  in `GAM/GAM_characters.c`), with what is under the bar shown beside it. It lies over the Skin select page, whose scripts stay as they
+  are. While the page's title is there it holds the menu's keys (`IPT/Specif/sdl_ipt.c`: the entries are read, then set to not
+  pressed), writes its own lines and leaves out the menu's pointer. Only Enter writes ubi.ini. It closes the page with a rule of the
+  page's own that does nothing until it is asked to (`fn_vAddCloseRule` in `GAM/GAM_advset.c`).
+- `HIE/HieShow.c` draws the character in the fixed view, between the scene and the texts, so every renderer shows it. Its
+  idle (state 0) is played from the family's animation into matrices of its own: the Menu level has Rayman's family and
+  parts too, but not him as its main actor. Without the family, or without room for the rule, the page is used as any other.
+- As the original's: a morph between two parts (a temporary copy, never loaded), elements with a see-through texture, sprites,
+  Dreamcast levels, 32-bit builds.
+- `R2_SKIN_REPORT=FILE` in the environment writes a line per part when it is first drawn: points and triangles
+  before and after, textures. `python3 tools/smooth_check.py` checks the copies without the game (closed, original
+  points kept, limits) and which objects get one, `python3 tools/skin_screen_check.py` the select screen, and the keys and
+  gamepad buttons it is steered with.
+
 ## Dreamcast render effects
 
 Decided 12.12.2026, not built: the Dreamcast's fog, sprites, volume shadows and bump pass on the OpenGL

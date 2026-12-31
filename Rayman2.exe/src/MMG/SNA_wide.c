@@ -31,6 +31,7 @@
 #include "MMG/Specif/PC_SNAReloc.h"
 #include "MMG/SNA_wide.h"
 #include "GLI/GLI_hwdrv.h"
+#include "GLI/GLI_skins.h"
 #include "MMG/Specif/PC_Init.h"
 #include "SND/snddef.h"
 #include "SND/SND.h"
@@ -194,9 +195,12 @@ static void fn_vFreeBlock(tdstBlock *p_stBlock)
 {
     void *p_vNext;
 
-    /* the GPU twins of the block's elements go with them (GLI/GLI_hwdrv.c) */
+    /* the GPU twins of the block's elements go with them (GLI/GLI_hwdrv.c), then the skins */
     if (p_stBlock->ulSize != 0)
+    {
         GLI_fn_vHwForgetRange(p_stBlock->ulBase, p_stBlock->ulSize);
+        GLI_fn_vForgetSkinRange(p_stBlock->ulBase, p_stBlock->ulSize);
+    }
     while (p_stBlock->p_vNatives != NULL)
     {
         p_vNext = *(void **)p_stBlock->p_vNatives;
