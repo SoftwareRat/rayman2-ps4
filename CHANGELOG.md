@@ -22,6 +22,8 @@ not listed here.
   where anti-aliasing is off. With a render scale of 0.5X or 0.75X only the world is drawn smaller and then enlarged along its edges
   (after AMD FidelityFX Super Resolution 1), so it stays clearer than before, and text and displays stay sharp. All of it can be switched during play. Levels with many beams of
   light, such as the Whale Bay, no longer cost it several times what others do.
+- **Port Options in the pause menu are easier to read**: the lum and cage counters and the row of items no longer lie across the
+  title and the last lines.
 - **Vulkan is faster**: at 100 % render scale the picture is drawn straight into the window's image instead of being
   copied there at the end. A frame costs the graphics card up to a quarter less (GeForce MX130, Full HD).
 - **Vulkan stutters less**: the graphics card's programs are made at the start, not when a picture first needs one, and

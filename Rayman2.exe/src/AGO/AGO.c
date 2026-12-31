@@ -3,6 +3,7 @@
 
 #include "AGO/AGO.h"
 #include "GAM.h"
+#include "GAM/GAM_advset.h"
 #include "GLI/u_Draw.h"
 #include "GLI/Specif/PC_UDraw.h"
 #include "GLI/Object.h"
@@ -578,11 +579,23 @@ void AddIcone(MTH_tdxReal *V1, MTH_tdxReal *V2, MTH_tdxReal Num, void *Mat)
 }
 static void AGO_vRedisplayAllParts(GLD_tdstViewportAttributes *p_stVpt);
 
+/* The pause menu's lum and cage counters and its row of items lie where the Port Options pages have their
+   title and last lines: they are not drawn there. A page's title is the first text; on the pause menu's own
+   page "Port Options" is a later one */
+#define C_lFirstCounterText     8       /* the page's lines before it, the counters from it on */
+static int AGO_fn_bOnPortOptionsPage(void)
+{
+    return g_stEngineStructure.bEngineFrozen && g_JFFTXT[0].ucTransparency != 0
+        && GAM_fn_bIsAdvancedSettingsTitle((const char *)g_JFFTXT[0].pString);
+}
+
 /* 0x00460600 */
 void AGO_vDisplayIcones(GLD_tdstViewportAttributes *p_stVpt)
 {
     int i;
 
+    if (AGO_fn_bOnPortOptionsPage())
+        return;
     for (i = 0; i < MAX_ICONES; i++)
     {
         if ((!g_stEngineStructure.bEngineFrozen) || ((i > 14) && (i < 25)))
@@ -3059,13 +3072,13 @@ void __cdecl JFFTXT_vModifyCaracter(int StringNumber, int Position, unsigned cha
 void __cdecl JFFTXT_vAffiche(GLD_tdstViewportAttributes *p_stVpt)
 {
     tdst_JFFTXT *p;
-    int i;
+    int i, bNoCounters = AGO_fn_bOnPortOptionsPage();
 
     for (i = 0; i < MAX_JFFTXT; i++)
     {
         p = &(g_JFFTXT[i]);
 
-        if ((p->ucTransparency != 0) && (p->pString != NULL))
+        if ((p->ucTransparency != 0) && (p->pString != NULL) && !(bNoCounters && i >= C_lFirstCounterText))
         {
             if ((i < 15) || (!g_stEngineStructure.bEngineFrozen))
             {

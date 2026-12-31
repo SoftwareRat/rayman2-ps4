@@ -1006,6 +1006,20 @@ char *GAM_fn_szGetAdvancedSettingsText(long hText)
     return gs_a_szTitle[lLanguage];
 }
 
+/* Whether the text is the title of one of the pages */
+ACP_tdxBool GAM_fn_bIsAdvancedSettingsTitle(const char *szText)
+{
+    static const long s_a_hTitle[] = { GAM_C_hAdvancedSettingsTitle, GAM_C_hDisplayTitle, GAM_C_hGraphicsTitle, GAM_C_hModernTitle, GAM_C_hPadButtonsTitle };
+    long l;
+
+    for (l = 0; szText != NULL && l < M_lNbOf(s_a_hTitle); l++)
+    {
+        if (strcmp(szText, GAM_fn_szGetAdvancedSettingsText(s_a_hTitle[l])) == 0)
+            return TRUE;
+    }
+    return FALSE;
+}
+
 /* Entry lEntry's line (1 the first) on a page of lNbEntries */
 static long fn_lEntryLine(long lNbEntries, long lEntry)
 {

@@ -74,6 +74,9 @@
 /* The text of a fork handle in the current language (FON_fn_szGetTextPointerForHandle) */
 extern char *GAM_fn_szGetAdvancedSettingsText(long hText);
 
+/* Whether the text is the title of one of the port's pages */
+extern ACP_tdxBool GAM_fn_bIsAdvancedSettingsTitle(const char *szText);
+
 /* Procedure 0x171 (the website entry's procedure): the page's on/off action; any other
    string as the original (Windows: opened by the shell; other targets: nothing) */
 extern tdstNodeInterpret *__cdecl fn_p_stAdvancedSettingsProcedure(
