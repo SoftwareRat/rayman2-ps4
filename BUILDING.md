@@ -39,6 +39,21 @@ program with the game folder named in `RAYMAN2_GAME_DIR`; without it the game as
 Packages: `tools/linux/package.sh VERSION BUILD_DIR OUT_DIR deb appimage` makes the `.deb` and the
 AppImage, `tools/linux/PKGBUILD` the Arch package.
 
+## macOS
+
+The Xcode command line tools and Homebrew's `cmake ninja sdl3`. There is no package yet: the program runs
+from the build folder.
+
+```
+cmake -S . -B build/macos -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/macos
+RAYMAN2_GAME_DIR=/path/to/Rayman2 build/macos/Release/Rayman2
+```
+
+The Vulkan renderer (and with it Modern graphics) runs on MoltenVK: install
+`vulkan-headers vulkan-loader molten-vk shaderc` too and add `-DR2_GLI_VK=ON` to the first line. For another
+Vulkan library than the one found then, name its file in `SDL_VULKAN_LIBRARY`.
+
 ## Options
 
 Add them to the first line, e.g. `cmake --preset windows-x64 -DR2_GLI_VK=ON`. The list is in
