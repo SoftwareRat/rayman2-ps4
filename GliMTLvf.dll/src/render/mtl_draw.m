@@ -155,6 +155,10 @@ static struct
     id<MTLTexture>          hTexture;
     id<MTLSamplerState>     hSampler;
     id<MTLBuffer>           hVertexBuffer;
+    id<MTLBuffer>           hElementBuffer; /* an element's at C_ulVertexIndex (nil: hVertexBuffer) */
+    NSUInteger              ulElementOffset;
+    id<MTLBuffer>           hEndBuffer;     /* at C_ulEndVertexIndex */
+    NSUInteger              ulEndOffset;
     MTLCullMode             eCull;
     MTLScissorRect          stScissor;
     GLI_tdstMTLPush         stPush;
@@ -349,14 +353,15 @@ static void fn_vCloseDraw(void)
     }
 }
 
-/* the render pass ended; bLast: the frame's last, the samples resolved and the depth forgotten,
-   otherwise all is kept for the next one */
+/* the render pass ended, its samples resolved; bLast: the frame's last, otherwise what it drew and
+   its depth are kept for the next one */
 static void fn_vEndRendering(long bLast)
 {
     fn_vCloseDraw();
     if ( gs_hEncoder != nil )
     {
-        [gs_hEncoder setColorStoreAction:(bLast && gs_hMulti != nil) ? MTLStoreActionMultisampleResolve : MTLStoreActionStore atIndex:0];
+        [gs_hEncoder setColorStoreAction:(gs_hMulti == nil) ? MTLStoreActionStore : bLast ? MTLStoreActionMultisampleResolve
+                                                            : MTLStoreActionStoreAndMultisampleResolve atIndex:0];
         [gs_hEncoder setDepthStoreAction:bLast ? MTLStoreActionDontCare : MTLStoreActionStore];
         [gs_hEncoder endEncoding];
         [gs_hEncoder release];
@@ -604,6 +609,8 @@ static void fn_vOpenRendering(void)
     gs_lClearWaiting = 0;
     /* an encoder starts with no culling and the whole target as its scissor */
     gs_stBound.bValid = 0;
+    gs_stBound.hElementBuffer = nil;
+    gs_stBound.hEndBuffer = nil;
     gs_stBound.eCull = MTLCullModeNone;
     gs_stBound.stScissor = fn_stWholeTarget();
     /* the front of the culled draws (GLI_C_lHwCullNegative culls the back), as the Vulkan driver's */
@@ -660,7 +667,7 @@ static void fn_vScaleToDrawable(id<MTLTexture> hShown)
 
 /* The frame's picture for the regression harness (GLI/Specif/GLI_Drivers.h): the image shown copied
    into a buffer behind the drawing, handed over once the frame is drawn; nil: none is wanted */
-static id<MTLBuffer> fn_hRecordPicture(id<MTLBlitCommandEncoder> hBlit, id<MTLTexture> hShown)
+static id<MTLBuffer> fn_hRecordPicture(id<MTLTexture> hShown)
 {
     NSUInteger ulWidth = hShown.width, ulHeight = hShown.height;
     id<MTLBuffer> hPicture;
@@ -672,9 +679,12 @@ static id<MTLBuffer> fn_hRecordPicture(id<MTLBlitCommandEncoder> hBlit, id<MTLTe
     hPicture = [GLI_g_hMTLDevice newBufferWithLength:ulWidth * ulHeight * 4 options:MTLResourceStorageModeShared];
     if ( hPicture != nil )
     {
+        id<MTLBlitCommandEncoder> hBlit = [gs_hCommands blitCommandEncoder];
+
         [hBlit copyFromTexture:hShown sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0)
                     sourceSize:MTLSizeMake(ulWidth, ulHeight, 1) toBuffer:hPicture destinationOffset:0
         destinationBytesPerRow:ulWidth * 4 destinationBytesPerImage:ulWidth * ulHeight * 4];
+        [hBlit endEncoding];
     }
     return hPicture;
 }
@@ -683,7 +693,6 @@ void __cdecl GLI_MTL_fn_vPresentFrame(long bSynchro, long bLowLatency)
 {
     @autoreleasepool
     {
-        id<MTLBlitCommandEncoder> hBlit;
         id<CAMetalDrawable> hDrawable;
         id<MTLTexture> hShown;
         id<MTLBuffer> hPicture;
@@ -692,9 +701,9 @@ void __cdecl GLI_MTL_fn_vPresentFrame(long bSynchro, long bLowLatency)
         {
             return;
         }
-        if ( gs_lClearWaiting != 0 || (gs_hEncoder == nil && gs_hMulti != nil) )
+        if ( gs_lClearWaiting & C_lClearColor )
         {
-            fn_vOpenRendering();        /* nothing drawn: the clear alone; the samples of before resolved */
+            fn_vOpenRendering();        /* nothing drawn: the clear alone (of the depth: not seen any more) */
         }
         fn_vEndRendering(1);
 
@@ -710,16 +719,17 @@ void __cdecl GLI_MTL_fn_vPresentFrame(long bSynchro, long bLowLatency)
             fn_vScaleToDrawable(hDrawable.texture);
             hShown = hDrawable.texture;
         }
-        hBlit = [gs_hCommands blitCommandEncoder];
-        if ( hDrawable != nil && hShown == gs_hTarget && hDrawable.texture.width == gs_ulWidth && hDrawable.texture.height == gs_ulHeight )
+        else if ( hDrawable != nil && hDrawable.texture.width == gs_ulWidth && hDrawable.texture.height == gs_ulHeight )
         {
+            id<MTLBlitCommandEncoder> hBlit = [gs_hCommands blitCommandEncoder];
+
             [hBlit copyFromTexture:gs_hTarget sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0)
                         sourceSize:MTLSizeMake(gs_ulWidth, gs_ulHeight, 1) toTexture:hDrawable.texture
                   destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(0, 0, 0)];
+            [hBlit endEncoding];
             hShown = hDrawable.texture;
         }
-        hPicture = fn_hRecordPicture(hBlit, hShown);
-        [hBlit endEncoding];
+        hPicture = fn_hRecordPicture(hShown);
         if ( hDrawable != nil )
         {
             [gs_hCommands presentDrawable:hDrawable];
@@ -1044,6 +1054,7 @@ static long fn_bBind(unsigned long ulPipeline, id<MTLDepthStencilState> hDepthSt
         if ( hVertexBuffer != nil )
         {
             [gs_hEncoder setVertexBuffer:hVertexBuffer offset:0 atIndex:C_ulVertexIndex];
+            gs_stBound.hElementBuffer = nil;
         }
         gs_stBound.hVertexBuffer = hVertexBuffer;
     }
@@ -1187,8 +1198,18 @@ long __cdecl GLI_MTL_fn_bDrawHwElement(const GLI_tdstMTLElement *p_stElement, co
     fn_vSetCull(lCull == GLI_C_lHwCullNegative ? MTLCullModeBack : lCull == GLI_C_lHwCullPositive ? MTLCullModeFront : MTLCullModeNone);
     fn_vSetScissor(stScissor);
     [gs_hEncoder setVertexBuffer:hData offset:ulDataOffset atIndex:C_ulHwDataIndex];
-    [gs_hEncoder setVertexBuffer:p_stElement->hBuffer offset:p_stElement->ulVertexOffset atIndex:C_ulVertexIndex];
-    [gs_hEncoder setVertexBuffer:p_stEnd->hBuffer offset:p_stEnd->ulVertexOffset atIndex:C_ulEndVertexIndex];
+    if ( gs_stBound.hElementBuffer != p_stElement->hBuffer || gs_stBound.ulElementOffset != p_stElement->ulVertexOffset )
+    {
+        [gs_hEncoder setVertexBuffer:p_stElement->hBuffer offset:p_stElement->ulVertexOffset atIndex:C_ulVertexIndex];
+        gs_stBound.hElementBuffer = p_stElement->hBuffer;
+        gs_stBound.ulElementOffset = p_stElement->ulVertexOffset;
+    }
+    if ( gs_stBound.hEndBuffer != p_stEnd->hBuffer || gs_stBound.ulEndOffset != p_stEnd->ulVertexOffset )
+    {
+        [gs_hEncoder setVertexBuffer:p_stEnd->hBuffer offset:p_stEnd->ulVertexOffset atIndex:C_ulEndVertexIndex];
+        gs_stBound.hEndBuffer = p_stEnd->hBuffer;
+        gs_stBound.ulEndOffset = p_stEnd->ulVertexOffset;
+    }
     [gs_hEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:p_stElement->ulNbIndices indexType:MTLIndexTypeUInt16
                            indexBuffer:p_stElement->hBuffer indexBufferOffset:p_stElement->ulIndexOffset];
     /* the next list is bound as a new draw */
