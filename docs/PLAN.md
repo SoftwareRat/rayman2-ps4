@@ -280,7 +280,7 @@ comes first and clears the target itself: ending a pass and going on with it cos
   |---|---|---|---|---|---|
   | beam | `faisc_mort`, `faisc2`, `faisc2_tourelle`, `faisc2_tourelle_bleu`, `laser_map03` | 11 | 54 | 47 / 1309 | 0.28 % |
   | beam's end | `faisc_centre*` | 8 | 29 | 1 / 17 | 0.01 % |
-  | flame | `flamp_*`, `boule_de_feu*`, `flash1` (as triangles; as sprites they glow already) | 8 | 67 | 14 / 382 | 0.03 % |
+  | flame | `flamp_*`, `boule_de_feu*`, `flash1` (as triangles; as sprites they glow already), since 31.12.2026 `inte_ampoule*` (the bulb of a switch, drawn only while it is lit) | 8 | 67 | 14 / 382 | 0.03 % |
   | lava | `temple_terre_laclave*`, `temple_terre_lave`, `grotte_lavetest*` | 11 | 233 | 854 / 135947 | 1.08 % |
   | lava splash | `plouf_lave*` | 4 | 20 | 68 / 1653 | 0.01 % |
   | acid | `mor_likid*` | 4 | 29 | 537 / 17401 | 0.03 % |

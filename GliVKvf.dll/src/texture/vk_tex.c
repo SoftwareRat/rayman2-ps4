@@ -313,7 +313,7 @@ static long GLI_fn_lSurfaceOfTexture(const struct GLI_tdstTexture_ *_p_stTexture
     {
         /* the other textures that are added show daylight or what is lit already */
         { "faisc", C_lVKSurfaceGlows }, { "laser_map", C_lVKSurfaceGlows }, { "flamp_", C_lVKSurfaceGlows }, { "boule_de_feu", C_lVKSurfaceGlows },
-        { "flash1_", C_lVKSurfaceGlows }, { "plouf_lave", C_lVKSurfaceGlows },
+        { "flash1_", C_lVKSurfaceGlows }, { "plouf_lave", C_lVKSurfaceGlows }, { "inte_ampoule", C_lVKSurfaceGlows },
         { "pirates_fer01", C_lVKSurfaceMetal }, { "pirates_plaq", C_lVKSurfaceMetal }, { "cime_tuy0", C_lVKSurfaceMetal },
         { "machine_base_tuyo", C_lVKSurfaceMetal }, { "machines_poutrelle", C_lVKSurfaceMetal }, { "machines_porte", C_lVKSurfaceMetal },
         { "machines_encarporte", C_lVKSurfaceMetal }, { "machines_pass", C_lVKSurfaceMetal }, { "machines_rampe", C_lVKSurfaceMetal },

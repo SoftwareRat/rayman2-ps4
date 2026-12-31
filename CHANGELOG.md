@@ -13,7 +13,7 @@ not listed here.
 - **New: Modern graphics** (Port Options, a page of its own; 64-bit with Vulkan; off by default): the start of a new renderer
   beside the original one. Characters and objects are lit at every pixel instead of at their corners, so light falls
   smoothly over them, and they throw soft shadows in the shape of their body onto the ground and onto each other. What glows, such as lums,
-  sparks, teleporters, laser beams and fire, lights its surroundings. Metal, water and wet stone shine where
+  sparks, teleporters, laser beams, fire and the bulbs of switches, lights its surroundings. Metal, water and wet stone shine where
   such a light or a lamp falls on them. The surroundings throw their light back on the characters, so the side turned away
   from the lamps is no longer black. Glows, smoke and explosions fade out where they touch a wall or the ground, without
   the straight cut, and water gets clear towards its shore. Level water can mirror what is around it (Water reflections, off by default, on with quality ultra). Fog lies evenly on large
