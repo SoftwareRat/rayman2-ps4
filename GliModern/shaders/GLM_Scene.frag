@@ -19,6 +19,7 @@ layout(set = 0, binding = 2) uniform sampler u_a_Sampler[4];
 layout(set = 0, binding = 3) uniform texture2D u_a_Texture[];
 layout(set = 0, binding = 5) uniform sampler2D u_a_Glow[2];
 layout(set = 0, binding = 6) uniform texture2D u_Depth;     /* what is behind the blended ones, near / z */
+layout(set = 0, binding = 9) uniform sampler2D u_Mirror;    /* the scene behind them, half as large */
 /* uniforms: from the storage buffer an MX130 takes longer for them, a fifth of the pass where water fills the picture */
 layout(set = 0, binding = 7, std140) uniform GLM_tdstLights { GLM_tdstLight a_stLight[1024]; } l;
 layout(set = 0, binding = 8, std140) uniform GLM_tdstLists { uvec4 a_v_ObjectLight[2048]; } o;
@@ -34,6 +35,8 @@ layout(location = 8) noperspective in vec2 v_OnScreen;
 layout(location = 9) flat in float v_Scale;
 layout(location = 0) out vec4 o_Color;
 const float C_xShallow = 0.4;   /* units of water that show it whole */
+const float C_xMirror = 0.45;   /* of what is mirrored, along the water */
+const int   C_lMirrorSteps = 12;
 vec3 g_stShine = vec3(0.0);     /* what the lights shine back, before the texture */
 
 /* a light's reflection to the camera; _stTo: the way to it */
@@ -108,6 +111,80 @@ float GLM_fn_xCovered(float _xAlpha, float _xCut)
     return clamp((_xAlpha - _xCut) / max(length(vec2(dFdx(_xAlpha), dFdy(_xAlpha))), 1e-5) + 0.5, 0.0, 1.0);
 }
 
+/* what level water mirrors, and how much of it (a). The way of its reflection is a straight line on the screen, on which 1 / z changes
+   evenly: from the point to where the way ends in the distance. Only what is on the screen can be found */
+vec4 GLM_fn_vMirror()
+{
+    vec3  stUp = f.v_Up.xyz, stTo = normalize(v_Position);
+    float xAngle = -dot(stTo, stUp);        /* 0: along the water, 1: straight down */
+    float xMuch = C_xMirror * pow(1.0 - clamp(xAngle, 0.0, 1.0), 3.0);
+    vec3  stWay = stTo + 2.0 * xAngle * stUp;
+
+    if ( xAngle <= 0.0 || xMuch < 0.02 || stWay.z < 0.05 )
+        return vec4(0.0);
+
+    vec2  stScale = f.v_Target.xy, stLow = f.v_Target.zw;
+    vec2  stHigh = stLow + f.v_Screen.xy * stScale - 1.0;
+    vec3  stFrom = vec3(gl_FragCoord.xy, f.v_Screen.z / v_Position.z);
+    vec3  stLine = vec3((f.v_Projection.xy * stWay.xy / stWay.z + f.v_Projection.zw) * stScale + stLow, 0.0) - stFrom;
+    vec2  stLeave = mix((stLow - stFrom.xy) / min(stLine.xy, -1e-3), (stHigh - stFrom.xy) / max(stLine.xy, 1e-3), greaterThan(stLine.xy, vec2(0.0)));
+    float xEnd = min(1.0, min(stLeave.x, stLeave.y)), xFront = 0.0;
+    vec3  stAt = stFrom;
+    float xBehind = 0.0;
+    bool  bFound = false;
+
+    for ( int i = 1 ; i <= C_lMirrorSteps ; i++ )
+    {
+        float xStep = float(i) / float(C_lMirrorSteps), xAt = xEnd * xStep * sqrt(xStep);
+
+        stAt = stFrom + stLine * xAt;
+        xBehind = texelFetch(u_Depth, ivec2(stAt.xy), 0).r;
+        if ( xBehind > stAt.z )
+        {
+            float xOver = xAt, xIn = xFront;
+
+            for ( int k = 0 ; k < 4 ; k++ )
+            {
+                float xMiddle = 0.5 * (xOver + xIn);
+
+                stAt = stFrom + stLine * xMiddle;
+                xBehind = texelFetch(u_Depth, ivec2(stAt.xy), 0).r;
+                if ( xBehind > stAt.z ) xOver = xMiddle; else xIn = xMiddle;
+            }
+            stAt = stFrom + stLine * xOver;
+            xBehind = texelFetch(u_Depth, ivec2(stAt.xy), 0).r;
+            /* the way went on behind something near: what is there is not known */
+            bFound = xBehind < stAt.z * 1.15 + 1e-6;
+            if ( bFound )
+                break;
+        }
+        xFront = xAt;
+    }
+    vec2 stSize = vec2(textureSize(u_Depth, 0)), stEdge = min(stAt.xy - stLow, stHigh - stAt.xy) / (stHigh - stLow);
+    vec4 stSum = vec4(textureLod(u_Mirror, stAt.xy / stSize, 0.0).rgb, 1.0);
+
+    if ( !bFound && xBehind <= stAt.z )
+    {
+        /* its edge is in the smaller picture's pixels too */
+        for ( int i = 0 ; i < 4 ; i++ )
+            xBehind = max(xBehind, texelFetch(u_Depth, ivec2(clamp(stAt.xy + vec2((i & 1) * 6 - 3, (i & 2) * 3 - 3), stLow, stHigh)), 0).r);
+    }
+    if ( !bFound && xBehind > stAt.z )
+    {
+        /* something near hides where the way ends: what is far beside it stands for it */
+        stSum = vec4(0.0, 0.0, 0.0, 1e-4);
+        for ( int i = 0 ; i < 10 ; i++ )
+        {
+            vec2 stBeside = clamp(stAt.xy + (stHigh - stLow).y * vec2((float(i) - 4.5) * 0.09, (i & 1) == 0 ? 0.0 : -0.06), stLow, stHigh);
+            float xNear = f.v_Screen.z / max(texelFetch(u_Depth, ivec2(stBeside), 0).r, 1e-7);
+
+            stSum += vec4(textureLod(u_Mirror, stBeside / stSize, 0.0).rgb, 1.0) * smoothstep(1.0, 3.0, xNear / v_Position.z) / (1.0 + abs(float(i) - 4.5));
+        }
+        xMuch *= min(4.0 * stSum.a, 1.0);
+    }
+    return vec4(stSum.rgb / stSum.a, xMuch * smoothstep(0.0, 0.12, min(stEdge.x, stEdge.y)));
+}
+
 void main()
 {
     float xCovered = 1.0;
@@ -165,6 +242,15 @@ void main()
         float xLevel = abs(dot(stFace, f.v_Up.xyz)) * inversesqrt(max(dot(stFace, stFace), 1e-20));
 
         if ( dot(v_Position, f.v_Up.xyz) < 0.0 )
-            o_Color *= mix(1.0, smoothstep(0.0, C_xShallow, xDeep), smoothstep(0.7, 0.9, xLevel));
+        {
+            xLevel = smoothstep(0.7, 0.9, xLevel);
+            if ( (v_Draw.x & C_ulMirror) != 0u && xLevel > 0.0 )
+            {
+                vec4 stMirror = GLM_fn_vMirror();
+
+                o_Color = mix(o_Color, vec4(stMirror.rgb, 1.0), stMirror.a * xLevel);
+            }
+            o_Color *= mix(1.0, smoothstep(0.0, C_xShallow, xDeep), xLevel);
+        }
     }
 }

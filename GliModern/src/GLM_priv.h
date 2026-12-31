@@ -34,7 +34,8 @@ void GLM_fn_vCloseScene(void);
 #define GLM_C_lImageLast        (GLM_C_lImageMotion + 1)    /* that picture, for tests */
 #define GLM_C_lImageSteady      (GLM_C_lImageLast + 1)      /* two: the scene mixed with those before it, the last and this one (GLM_steady.c) */
 #define GLM_C_lImageSmall       (GLM_C_lImageSteady + 2)    /* the output below 100 % (GLM_enlarge.c) */
-#define GLM_C_lNbImages         (GLM_C_lImageSmall + 1)
+#define GLM_C_lImageMirror      (GLM_C_lImageSmall + 1)     /* the scene without its blended triangles, half as large: what water mirrors */
+#define GLM_C_lNbImages         (GLM_C_lImageMirror + 1)
 
 /* what an image is drawn over, and how (GLM_fn_vDrawOver) */
 #define GLM_C_lTargetScene      0
@@ -47,7 +48,8 @@ void GLM_fn_vCloseScene(void);
 #define GLM_C_lTargetShow       7       /* the driver's: the motion, for tests */
 #define GLM_C_lTargetSteady     8
 #define GLM_C_lTargetEnlarge    9       /* the driver's */
-#define GLM_C_lNbTargets        10
+#define GLM_C_lTargetMirror     10
+#define GLM_C_lNbTargets        11
 
 #define GLM_C_lMaxPasses        16
 

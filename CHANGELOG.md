@@ -16,7 +16,7 @@ not listed here.
   sparks, teleporters, laser beams and fire, lights its surroundings. Metal, water and wet stone shine where
   such a light or a lamp falls on them. The surroundings throw their light back on the characters, so the side turned away
   from the lamps is no longer black. Glows, smoke and explosions fade out where they touch a wall or the ground, without
-  the straight cut, and water gets clear towards its shore. Fog lies evenly on large
+  the straight cut, and water gets clear towards its shore. Level water can mirror what is around it (Water reflections, off by default, on with quality ultra). Fog lies evenly on large
   surfaces such as sky and water. Beams, sparks, fire and polished metal have a soft halo. Anti-aliasing smooths the edges of leaves and nets too. Shadows, glow light and bloom can be switched off, and Quality (low, medium,
   high, ultra) sets them together with anisotropy, render scale and anti-aliasing. TAA (off by default) smooths and calms all edges with the pictures before,
   where anti-aliasing is off. With a render scale of 0.5X or 0.75X only the world is drawn smaller and then enlarged along its edges

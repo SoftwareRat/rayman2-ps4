@@ -22,6 +22,7 @@
 #define C_ulWater        0x20000u   /* fades where it gets shallow */
 #define C_ulPixelFog     0x40000u   /* each pixel limits the fog, not each point */
 #define C_ulRestless     0x80000u   /* its texture is scrolled: the pictures before it are of little use (GLM_Steady.frag) */
+#define C_ulMirror       0x100000u  /* water that mirrors what is around it */
 
 
 #define C_ulLightParallel   1u
@@ -91,7 +92,8 @@ layout(set = 0, binding = 0, std430) readonly buffer GLM_tdstFrame
     vec4  v_WaveAmplitude;
     vec4  a16_v_WaveSine[16];
     vec4  v_Up;             /* the world's up, in camera space */
-    vec4  a11_v_Unused[11];         /* the lights begin at a multiple of 256 */
+    vec4  v_Target;         /* the target's pixels: xy: to one of v_Screen's, zw: where the first is */
+    vec4  a10_v_Unused[10];         /* the lights begin at a multiple of 256 */
     GLM_tdstLight a_stUnusedLight[1024];    /* the fragment shader reads these two as uniforms */
     uint  a_ulUnusedList[8192];
     GLM_tdstGlow a_stGlow[32];

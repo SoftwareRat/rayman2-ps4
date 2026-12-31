@@ -612,6 +612,7 @@ static const struct { long hText; long a_lValue[C_lNbPresets]; } gs_a_stPresetSe
     { GAM_C_hModernShadows,        {   1,   1,   1,   1 } },   /* a jump needs one to see where it ends */
     { GAM_C_hModernGlows,          {   0,   1,   1,   1 } },
     { GAM_C_hModernBloom,          {   0,   1,   1,   1 } },
+    { GAM_C_hModernMirror,         {   0,   0,   0,   1 } },
     { GAM_C_hGraphicsAnisotropy,   {   1,   1,   8,  16 } },
     { GAM_C_hGraphicsRenderScale,  { 100, 100, 100, 150 } },
     { GAM_C_hGraphicsAntiAliasing, {   1,   1,   4,   8 } }
@@ -696,6 +697,9 @@ static tdstSetting gs_a_stSettings[] =
     { GAM_C_hModernBloom, "R2:AdvancedSettings:ModernBloom", GAM_C_szIniModernBloom,
       &gs_stKindOn, fn_bModernOn, GLD_PC_C_lQualityBloom, NULL, NULL,
       { "/C:BLOOM - %s", "/C:BLOOM - %s", "/C:BLOOM - %s", "/C:BLOOM - %s", "/C:BLOOM - %s" } },
+    { GAM_C_hModernMirror, "R2:AdvancedSettings:ModernMirror", GAM_C_szIniModernMirror,
+      &gs_stKindOff, fn_bModernOn, GLD_PC_C_lQualityMirror, NULL, NULL,
+      { "/C:WATER REFLECTIONS - %s", "/C:REFLETS SUR EAU - %s", "/C:REFLEJOS EN AGUA - %s", "/C:RIFLESSI IN ACQUA - %s", "/C:WASSERSPIEGELUNG - %s" } },
     { GAM_C_hModernTAA, "R2:AdvancedSettings:ModernTAA", GAM_C_szIniModernTAA,
       &gs_stKindOff, fn_bModernTAA, GLD_PC_C_lQualitySteady, NULL, NULL,
       { "/C:TAA - %s", "/C:TAA - %s", "/C:TAA - %s", "/C:TAA - %s", "/C:TAA - %s" } },
@@ -909,6 +913,7 @@ static const tdstPageEntry gs_a_stModernEntries[] =
     { GAM_C_hModernShadows, NULL, NULL },
     { GAM_C_hModernGlows, NULL, NULL },
     { GAM_C_hModernBloom, NULL, NULL },
+    { GAM_C_hModernMirror, NULL, NULL },
     { GAM_C_hModernTAA, NULL, NULL }
 };
 static tdstPage gs_stModern = { gs_a_stModernEntries, M_lNbOf(gs_a_stModernEntries), GAM_C_hModernTitle, TRUE };

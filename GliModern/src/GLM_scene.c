@@ -63,6 +63,7 @@
 #define C_ulWater        0x20000ul
 #define C_ulPixelFog     0x40000ul
 #define C_ulRestless     0x80000ul
+#define C_ulMirror       0x100000ul
 #define C_xSoftShare     0.25f       /* of half a sprite's size: so far before a wall it starts to fade */
 #define C_xSoftMax       0.5f
 
@@ -83,7 +84,8 @@ typedef struct GLM_tdstView_
     float a4_xWaveAmplitude[4];
     float a64_xWaveSine[64];
     float a4_xUp[4];
-    float a44_xUnused[44];      /* the lights begin at 512: a uniform buffer's offset */
+    float a4_xTarget[4];
+    float a40_xUnused[40];      /* the lights begin at 512: a uniform buffer's offset */
 } GLM_tdstView;
 
 /* a light of the scene, in camera space; its colour is 0 in the channels it does not light */
@@ -193,6 +195,7 @@ static long                  GLM_gs_bFull = 0;              /* said once */
 /*----------------------------------------------------------------------------------------*/
 static long                  GLM_gs_bAboveWhite = 0;       /* something in the frame can be: colours added, or a reflection */
 static long                  GLM_gs_bRestless = 0;         /* see-through triangles with a scrolled texture */
+static long                  GLM_gs_bMirror = 0;           /* water that mirrors */
 static long                  GLM_gs_bReadsDepth = 0;       /* the frame has soft sprites or water, which read the depth */
 
 static void GLM_fn_vDropPipelines(void)
@@ -249,13 +252,14 @@ static VkShaderModule GLM_fn_hCreateShader(const uint32_t *p_ulCode, size_t ulSi
 /* the set of each frame in flight: its buffer, the samplers, every texture, the shadow map and the glows */
 static long GLM_fn_bMakeSets(void)
 {
-    static const VkDescriptorType a_eType[9] = { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+    static const VkDescriptorType a_eType[10] = { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
                                                  VK_DESCRIPTOR_TYPE_SAMPLER, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
                                                  VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                                                 VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER };
-    static const uint32_t a_ulCount[9] = { 1, 1, C_lVKNbAddressModes, C_lVKNbTextureSlots, 1, 2, 1, 1, 1 };
-    VkDescriptorSetLayoutBinding a_stBinding[9];
-    VkDescriptorBindingFlags a_ulFlags[9];
+                                                 VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+                                                 VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER };
+    static const uint32_t a_ulCount[10] = { 1, 1, C_lVKNbAddressModes, C_lVKNbTextureSlots, 1, 2, 1, 1, 1, 1 };
+    VkDescriptorSetLayoutBinding a_stBinding[10];
+    VkDescriptorBindingFlags a_ulFlags[10];
     VkDescriptorSetLayoutBindingFlagsCreateInfo stFlags;
     VkDescriptorSetLayoutCreateInfo stSetLayout;
     VkDescriptorPoolSize a_stSize[5];
@@ -274,7 +278,7 @@ static long GLM_fn_bMakeSets(void)
         return 0;       /* 48 KB; every card of a PC takes 64 */
     }
     memset(a_stBinding, 0, sizeof(a_stBinding));
-    for ( i = 0 ; i < 9 ; i++ )
+    for ( i = 0 ; i < 10 ; i++ )
     {
         a_stBinding[i].binding = (uint32_t)i;
         a_stBinding[i].descriptorType = a_eType[i];
@@ -282,17 +286,17 @@ static long GLM_fn_bMakeSets(void)
         /* the fragment shader reads only the first buffer, but with the second one for the vertex shader alone an MX130 reads 0 from it */
         a_stBinding[i].stageFlags = i < 2 ? VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT : VK_SHADER_STAGE_FRAGMENT_BIT;
         /* a frame may be handed over more than once before its flip */
-        a_ulFlags[i] = i < 2 || i >= 7 ? 0 : VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT | VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT;
+        a_ulFlags[i] = i < 2 || i == 7 || i == 8 ? 0 : VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT | VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT;
     }
     memset(&stFlags, 0, sizeof(stFlags));
     stFlags.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO;
-    stFlags.bindingCount = 9;
+    stFlags.bindingCount = 10;
     stFlags.pBindingFlags = a_ulFlags;
     memset(&stSetLayout, 0, sizeof(stSetLayout));
     stSetLayout.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
     stSetLayout.pNext = &stFlags;
     stSetLayout.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT;
-    stSetLayout.bindingCount = 9;
+    stSetLayout.bindingCount = 10;
     stSetLayout.pBindings = a_stBinding;
     a_stSize[0].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     a_stSize[0].descriptorCount = 2 * C_lVKNbFrames;
@@ -305,7 +309,7 @@ static long GLM_fn_bMakeSets(void)
     stPool.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
     stPool.maxSets = C_lVKNbFrames;
     a_stSize[3].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    a_stSize[3].descriptorCount = 3 * C_lVKNbFrames;
+    a_stSize[3].descriptorCount = 4 * C_lVKNbFrames;
     a_stSize[4].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     a_stSize[4].descriptorCount = 2 * C_lVKNbFrames;
     stPool.poolSizeCount = 5;
@@ -428,7 +432,21 @@ static long GLM_fn_bWater(void)
     return s_bWater;
 }
 
-/* the depth the soft sprites and the water read, into this frame's set: it is made again with the target */
+/* Port Options' setting; R2_MIRROR=0 or 1 in the environment goes first */
+static long GLM_fn_bMirror(void)
+{
+    static long s_lAsked = -2;      /* -1: nothing in the environment */
+
+    if ( s_lAsked == -2 )
+    {
+        const char *szValue = SDL_getenv("R2_MIRROR");
+
+        s_lAsked = szValue == NULL ? -1 : szValue[0] != '0';
+    }
+    return GLM_fn_bWater() && (s_lAsked >= 0 ? s_lAsked : GLD_PC_lGetQuality(GLD_PC_C_lQualityMirror) != 0);
+}
+
+/* the depth the soft sprites and the water read and the picture it mirrors, into this frame's set: they are made again with the target */
 static void GLM_fn_vWriteDepth(const GLI_tdstVKHandOver *_p_stFrame)
 {
     long bSamples = _p_stFrame->eSamples != VK_SAMPLE_COUNT_1_BIT;
@@ -446,11 +464,36 @@ static void GLM_fn_vWriteDepth(const GLI_tdstVKHandOver *_p_stFrame)
     stWrite.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
     stWrite.pImageInfo = &stImage;
     M_VK(UpdateDescriptorSets)(GLI_g_hVKDevice, 1, &stWrite, 0, NULL);
+    if ( GLM_gs_bMirror )
+    {
+        stImage.sampler = GLM_fn_hGetGlowSampler();
+        stImage.imageView = GLM_fn_hGetView(GLM_C_lImageMirror);
+        stImage.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        stWrite.dstBinding = 9;
+        stWrite.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        M_VK(UpdateDescriptorSets)(GLI_g_hVKDevice, 1, &stWrite, 0, NULL);
+    }
+}
+
+static VkExtent2D GLM_fn_stMirrorExtent(const GLI_tdstVKHandOver *_p_stFrame)
+{
+    VkExtent2D stHalf;
+
+    stHalf.width = (_p_stFrame->stExtent.width + 1) / 2;
+    stHalf.height = (_p_stFrame->stExtent.height + 1) / 2;
+    return stHalf;
 }
 
 /* the images, as large as the frame, with its samples */
 static long GLM_fn_bMakeImages(const GLI_tdstVKHandOver *_p_stFrame)
 {
+    if ( GLM_fn_bMirror()
+         && (!GLM_fn_bMakeImage(GLM_C_lImageMirror, C_eSceneColorFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                                GLM_fn_stMirrorExtent(_p_stFrame), VK_SAMPLE_COUNT_1_BIT)
+             || !GLM_fn_bMakeImagePipeline(GLM_C_lTargetMirror, C_eSceneColorFormat, VK_FORMAT_UNDEFINED, VK_SAMPLE_COUNT_1_BIT)) )
+    {
+        return 0;
+    }
     if ( !_p_stFrame->bClear
          && !GLM_fn_bMakeImage(GLM_C_lImageBehind, _p_stFrame->eColorFormat, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                                _p_stFrame->stExtent, VK_SAMPLE_COUNT_1_BIT) )
@@ -1505,6 +1548,11 @@ static long GLM_fn_lCollect(GLM_tdstFrame *_p_stData, const SCT_tdstScene *_p_st
                      && ((const GLI_tdstVKTexture *)p_stMaterial->p_stTexture->p_stSpecParam)->lSurface == C_lVKSurfaceWater )
                 {
                     stDraw.ulFlags |= C_ulWater;
+                    if ( GLM_fn_bMirror() )
+                    {
+                        stDraw.ulFlags |= C_ulMirror;
+                        GLM_gs_bMirror = 1;
+                    }
                     GLM_gs_bReadsDepth = 1;
                 }
                 GLM_fn_vAddBlended(p_stObject->p_stGeo, (const GEO_tdstElementIndexedTriangles *)p_stObject->p_stGeo->d_stListOfElements[p_stElement->wIndex],
@@ -1818,6 +1866,9 @@ static void GLM_fn_vRecordPartOfScene(const GLI_tdstVKHandOver *_p_stFrame, long
         if ( _bLast )
         {
             stColor.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        }
+        if ( _bLast || GLM_gs_bMirror )
+        {
             stColor.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT;
             stColor.resolveImageView = GLM_fn_hGetView(GLM_C_lImageScene);
             stColor.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -1869,6 +1920,36 @@ static void GLM_fn_vRecordPartOfScene(const GLI_tdstVKHandOver *_p_stFrame, long
         GLM_fn_vRecordBlended(hCommands, p_stData);
     }
     M_VK(CmdEndRendering)(hCommands);
+}
+
+static long GLM_fn_bIsMirrorWanted(const GLI_tdstVKHandOver *_p_stFrame)
+{
+    (void)_p_stFrame;
+    return GLM_gs_bMirror;
+}
+
+/* half as large: each of its pixels from the sixteen around it, so what moves a little does not flicker in it */
+static void GLM_fn_vRecordMirrorPass(const GLI_tdstVKHandOver *_p_stFrame)
+{
+    VkRenderingAttachmentInfo stColor;
+    VkRenderingInfo stInfo;
+
+    memset(&stColor, 0, sizeof(stColor));
+    stColor.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+    stColor.imageView = GLM_fn_hGetView(GLM_C_lImageMirror);
+    stColor.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    stColor.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    stColor.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    memset(&stInfo, 0, sizeof(stInfo));
+    stInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+    stInfo.renderArea.extent = GLM_fn_stMirrorExtent(_p_stFrame);
+    stInfo.layerCount = 1;
+    stInfo.colorAttachmentCount = 1;
+    stInfo.pColorAttachments = &stColor;
+    M_VK(CmdBeginRendering)(_p_stFrame->hCommands, &stInfo);
+    M_VK(CmdSetScissor)(_p_stFrame->hCommands, 0, 1, &stInfo.renderArea);
+    GLM_fn_vDrawOver(_p_stFrame->hCommands, GLM_C_lTargetMirror, GLM_C_lImageScene, -1, stInfo.renderArea.extent, 1.0f, 0.0f);
+    M_VK(CmdEndRendering)(_p_stFrame->hCommands);
 }
 
 static long GLM_fn_bIsBlendedWanted(const GLI_tdstVKHandOver *_p_stFrame)
@@ -1978,7 +2059,8 @@ static const GLM_tdstPass GLM_gs_a_stPass[] =
     { "glow", 0, C_ulBit(GLM_C_lImageGlow) | C_ulBit(GLM_C_lImageGlowWay), 0, 0, GLM_fn_bIsGlowWanted, GLM_fn_vRecordGlowPass },
     { "scene", C_ulBit(GLM_C_lImageBehind) | C_ulLights, C_ulScene | C_ulDepths, 0, 0, NULL, GLM_fn_vRecordScenePass },
     { "motion", C_ulBit(GLM_C_lImageDepth), C_ulBit(GLM_C_lImageMotion), 0, 0, GLM_fn_bIsMotionWanted, GLM_fn_vRecordMotionPass },
-    { "blended", C_ulLights | C_ulDepths, C_ulScene, C_ulScene, 0, GLM_fn_bIsBlendedWanted, GLM_fn_vRecordBlendedPass },
+    { "mirror", C_ulBit(GLM_C_lImageScene), C_ulBit(GLM_C_lImageMirror), 0, 0, GLM_fn_bIsMirrorWanted, GLM_fn_vRecordMirrorPass },
+    { "blended", C_ulLights | C_ulDepths | C_ulBit(GLM_C_lImageMirror), C_ulScene, C_ulScene, 0, GLM_fn_bIsBlendedWanted, GLM_fn_vRecordBlendedPass },
     { "steady", C_ulBit(GLM_C_lImageScene) | C_ulBit(GLM_C_lImageMotion) | C_ulBit(GLM_C_lImageDepth), 0, 0, 0, GLM_fn_bIsSteadyWanted, GLM_fn_vRecordSteady },  /* its own two images, by turns */
     { "bloom", C_ulBit(GLM_C_lImageScene), 0, 0, 0, GLM_fn_bIsBloomWanted, GLM_fn_vRecordBloomPass },    /* its own images: between its steps */
     { "output", C_ulBit(GLM_C_lImageScene) | C_ulBit(GLM_C_lImageShadow) | C_ulBit(GLM_C_lImageBloom) | C_ulMotions, 0, 0, 0, NULL, GLM_fn_vRecordOutputPass },
@@ -2042,8 +2124,12 @@ long GLM_fn_bDrawScene(const GLI_tdstVKHandOver *_p_stFrame, struct GLD_tdstView
         stView.a4_xUp[1] = stTop.xY - stOrigin.xY;
         stView.a4_xUp[2] = stTop.xZ - stOrigin.xZ;
     }
+    stView.a4_xTarget[0] = _p_stFrame->stViewport.width / _p_stFrame->xScreenWidth;
+    stView.a4_xTarget[1] = _p_stFrame->stViewport.height / _p_stFrame->xScreenHeight;
+    stView.a4_xTarget[2] = _p_stFrame->stViewport.x;
+    stView.a4_xTarget[3] = _p_stFrame->stViewport.y;
     memcpy(p_stData->p_ucMapped, &stView, sizeof(stView));
-    GLM_gs_bReadsDepth = GLM_gs_bAboveWhite = GLM_gs_bRestless = 0;
+    GLM_gs_bReadsDepth = GLM_gs_bAboveWhite = GLM_gs_bRestless = GLM_gs_bMirror = 0;
     GLM_gs_lNbCalls = p_stScene != NULL ? GLM_fn_lCollect(p_stData, p_stScene, &stView, _p_stVpt) : 0;
     SDL_qsort(GLM_gs_a_stCall, (size_t)GLM_gs_lNbCalls, sizeof(GLM_gs_a_stCall[0]), GLM_fn_iCompareCalls);
     if ( p_stScene != NULL )
@@ -2055,6 +2141,7 @@ long GLM_fn_bDrawScene(const GLI_tdstVKHandOver *_p_stFrame, struct GLD_tdstView
         GLM_gs_lNbBlended = GLM_gs_bSky = 0;
     }
     GLM_gs_bReadsDepth = GLM_gs_bReadsDepth && GLM_gs_lNbBlended != 0;
+    GLM_gs_bMirror = GLM_gs_bMirror && GLM_gs_bReadsDepth;
     if ( GLM_gs_bReadsDepth || GLM_fn_bIsMotionWanted(_p_stFrame) )
     {
         GLM_fn_vWriteDepth(_p_stFrame);
