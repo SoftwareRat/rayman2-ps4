@@ -181,6 +181,7 @@ CMake options (default in brackets):
 |---|---|
 | `python tools/run.py EXE --level Morb_00 --shot 10` | run in a sandbox (the install is never written), load a level, take screenshots |
 | `python tools/regress.py run EXE OUT` / `diff A B` | regression run and comparison |
+| `python3 tools/smooth_check.py` | check the rounder body parts (GLI/GLI_smooth.c, GLI/GLI_skins.c) without the game; needs SDL3 and pkg-config |
 | `python3 tools/list_check.py` | check the list see-through triangles are sorted in (`GliShared/src/clip`) without the game: long rows, their order, a full list; builds `tools/list_check/check.c`; macOS or Linux, needs cc and SDL3 |
 
 ## Documentation

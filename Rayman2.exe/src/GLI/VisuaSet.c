@@ -6,6 +6,7 @@
 
 #include "acp_base.h"
 #include "GLI/VisuS_st.h"
+#include "GLI/GLI_skins.h"
 
 /* 0x0042AE70 */
 GEO_tdxHandleToVisualSet GLI_p_stCreateTMPVisualSet(long lNbLOD)
@@ -85,6 +86,18 @@ void GLI_fn_vCompleteRLI(ISI_tdstColor *d_stDest, const ISI_tdstColor *d_stColor
     const MTH3D_tdstVector *d_stPoint = p_stObj->d_stListOfPoints;
     long lNbPoints = p_stObj->xNbPoints;
     long lPoint, lOther;
+#ifdef RAYMAN2_WIDE_LEVELS
+    const GEO_tdstGeometricObject *p_stSkinned = GLI_fn_p_stGetSkinned(p_stObj);
+
+    if (p_stSkinned != p_stObj)
+    {
+        static ISI_tdstColor s_a_stSkinned[GLI_C_lMaxRLIPoints];
+
+        GLI_fn_vCompleteRLI(s_a_stSkinned, d_stColor, lNbColors, p_stSkinned);
+        GLI_fn_vSetSkinColors(d_stDest, s_a_stSkinned, p_stObj);
+        return;
+    }
+#endif /* RAYMAN2_WIDE_LEVELS */
 
     if (lNbColors > lNbPoints)
         lNbColors = lNbPoints;
@@ -105,10 +118,17 @@ void GLI_fn_vCompleteRLI(ISI_tdstColor *d_stDest, const ISI_tdstColor *d_stColor
     }
 }
 
+/* What is drawn for a level of detail (GLI/GLI_skins.c) */
+static GEO_tdstGeometricObject *GLI_fn_p_stDrawnLod(GEO_tdstVisualSet *_hVS, long _lLod)
+{
+    return GLI_fn_p_stGetSkin(_hVS->d_p_stLodDefinitions[_lLod]);
+}
+
 /* The list, or a completed copy of it */
 static ISI_tdstColor *GLI_fn_d_stCompleteRLI(ISI_tdstColor *d_stColor, long lNbColors, GEO_tdstGeometricObject *p_stObj)
 {
-    if (d_stColor == NULL || lNbColors >= p_stObj->xNbPoints || p_stObj->xNbPoints > GLI_C_lMaxRLIPoints)
+    if (d_stColor == NULL || p_stObj->xNbPoints > GLI_C_lMaxRLIPoints
+        || (lNbColors >= p_stObj->xNbPoints && GLI_fn_p_stGetSkinned(p_stObj) == p_stObj))
         return d_stColor;
     GLI_fn_vCompleteRLI(GLI_gs_a_stCompletedRLI, d_stColor, lNbColors, p_stObj);
     return GLI_gs_a_stCompletedRLI;
@@ -122,6 +142,7 @@ void GLI_lSendVisualSetToViewportWithRLI2(struct GLD_tdstViewportAttributes_ *_h
     float fDistance;
     short sIndex;
     GLI_tdstCamera *pCamera;
+    GEO_tdstGeometricObject *p_stDrawn;
 
     GLI_xSetRLIForNextObjectToDraw(NULL, NULL);
     if (_hVS->xNbLodDefinitions != 1 ||
@@ -147,16 +168,17 @@ void GLI_lSendVisualSetToViewportWithRLI2(struct GLD_tdstViewportAttributes_ *_h
     else {
         sIndex = 0;
     }
+    p_stDrawn = GLI_fn_p_stDrawnLod(_hVS, sIndex);
     /* FIX(BUGS.md#53): no level of detail past the list's last, no colour past a level's last */
-    if ((hISI != NULL) && (sIndex < ISI_fn_xGetNbLOD(hISI)) && _hVS->d_p_stLodDefinitions[sIndex] != NULL) {
+    if ((hISI != NULL) && (sIndex < ISI_fn_xGetNbLOD(hISI)) && p_stDrawn != NULL) {
         /* 0x0042af70 */
         GLI_xSetRLIForNextObjectToDraw(GLI_fn_d_stCompleteRLI(ISI_fn_dGetVertexRLILOD(hISI, sIndex),
                                                               ISI_fn_xGetNbVertexRLILOD(hISI, sIndex),
-                                                              _hVS->d_p_stLodDefinitions[sIndex]),
-                                       _hVS->d_p_stLodDefinitions[sIndex]);
+                                                              p_stDrawn),
+                                       p_stDrawn);
     }
-    if (_hVS->d_p_stLodDefinitions[sIndex] != NULL) {
-        GLI_xSendObjectToViewportWithLights(_hVpt, _hVS->d_p_stLodDefinitions[sIndex], _lDrawMask);
+    if (p_stDrawn != NULL) {
+        GLI_xSendObjectToViewportWithLights(_hVpt, p_stDrawn, _lDrawMask);
     }
 }
 
@@ -194,7 +216,7 @@ void GLI_lSendVisualSetToViewportBV2(struct GLD_tdstViewportAttributes_ *_hVpt, 
         iIdx = 0;
     }
     if (_hVS->d_p_stLodDefinitions[iIdx] != NULL) {
-        GLI_xSendObjectToViewportWithLights(_hVpt, _hVS->d_p_stLodDefinitions[iIdx], _lDrawMask);
+        GLI_xSendObjectToViewportWithLights(_hVpt, GLI_fn_p_stDrawnLod(_hVS, iIdx), _lDrawMask);
     }
 }
 
@@ -211,7 +233,7 @@ void GLI_lSendVisualSetToViewport(struct GLD_tdstViewportAttributes_ *_hVpt, GEO
         }
     }
     if (_hVS->d_p_stLodDefinitions[iIndex] != NULL) {
-        GLI_xSendObjectToViewportWithLights(_hVpt, _hVS->d_p_stLodDefinitions[iIndex], _lDrawMask);
+        GLI_xSendObjectToViewportWithLights(_hVpt, GLI_fn_p_stDrawnLod(_hVS, iIndex), _lDrawMask);
     }
 }
 

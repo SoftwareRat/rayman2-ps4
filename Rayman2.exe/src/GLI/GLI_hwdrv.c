@@ -449,6 +449,29 @@ end:
     return hHwElement;
 }
 
+/* the twin of an object's element, when it is one of triangles and has none yet */
+static void GLI_fn_vMakeTwin(GEO_tdstGeometricObject *p_stObject, long lElement, SNA_tdxWideAddress xSource)
+{
+    void *p_vElement = p_stObject->d_stListOfElements[lElement];
+    GLI_tdxHandleToHwElement hHwElement;
+    GLI_tdstHwTwin *p_stSlot;
+
+    if ( p_stObject->d_xListOfElementsTypes[lElement] != GEO_C_xElementIndexedTriangles || p_vElement == NULL
+         || GLI_fn_hHwElement(p_vElement) != NULL || !GLI_fn_bTwinRoom() )
+        return;
+    hHwElement = GLI_fn_hLoadHwElement(p_stObject, (GEO_tdstElementIndexedTriangles *)p_vElement);
+    if ( hHwElement == NULL )
+        return;
+    p_stSlot = GLI_fn_p_stTwinSlot(p_vElement);
+    if ( p_stSlot->p_vElement == NULL )
+        GLI_gs_ulTwinUsed++;
+    p_stSlot->p_vElement = p_vElement;
+    p_stSlot->p_stObject = p_stObject;
+    p_stSlot->xSource = xSource;
+    p_stSlot->hHwElement = hHwElement;
+    GLI_gs_ulTwinCount++;
+}
+
 void GLI_fn_vHwLoadGeometricObject(GEO_tdstGeometricObject *p_stObject, SNA_tdxWideAddress xElementList)
 {
     long lElement;
@@ -457,25 +480,19 @@ void GLI_fn_vHwLoadGeometricObject(GEO_tdstGeometricObject *p_stObject, SNA_tdxW
          || p_stObject->d_stListOfElements == NULL )
         return;
     for ( lElement = 0 ; lElement < p_stObject->xNbElements ; lElement++ )
-    {
-        void *p_vElement = p_stObject->d_stListOfElements[lElement];
-        GLI_tdxHandleToHwElement hHwElement;
-        GLI_tdstHwTwin *p_stSlot;
+        GLI_fn_vMakeTwin(p_stObject, lElement, SNA_fn_xWideReadPointer(xElementList + 4 * (SNA_tdxWideAddress)lElement));
+}
 
-        if ( p_stObject->d_xListOfElementsTypes[lElement] != GEO_C_xElementIndexedTriangles || p_vElement == NULL
-             || GLI_fn_hHwElement(p_vElement) != NULL || !GLI_fn_bTwinRoom() )
-            continue;
-        hHwElement = GLI_fn_hLoadHwElement(p_stObject, (GEO_tdstElementIndexedTriangles *)p_vElement);
-        if ( hHwElement == NULL )
-            continue;
-        p_stSlot = GLI_fn_p_stTwinSlot(p_vElement);
-        if ( p_stSlot->p_vElement == NULL )
-            GLI_gs_ulTwinUsed++;
-        p_stSlot->p_vElement = p_vElement;
-        p_stSlot->p_stObject = p_stObject;
-        p_stSlot->xSource = SNA_fn_xWideReadPointer(xElementList + 4 * (SNA_tdxWideAddress)lElement);
-        p_stSlot->hHwElement = hHwElement;
-        GLI_gs_ulTwinCount++;
+void GLI_fn_vHwLoadSkin(GEO_tdstGeometricObject *p_stSkin, const unsigned char *d_bOwned, SNA_tdxWideAddress xSource)
+{
+    long lElement;
+
+    if ( !GLI_gs_lHardwareDriver )
+        return;
+    for ( lElement = 0 ; lElement < p_stSkin->xNbElements ; lElement++ )
+    {
+        if ( d_bOwned[lElement] )
+            GLI_fn_vMakeTwin(p_stSkin, lElement, xSource);
     }
 }
 

@@ -49,6 +49,13 @@ long GLI_fn_lIsHardwareDriver(void);
 void GLI_fn_vHwLoadGeometricObject(GEO_tdstGeometricObject *p_stObject, SNA_tdxWideAddress xElementList);
 
 /**********************************************************************************************/
+/* Name: GLI_fn_vHwLoadSkin */
+/* Goal: The same for the elements of a skin (GLI/GLI_skins.c) that are its own, d_bOwned; all */
+/*       of them have the source of the object it stands for and are freed with it */
+/**********************************************************************************************/
+void GLI_fn_vHwLoadSkin(GEO_tdstGeometricObject *p_stSkin, const unsigned char *d_bOwned, SNA_tdxWideAddress xSource);
+
+/**********************************************************************************************/
 /* Name: GLI_fn_vHwForgetRange */
 /* Goal: Free the GPU twins of the elements built from an image block's range (the block is */
 /*       freed: the level's at the next level, the fix's at its reload) */
