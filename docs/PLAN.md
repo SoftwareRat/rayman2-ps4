@@ -220,6 +220,9 @@ comes first and clears the target itself: ending a pass and going on with it cos
   reflections can be, spreads around it, added in linear light. A quarter of the size, halved step by step and widened again. The tone map bends each channel alone from 0.9 on; with the hue
   kept, as before 28.12.2026, the white middle of sparks and beams became a flat blue. Time a frame: MX130 0.3 to 0.5 ms, Intel UHD 0.9: most of it for reading the scene once more, the small
   steps nearly nothing, the rest for the read at every pixel. So a frame in which nothing can be above white leaves it out.
+  Two limits (31.12.2026), so that Rayman is seen in a laser beam (Bast_22) as in the original, which cuts at white after every triangle: the bloom grows to half of white at most
+  (`C_xDense`), small halos stay as they were; and under a see-through object the added light goes down to white first (`C_lLimit`, the smaller of the two, one draw more), only
+  after added triangles and not under water.
 - Anti-aliasing and render scale under Modern (30.12.2026, 1920x1080). With more than one sample a cut out texture (leaves, nets) gives the share of the pixel inside the cut as
   sample coverage (`GLM_Scene.frag` `C_bCoverage`): before, only the triangles' edges were smoothed. It costs nothing measurable. Modern's GPU ms a frame, Learn_30 / Water_10:
 

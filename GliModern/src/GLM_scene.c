@@ -73,7 +73,8 @@
 #define C_lShade    4           /* a shadow over the opaque ones */
 #define C_lBlended  5
 #define C_lSky      6           /* the blended one's corners, over nothing */
-#define C_lNbPipelines  7
+#define C_lLimit    7           /* before a see-through object: the light behind it down to white */
+#define C_lNbPipelines  8
 #define C_xSkyDistance  100000.0f   /* behind all else */
 
 typedef struct GLM_tdstView_
@@ -155,6 +156,8 @@ typedef struct GLM_tdstBlended_
 {
     GLM_tdstCorner a3_stCorner[3];
     uint32_t       bNoZTest;
+    uint32_t       bAdds;           /* its light is added: above white where many meet */
+    uint32_t       bHides;          /* a see-through object's: what is behind it is white at most */
 } GLM_tdstBlended;
 
 /* one frame in flight */
@@ -541,9 +544,10 @@ static long GLM_fn_bMakePipelines(const GLI_tdstVKHandOver *_p_stFrame)
     static const VkVertexInputBindingDescription stCornerBinding = { 0, sizeof(GLM_tdstCorner), VK_VERTEX_INPUT_RATE_VERTEX };
     static const VkVertexInputBindingDescription a_stBinding[2] = {
         { 0, 52, VK_VERTEX_INPUT_RATE_VERTEX }, { 1, 52, VK_VERTEX_INPUT_RATE_VERTEX } };
-    static const VkSpecializationMapEntry a4_stEntry[4] = { { 0, 0, sizeof(VkBool32) }, { 1, sizeof(VkBool32), sizeof(VkBool32) },
-                                                           { 2, 2 * sizeof(VkBool32), sizeof(VkBool32) }, { 3, 3 * sizeof(VkBool32), sizeof(VkBool32) } };
-    VkBool32 a4_bKind[4];       /* cut out, blended, glow, the cut's edge as samples */
+    static const VkSpecializationMapEntry a5_stEntry[5] = { { 0, 0, sizeof(VkBool32) }, { 1, sizeof(VkBool32), sizeof(VkBool32) },
+                                                           { 2, 2 * sizeof(VkBool32), sizeof(VkBool32) }, { 3, 3 * sizeof(VkBool32), sizeof(VkBool32) },
+                                                           { 4, 4 * sizeof(VkBool32), sizeof(VkBool32) } };
+    VkBool32 a5_bKind[5];       /* cut out, blended, glow, the cut's edge as samples, the limit */
     VkSpecializationInfo stSpecialization;
     VkPipelineShaderStageCreateInfo a_stStage[2];
     VkPipelineVertexInputStateCreateInfo stVertexInput;
@@ -567,10 +571,10 @@ static long GLM_fn_bMakePipelines(const GLI_tdstVKHandOver *_p_stFrame)
     GLM_fn_vDropPipelines();
     GLM_gs_eSamples = _p_stFrame->eSamples;
     memset(&stSpecialization, 0, sizeof(stSpecialization));
-    stSpecialization.mapEntryCount = 4;
-    stSpecialization.pMapEntries = a4_stEntry;
-    stSpecialization.dataSize = sizeof(a4_bKind);
-    stSpecialization.pData = a4_bKind;
+    stSpecialization.mapEntryCount = 5;
+    stSpecialization.pMapEntries = a5_stEntry;
+    stSpecialization.dataSize = sizeof(a5_bKind);
+    stSpecialization.pData = a5_bKind;
     memset(a_stStage, 0, sizeof(a_stStage));
     a_stStage[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     a_stStage[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
@@ -638,11 +642,12 @@ static long GLM_fn_bMakePipelines(const GLI_tdstVKHandOver *_p_stFrame)
     stInfo.layout = GLM_gs_hLayout;
     for ( i = 0 ; i < C_lNbPipelines && bMade ; i++ )
     {
-        a4_bKind[0] = i == C_lCutOut || i == C_lCutOut + C_lGlow ? VK_TRUE : VK_FALSE;
-        a4_bKind[1] = i >= C_lBlended ? VK_TRUE : VK_FALSE;
-        a4_bKind[2] = i >= C_lGlow ? VK_TRUE : VK_FALSE;
-        a4_bKind[3] = a4_bKind[0] && _p_stFrame->eSamples != VK_SAMPLE_COUNT_1_BIT ? VK_TRUE : VK_FALSE;
-        stMultisample.alphaToCoverageEnable = a4_bKind[3];     /* nothing reads the scene's alpha */
+        a5_bKind[0] = i == C_lCutOut || i == C_lCutOut + C_lGlow ? VK_TRUE : VK_FALSE;
+        a5_bKind[1] = i >= C_lBlended ? VK_TRUE : VK_FALSE;
+        a5_bKind[2] = i >= C_lGlow ? VK_TRUE : VK_FALSE;
+        a5_bKind[3] = a5_bKind[0] && _p_stFrame->eSamples != VK_SAMPLE_COUNT_1_BIT ? VK_TRUE : VK_FALSE;
+        a5_bKind[4] = i == C_lLimit ? VK_TRUE : VK_FALSE;
+        stMultisample.alphaToCoverageEnable = a5_bKind[3];     /* nothing reads the scene's alpha */
         a_stStage[0].module = i == C_lShade ? a2_hShade[0] : a2_hScene[0];
         a_stStage[1].module = i == C_lShade ? a2_hShade[1] : a2_hScene[1];
         stDepth.depthCompareOp = i == C_lShade ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_GREATER_OR_EQUAL;
@@ -657,9 +662,10 @@ static long GLM_fn_bMakePipelines(const GLI_tdstVKHandOver *_p_stFrame)
             stVertexInput.vertexBindingDescriptionCount = 1;
             stVertexInput.pVertexBindingDescriptions = &stCornerBinding;
             stVertexInput.pVertexAttributeDescriptions = a_stCornerAttribute;
-            stBlendAttachment.blendEnable = i == C_lBlended ? VK_TRUE : VK_FALSE;   /* the shader's colour has its alpha in it */
+            stBlendAttachment.blendEnable = i != C_lSky ? VK_TRUE : VK_FALSE;   /* the shader's colour has its alpha in it */
             stBlendAttachment.srcColorBlendFactor = stBlendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
             stBlendAttachment.dstColorBlendFactor = stBlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+            stBlendAttachment.colorBlendOp = stBlendAttachment.alphaBlendOp = i == C_lLimit ? VK_BLEND_OP_MIN : VK_BLEND_OP_ADD;
         }
         bMade = a_stStage[0].module != VK_NULL_HANDLE && a_stStage[1].module != VK_NULL_HANDLE
                 && M_VK(CreateGraphicsPipelines)(GLI_g_hVKDevice, VK_NULL_HANDLE, 1, &stInfo, NULL, &GLM_gs_a_hPipeline[i]) == VK_SUCCESS;
@@ -1117,7 +1123,7 @@ static void GLM_fn_vMakePicture(GLM_tdstDraw *_p_stDraw, GLM_tdstFrame *_p_stDat
 
 /* room for a triangle in GLM_gs_a_stBlended, NULL: full. The key is the original's (GLI_InsertListNode): the upper
    half of the farthest corner's 0.25 / z as a float, and of the same one the last triangle sent is drawn first */
-static GLM_tdstBlended *GLM_fn_p_stNewBlended(float _xInverse, long _bNoZTest)
+static GLM_tdstBlended *GLM_fn_p_stNewBlended(float _xInverse, long _bNoZTest, long _bAdds, long _bHides)
 {
     GLM_tdstBlended *p_stBlended = &GLM_gs_a_stBlended[GLM_gs_lNbBlended];
     uint32_t ulBits;
@@ -1130,13 +1136,16 @@ static GLM_tdstBlended *GLM_fn_p_stNewBlended(float _xInverse, long _bNoZTest)
     memcpy(&ulBits, &_xInverse, sizeof(ulBits));
     GLM_gs_a_ulBlendedKey[GLM_gs_lNbBlended] = (uint64_t)(ulBits >> 16) << 32 | (uint32_t)(C_lMaxBlended - 1 - GLM_gs_lNbBlended);
     p_stBlended->bNoZTest = _bNoZTest != 0;
+    p_stBlended->bAdds = _bAdds != 0;
+    p_stBlended->bHides = _bHides != 0;
     GLM_gs_lNbBlended++;
     return p_stBlended;
 }
 
 /* a blended element's triangles */
 static void GLM_fn_vAddBlended(const GEO_tdstGeometricObject *_p_stGeo, const GEO_tdstElementIndexedTriangles *_p_stElement,
-                               const float (*_a_a3_xCamera)[3], const GLM_tdstView *_p_stView, long _lCull, float _xDepthOffset, uint32_t _ulDraw, long _bNoZTest)
+                               const float (*_a_a3_xCamera)[3], const GLM_tdstView *_p_stView, long _lCull, float _xDepthOffset, uint32_t _ulDraw, long _bNoZTest,
+                               uint32_t _ulFlags)
 {
     float xNear = _p_stView->a4_xScreen[2];
     float xSide = _p_stView->a4_xProjection[0] * _p_stView->a4_xProjection[1] < 0.0f ? -1.0f : 1.0f;
@@ -1163,7 +1172,7 @@ static void GLM_fn_vAddBlended(const GEO_tdstGeometricObject *_p_stGeo, const GE
                 continue;
             }
         }
-        p_stBlended = GLM_fn_p_stNewBlended(0.25f / xFar + _xDepthOffset, _bNoZTest);
+        p_stBlended = GLM_fn_p_stNewBlended(0.25f / xFar + _xDepthOffset, _bNoZTest, _ulFlags & C_ulAdditive, !(_ulFlags & (C_ulAdditive | C_ulWater)));
         if ( p_stBlended == NULL )
         {
             return;
@@ -1329,9 +1338,11 @@ static long GLM_fn_lAddSprites(GLM_tdstFrame *_p_stData, const SCT_tdstScene *_p
         GLM_fn_vMakeQuad(a6_stCorner, (const float (*)[3])a4_a3_xCamera, s_a4_a2_xUV, (uint32_t)(*_p_lNbDraws - 1));
         /* a tint is over all: nearer than the near plane */
         p_stFirst = GLM_fn_p_stNewBlended(bScreen ? 1.0f / _p_stView->a4_xScreen[2]
-                                          : 0.25f / SDL_max(a4_a3_xCamera[0][2], SDL_max(a4_a3_xCamera[1][2], a4_a3_xCamera[2][2])) + stDraw.xDepthOffset, bNoZTest);
+                                          : 0.25f / SDL_max(a4_a3_xCamera[0][2], SDL_max(a4_a3_xCamera[1][2], a4_a3_xCamera[2][2])) + stDraw.xDepthOffset, bNoZTest,
+                                          stDraw.ulFlags & C_ulAdditive, 0);
         p_stSecond = GLM_fn_p_stNewBlended(bScreen ? 1.0f / _p_stView->a4_xScreen[2]
-                                           : 0.25f / SDL_max(a4_a3_xCamera[3][2], SDL_max(a4_a3_xCamera[2][2], a4_a3_xCamera[0][2])) + stDraw.xDepthOffset, bNoZTest);
+                                           : 0.25f / SDL_max(a4_a3_xCamera[3][2], SDL_max(a4_a3_xCamera[2][2], a4_a3_xCamera[0][2])) + stDraw.xDepthOffset, bNoZTest,
+                                          stDraw.ulFlags & C_ulAdditive, 0);
         if ( p_stFirst != NULL ) memcpy(p_stFirst->a3_stCorner, &a6_stCorner[0], sizeof(p_stFirst->a3_stCorner));
         if ( p_stSecond != NULL ) memcpy(p_stSecond->a3_stCorner, &a6_stCorner[3], sizeof(p_stSecond->a3_stCorner));
     }
@@ -1557,7 +1568,7 @@ static long GLM_fn_lCollect(GLM_tdstFrame *_p_stData, const SCT_tdstScene *_p_st
                 }
                 GLM_fn_vAddBlended(p_stObject->p_stGeo, (const GEO_tdstElementIndexedTriangles *)p_stObject->p_stGeo->d_stListOfElements[p_stElement->wIndex],
                                    (const float (*)[3])s_a_a3_xCamera, _p_stView, p_stMaterial->lCull, stDraw.xDepthOffset, (uint32_t)lNbDraws,
-                                   (p_stMaterial->ulFlags & GLI_C_ulSceneNoZTest) != 0);
+                                   (p_stMaterial->ulFlags & GLI_C_ulSceneNoZTest) != 0, stDraw.ulFlags);
                 memcpy(&d_stOut[lNbDraws++], &stDraw, sizeof(stDraw));
                 continue;
             }
@@ -1624,9 +1635,18 @@ static int SDLCALL GLM_fn_iCompareCalls(const void *_p_vA, const void *_p_vB)
 /*----------------------------------------------------------------------------------------*/
 /* The pass                                                                                */
 /*----------------------------------------------------------------------------------------*/
+/* the triangle drawn as the _lPlace-th */
+static const GLM_tdstBlended *GLM_fn_p_stSorted(long _lPlace)
+{
+    return &GLM_gs_a_stBlended[C_lMaxBlended - 1 - (uint32_t)GLM_gs_a_ulBlendedKey[_lPlace]];
+}
+
+/* The original cuts at white after each triangle. Here added light goes on above it, so a see-through object before many
+   sparks was not seen: under its triangles the light goes down to white first, in a draw of their own. Water stays out: it
+   fills the picture, and what glows under it is meant to shine through */
 static void GLM_fn_vRecordBlended(VkCommandBuffer _hCommands, const GLM_tdstFrame *_p_stData)
 {
-    long lFirst = 0, lEnd;
+    long lFirst = 0, lEnd, bAdded = 0;
 
     if ( GLM_gs_lNbBlended == 0 )
     {
@@ -1638,16 +1658,26 @@ static void GLM_fn_vRecordBlended(VkCommandBuffer _hCommands, const GLM_tdstFram
     M_VK(CmdSetDepthWriteEnable)(_hCommands, VK_FALSE);
     while ( lFirst < GLM_gs_lNbBlended )
     {
-        uint32_t bNoZTest = GLM_gs_a_stBlended[C_lMaxBlended - 1 - (uint32_t)GLM_gs_a_ulBlendedKey[lFirst]].bNoZTest;
+        const GLM_tdstBlended *p_stFirst = GLM_fn_p_stSorted(lFirst);
+        long bLimit = bAdded && p_stFirst->bHides;
 
-        for ( lEnd = lFirst + 1 ; lEnd < GLM_gs_lNbBlended ; lEnd++ )
+        for ( lEnd = lFirst ; lEnd < GLM_gs_lNbBlended ; lEnd++ )
         {
-            if ( GLM_gs_a_stBlended[C_lMaxBlended - 1 - (uint32_t)GLM_gs_a_ulBlendedKey[lEnd]].bNoZTest != bNoZTest )
+            const GLM_tdstBlended *p_stBlended = GLM_fn_p_stSorted(lEnd);
+
+            if ( p_stBlended->bNoZTest != p_stFirst->bNoZTest || (bAdded && p_stBlended->bHides) != bLimit )
             {
                 break;
             }
+            bAdded |= p_stBlended->bAdds != 0;
         }
-        M_VK(CmdSetDepthTestEnable)(_hCommands, bNoZTest ? VK_FALSE : VK_TRUE);
+        M_VK(CmdSetDepthTestEnable)(_hCommands, p_stFirst->bNoZTest ? VK_FALSE : VK_TRUE);
+        if ( bLimit )
+        {
+            M_VK(CmdBindPipeline)(_hCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, GLM_gs_a_hPipeline[C_lLimit]);
+            M_VK(CmdDraw)(_hCommands, (uint32_t)(3 * (lEnd - lFirst)), 1, (uint32_t)(3 * lFirst), 0);
+            M_VK(CmdBindPipeline)(_hCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, GLM_gs_a_hPipeline[C_lBlended]);
+        }
         M_VK(CmdDraw)(_hCommands, (uint32_t)(3 * (lEnd - lFirst)), 1, (uint32_t)(3 * lFirst), 0);
         lFirst = lEnd;
     }

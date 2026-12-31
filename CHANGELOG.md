@@ -17,7 +17,7 @@ not listed here.
   such a light or a lamp falls on them. The surroundings throw their light back on the characters, so the side turned away
   from the lamps is no longer black. Glows, smoke and explosions fade out where they touch a wall or the ground, without
   the straight cut, and water gets clear towards its shore. Level water can mirror what is around it (Water reflections, off by default, on with quality ultra). Fog lies evenly on large
-  surfaces such as sky and water. Beams, sparks, fire and polished metal have a soft halo. Anti-aliasing smooths the edges of leaves and nets too. Shadows, glow light and bloom can be switched off, and Quality (low, medium,
+  surfaces such as sky and water. Beams, sparks, fire and polished metal have a soft halo, which leaves whoever stands in it visible. Anti-aliasing smooths the edges of leaves and nets too. Shadows, glow light and bloom can be switched off, and Quality (low, medium,
   high, ultra) sets them together with anisotropy, render scale and anti-aliasing. TAA (off by default) smooths and calms all edges with the pictures before,
   where anti-aliasing is off. With a render scale of 0.5X or 0.75X only the world is drawn smaller and then enlarged along its edges
   (after AMD FidelityFX Super Resolution 1), so it stays clearer than before, and text and displays stay sharp. All of it can be switched during play. Levels with many beams of

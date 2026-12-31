@@ -20,13 +20,18 @@ layout(push_constant) uniform GLM_tdstOver
 layout(location = 0) out vec4 o_Color;
 
 const float C_xStart = 0.9;
+const float C_xDense = 2.0;  /* the bloom reaches 1 / C_xDense at most: many beams at once hid who stood in them */
 
 void main()
 {
     vec3  c = texelFetch(u_Image, ivec2(gl_FragCoord.xy), 0).rgb;
 
     if ( p.xBloom > 0.0 )
-        c = sqrt(c * c + textureLod(sampler2D(u_Bloom, u_Linear), gl_FragCoord.xy * p.v_Pixel, 0.0).rgb * p.xBloom);
+    {
+        vec3 stBloom = textureLod(sampler2D(u_Bloom, u_Linear), gl_FragCoord.xy * p.v_Pixel, 0.0).rgb * p.xBloom;
+
+        c = sqrt(c * c + stBloom / (1.0 + C_xDense * max(stBloom.r, max(stBloom.g, stBloom.b))));
+    }
     if ( p.xTone > 0.0 )
     {
         const float d = 1.0 - C_xStart;

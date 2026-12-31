@@ -15,6 +15,7 @@ layout(constant_id = 0) const bool C_bCutOut = false;
 layout(constant_id = 1) const bool C_bBlended = false;
 layout(constant_id = 2) const bool C_bGlow = false;     /* a glow may reach the object; blended: where its flag is set too */
 layout(constant_id = 3) const bool C_bCoverage = false; /* cut out, with anti-aliasing: the alpha is the pixel's part inside the cut */
+layout(constant_id = 4) const bool C_bLimit = false;    /* not the colour: the most the picture behind may have (GLM_scene.c) */
 layout(set = 0, binding = 2) uniform sampler u_a_Sampler[4];
 layout(set = 0, binding = 3) uniform texture2D u_a_Texture[];
 layout(set = 0, binding = 5) uniform sampler2D u_a_Glow[2];
@@ -253,4 +254,7 @@ void main()
             o_Color *= mix(1.0, smoothstep(0.0, C_xShallow, xDeep), xLevel);
         }
     }
+    /* white behind what hides half of it, without a limit where nothing is hidden: no edge around a texture's empty part */
+    if ( C_bLimit )
+        o_Color = vec4(1.0 + 0.1 * (1.0 - o_Color.a) / max(o_Color.a, 1e-3));
 }
