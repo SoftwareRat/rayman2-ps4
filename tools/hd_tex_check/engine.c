@@ -1,4 +1,4 @@
-/* What PC_ConcatFile.c and TmpMem.c need of the engine, for tools/hd_tex_check: the temporary block is the
+/* What PC_ConcatFile.c, TmpMem.c and PC_TexPack.c need of the engine, for tools/hd_tex_check: the temporary block is the
    C heap, with its requests counted. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,6 +36,15 @@ unsigned long FIL_fn_ulGetFileSize(char *p_szFileName)
 {
     (void)p_szFileName;
     return 0;       /* a picture that is not in the container is not on the disk either */
+}
+
+struct GLI_tdstTexture_ *GLI_gs_aDEFTableOfTextureAlreadyRead[1024];
+unsigned long GLI_gs_aDEFTableOfTextureMemoryChannels[1024];
+long g_lReloadRequests = 0;
+
+void GLI_fn_vRequestTexturesReload(void)
+{
+    g_lReloadRequests++;
 }
 
 /* only named by functions the check does not call */

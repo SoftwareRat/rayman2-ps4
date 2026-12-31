@@ -49,6 +49,7 @@
 #include "GAM.h"
 #include "GAM/GAM_advset.h"
 #include "GLI/Specif/PC_DisplayMode.h"
+#include "GLI/Specif/PC_TexPack.h"
 #ifdef USE_GLI_VK
 #include "GLI/Specif/GLI_Drivers.h"
 #endif /* USE_GLI_VK */
@@ -427,6 +428,8 @@ static const tdstSettingKind gs_stKindRenderer =
 #endif /* USE_GLI_VK */
 static const tdstSettingKind gs_stKindDreamcast =
     { gs_a_lOnOff, M_lNbOf(gs_a_lOnOff), 0, FALSE, fn_lReadDreamcast, NULL, fn_vOnOffText };
+static const tdstSettingKind gs_stKindOff =
+    { gs_a_lOnOff, M_lNbOf(gs_a_lOnOff), 0, FALSE, fn_lReadListed, NULL, fn_vOnOffText };
 static const tdstSettingKind gs_stKindVSync =
     { gs_a_lVSyncs, M_lNbOf(gs_a_lVSyncs), 1, FALSE, fn_lReadVSync, NULL, fn_vVSyncText };
 static const tdstSettingKind gs_stKindFrameLimit =
@@ -434,8 +437,6 @@ static const tdstSettingKind gs_stKindFrameLimit =
 #ifdef RAYMAN2_MODERN
 static const tdstSettingKind gs_stKindModern =
     { gs_a_lOnOff, M_lNbOf(gs_a_lOnOff), 0, TRUE, fn_lReadListed, NULL, fn_vOnOffText };
-static const tdstSettingKind gs_stKindOff =
-    { gs_a_lOnOff, M_lNbOf(gs_a_lOnOff), 0, FALSE, fn_lReadListed, NULL, fn_vOnOffText };
 static const tdstSettingKind gs_stKindPreset =
     { gs_a_lPresets, M_lNbOf(gs_a_lPresets), 1, FALSE, NULL, NULL, fn_vPresetText };
 #endif /* RAYMAN2_MODERN */
@@ -457,6 +458,11 @@ static ACP_tdxBool fn_bDreamcastDataPresent(void)
         return FALSE;
     fclose(p_stFile);
     return TRUE;
+}
+
+static ACP_tdxBool fn_bTexturePack(void)
+{
+    return (ACP_tdxBool)(GLI_fn_lHasTexturePack() != 0);
 }
 
 /* The parent of the vertical sync, the frame limit and the interpolation: they act only with
@@ -704,6 +710,10 @@ static tdstSetting gs_a_stSettings[] =
       &gs_stKindOff, fn_bModernTAA, GLD_PC_C_lQualitySteady, NULL, NULL,
       { "/C:TAA - %s", "/C:TAA - %s", "/C:TAA - %s", "/C:TAA - %s", "/C:TAA - %s" } },
 #endif /* RAYMAN2_MODERN */
+    { GAM_C_hGraphicsHdTextures, "R2:AdvancedSettings:HdTextures", GLI_C_szIniHdTextures,
+      &gs_stKindOff, fn_bTexturePack, C_lNoQuality, GLI_fn_lGetHdTextures, GLI_fn_vSetHdTextures,
+      { "/C:HD TEXTURES - %s", "/C:TEXTURES HD - %s", "/C:TEXTURAS HD - %s", "/C:TEXTURE HD - %s",
+        "/C:HD-TEXTUREN - %s" } },
     { GAM_C_hGraphicsAnisotropy, "R2:AdvancedSettings:Anisotropy", GAM_C_szIniAnisotropy,
       &gs_stKindAnisotropy, fn_bAnisotropy, GLD_PC_C_lQualityAnisotropy, NULL, NULL,
       { "/C:ANISOTROPY - %s", "/C:ANISOTROPIE - %s", "/C:ANISOTROP\xED" "A - %s", "/C:ANISOTROPIA - %s",
@@ -788,22 +798,30 @@ static char *fn_szSettingText(tdstSetting *p_stSetting, long lLanguage)
     return p_stSetting->szText;
 }
 
+static void fn_vReadSetting(const tdstSetting *p_stSetting)
+{
+    char szValue[8];
+
+    szValue[0] = '\0';
+    GAM_fn_vReadStringInUbiIniFile(C_szIniSection, p_stSetting->szIniKey, sizeof(szValue), szValue);
+    fn_vSetSetting(p_stSetting, p_stSetting->p_stKind->p_fn_lRead(p_stSetting->p_stKind, szValue));
+}
+
 /* Every setting from ubi.ini */
 static void fn_vReadSettings(void)
 {
-    char szValue[8];
     long l;
 
     for (l = 0; l < C_lNbSettings; l++)
     {
-        const tdstSetting *p_stSetting = &gs_a_stSettings[l];
-
-        if (p_stSetting->szIniKey == NULL)
-            continue;
-        szValue[0] = '\0';
-        GAM_fn_vReadStringInUbiIniFile(C_szIniSection, p_stSetting->szIniKey, sizeof(szValue), szValue);
-        fn_vSetSetting(p_stSetting, p_stSetting->p_stKind->p_fn_lRead(p_stSetting->p_stKind, szValue));
+        if (gs_a_stSettings[l].szIniKey != NULL)
+            fn_vReadSetting(&gs_a_stSettings[l]);
     }
+}
+
+void GAM_fn_vReadHdTexturesSetting(void)
+{
+    fn_vReadSetting(fn_p_stSettingOfText(GAM_C_hGraphicsHdTextures));
 }
 
 /* The value after the current one: the kind's list in turn, from an unlisted value as from the
@@ -893,10 +911,11 @@ static tdstPage gs_stDisplay = { gs_a_stDisplayEntries, M_lNbOf(gs_a_stDisplayEn
 
 #ifdef USE_GLI_VK
 /* The Graphics page (docs/PLAN.md "Vulkan renderer" VK3): the renderer and the picture's
-   settings, which only the Vulkan driver has: a build without it has no such page */
+   settings, all but the HD textures only the Vulkan driver's: a build without it has no such page */
 static const tdstPageEntry gs_a_stGraphicsEntries[] =
 {
     { GAM_C_hGraphicsRenderer, NULL, NULL },
+    { GAM_C_hGraphicsHdTextures, NULL, NULL },
     { GAM_C_hGraphicsAnisotropy, NULL, NULL },
     { GAM_C_hGraphicsRenderScale, NULL, NULL },
     { GAM_C_hGraphicsAntiAliasing, NULL, NULL }
@@ -930,6 +949,9 @@ static const tdstPageEntry gs_a_stEntries[] =
 #ifdef RAYMAN2_MODERN
     { GAM_C_hModernTitle, gs_szActionModernPage, &gs_stModern },
 #endif /* RAYMAN2_MODERN */
+#ifndef USE_GLI_VK
+    { GAM_C_hGraphicsHdTextures, NULL, NULL },
+#endif /* USE_GLI_VK */
     { GAM_C_hAdvancedSettingsRumble, NULL, NULL },
     { GAM_C_hAdvancedSettingsDreamcast, NULL, NULL }
 };

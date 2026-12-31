@@ -8,6 +8,8 @@ not listed here.
 
 - **Texture packs with larger textures work**: a `Textures.cnt` with larger pictures in the Data folder no longer crashes the game,
   and its textures are shown at their full size.
+- **New: HD textures** (Port Options, Graphics; off by default): put a texture pack beside the original as `Data/TexturesHD.cnt` and
+  switch between the two while the game runs. Without that file the entry is greyed out. The game comes with no pack.
 
 ## v0.9.0 (2026-12-31)
 

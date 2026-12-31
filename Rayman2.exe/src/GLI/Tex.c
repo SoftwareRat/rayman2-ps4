@@ -3,6 +3,7 @@
 #include "MTH/MTH3D.h"
 #include "GLI/Texture.h"
 #include "GLI/Specif/PC_Texture.h"
+#include "GLI/Specif/PC_TexPack.h"
 #include "FIL/FIL_Pub.h"
 #include "GLI/Specif/PC_Globals.h"
 #include "acp_opfi.h"
@@ -137,11 +138,13 @@ void __cdecl GLI_fn_vOpenBigFileTextures(char *p_szArchivePath)
 
         strcpy(p_szArchivePath, szOriginalPath);
     }
+    GLI_fn_vOpenTexturePack(p_szArchivePath);
 }
 
 /* 0x004251b0 */
 void __cdecl GLI_fn_vCloseBigFileTextures(void)
 {
+    GLI_fn_vCloseTexturePack();
     FIL_fn_vCloseConcatFile(&GLI_g_hConcatTexturesFile);  /* 0x00493590 */
 }
 
@@ -663,7 +666,7 @@ void __cdecl GLI_xLoadTextureTGA(struct GLI_tdstTexture_ *p_stTexture, char *p_s
     strcpy(szFile, p_szFileName);
     strcpy(strrchr(szFile, '.'), ".gf");
 
-    FIL_fn_vLoadGFFromConcatFileWithoutInvertPicture(GLI_g_hConcatTexturesFile, GLI_fn_szGetPathOfTexture(), szFile, &stGF);
+    FIL_fn_vLoadGFFromConcatFileWithoutInvertPicture(GLI_fn_hContainerOfPicture(GLI_g_hConcatTexturesFile, szFile), GLI_fn_szGetPathOfTexture(), szFile, &stGF);
     if (fn_bIsTooLarge(stGF.stFileHeader.ulWidth, stGF.stFileHeader.ulHeight))
     {
         fn_vLoadBlankPicture(p_stTexture, &stGF, pBuffer);
@@ -756,7 +759,7 @@ void __cdecl GLI_xLoadTextureBMP(struct GLI_tdstTexture_ *p_stTexture, char *p_s
 
     strcpy(szFile, p_szFileName);
     strcpy(strrchr(szFile, '.'), ".gf");
-    FIL_fn_vLoadGFFromConcatFileWithoutInvertPicture(GLI_g_hConcatTexturesFile, GLI_fn_szGetPathOfTexture(), szFile, &stGF);
+    FIL_fn_vLoadGFFromConcatFileWithoutInvertPicture(GLI_fn_hContainerOfPicture(GLI_g_hConcatTexturesFile, szFile), GLI_fn_szGetPathOfTexture(), szFile, &stGF);
     ucBpp = stGF.stFileHeader.ucBpp;
     ulWidth = stGF.stFileHeader.ulWidth;
     ulHeight = stGF.stFileHeader.ulHeight;
@@ -953,7 +956,7 @@ void __cdecl TEX_fn_vComputeLODForAllTextures(void)
 }
 
 /* The level data holds the size of each original texture; a texture pack's pictures are larger. The
-   sizes come from the pictures in Textures.cnt, so that they are neither halved to the original size nor
+   sizes come from the pictures themselves, so that they are neither halved to the original size nor
    larger than the conversion buffer. */
 static void fn_vSyncTextureSizes(void)
 {
@@ -975,7 +978,7 @@ static void fn_vSyncTextureSizes(void)
         if (p_cDot == NULL)
             continue;
         strcpy(p_cDot, ".gf");
-        if (!FIL_fn_bGetGFSizeInConcatFile(GLI_g_hConcatTexturesFile, szFile, &ulWidth, &ulHeight))
+        if (!FIL_fn_bGetGFSizeInConcatFile(GLI_fn_hContainerOfPicture(GLI_g_hConcatTexturesFile, szFile), szFile, &ulWidth, &ulHeight))
             continue;
         if (ulWidth == 0 || ulHeight == 0)
             continue;
@@ -998,12 +1001,14 @@ static void fn_vSyncTextureSizes(void)
 
 void __cdecl GLI_vComputeTextures(void)
 {
+    GLI_fn_vBeforeTexturesLoad();
     fn_vSyncTextureSizes();
     GLI_vUnloadTexture();       /* 0x004269a0 */
     GLI_vUnCompressExistantTexture();
     TEX_lComputeCompression(); /* 0x0042d270 */
     TEX_fn_vComputeLODForAllTextures();        /* 0x00426940 */
     GLI_vDownLoadTexture(0);       /* 0x00426a00 */
+    GLI_fn_vAfterTexturesLoad();
 }
 
 /* 0x004269A0 */

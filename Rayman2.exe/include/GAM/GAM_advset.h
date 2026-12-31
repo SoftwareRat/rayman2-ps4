@@ -36,7 +36,8 @@
 #define GAM_C_hModernBloom                  19025   /* "Bloom" with its value */
 #define GAM_C_hModernTAA                    19026   /* "TAA" with its value */
 #define GAM_C_hModernMirror                 19028   /* "Water reflections" with its value */
-/* 19029, 19030: free */
+#define GAM_C_hGraphicsHdTextures           19029   /* "HD textures" with its value (GLI/Specif/PC_TexPack.h) */
+/* 19030: free */
 #define GAM_C_hDisplayTitle                 19027   /* Port Options entry and page title: the frames and the view */
 #define GAM_C_hGraphicsRenderer             19031   /* "Renderer" with its value (GLI/Specif/GLI_Drivers.h) */
 #define GAM_C_lNbAdvancedSettingsTexts      32
@@ -70,6 +71,9 @@
 #define GAM_C_szIniModernTAA                "ModernTAA"
 /* ubi.ini key in the same section: 1 water mirrors what is on the screen, 0 (default) not */
 #define GAM_C_szIniModernMirror             "ModernMirror"
+
+/* "HD textures" from ubi.ini, before the first textures are loaded (the other settings: at a level load's end) */
+extern void GAM_fn_vReadHdTexturesSetting(void);
 
 /* The text of a fork handle in the current language (FON_fn_szGetTextPointerForHandle) */
 extern char *GAM_fn_szGetAdvancedSettingsText(long hText);

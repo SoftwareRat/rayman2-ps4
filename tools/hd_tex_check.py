@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Check what larger textures need (docs/DEVIATIONS.md 116): the picture sizes read from a texture container,
-the bounds of the picture decode and the temporary memory's large requests.
+"""Check what larger textures and the HD texture pack need (docs/DEVIATIONS.md 116, 117): the picture sizes read
+from a texture container, the bounds of the picture decode, the temporary memory's large requests and the change
+between the two containers.
 
   python3 tools/hd_tex_check.py        macOS or Linux; needs cc with the address sanitizer
 
@@ -61,6 +62,11 @@ def main():
             "overrun.gf": picture(2, 2, [bytes((RLE_CODE, 7, 255))] * 3),
             "short.gf": b"\0" * 8,
         }))
+    with open(os.path.join(OUT, "checkHD.cnt"), "wb") as f:
+        f.write(container("dir", {"big.gf": picture(4, 4, [plane(1, 16)] * 3)}))
+    for name, content in (("checkEmptyHD.cnt", b""), ("checkPageHD.cnt", b"<!DOCTYPE html><html></html>")):
+        with open(os.path.join(OUT, name), "wb") as f:
+            f.write(content)
     exe = os.path.join(OUT, "hd_tex_check")
     build = subprocess.run(
         [os.environ.get("CC", "cc"), "-g", "-O1", "-std=gnu17", "-fsanitize=address", "-fno-strict-aliasing", "-fwrapv",
@@ -70,6 +76,7 @@ def main():
          "-o", exe, os.path.join(SRC, "check.c"), os.path.join(SRC, "engine.c"),
          os.path.join(EXE_DIR, "src", "FIL", "Specif", "PC_ConcatFile.c"),
          os.path.join(EXE_DIR, "src", "TMP", "TmpMem.c"),
+         os.path.join(EXE_DIR, "src", "GLI", "Specif", "PC_TexPack.c"),
          os.path.join(EXE_DIR, "src", "LDR", "Specif", "U_files.c"),
          os.path.join(EXE_DIR, "src", "LDR", "Specif", "U_script.c")] + sys.argv[1:],
         capture_output=True, text=True)

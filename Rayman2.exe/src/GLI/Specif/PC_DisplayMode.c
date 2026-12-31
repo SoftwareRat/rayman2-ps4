@@ -37,6 +37,7 @@
 /* 0x004A0484 */
 static long GLI_gs_lRequestedDisplayMode = -1;
 static const GLI_tdstDriver *GLI_gs_p_stRequestedDriver = NULL;  /* GLI_fn_lRequestNewDriver */
+static long GLI_gs_bTexturesReloadRequested = 0;     /* GLI_fn_vRequestTexturesReload */
 
 MTH_tdxReal GLI_g_xBrightness = 0.5f;            /* 0x4A0488 */
 static const unsigned long GLI_K_xOneOver100_bits = 0x3C23D70Au;
@@ -240,6 +241,12 @@ long GLI_fn_lRequestNewDriver(const GLI_tdstDriver *p_stDriver)
     return 1;
 }
 
+void GLI_fn_vRequestTexturesReload(void)
+{
+    GLI_gs_bTexturesReloadRequested = 1;
+    GAM_PC_fn_vPostResumeAfterFocus();
+}
+
 long GLI_fn_lIsNewDriverRequested(void)
 {
     return GLI_gs_p_stRequestedDriver != NULL;
@@ -249,11 +256,16 @@ long __cdecl GLI_PC_fn_bApplyDeferredMode(void)
 {
     int idx = GLI_gs_lRequestedDisplayMode;            /* 0x004a0484 */
     const GLI_tdstDriver *p_stDriver = GLI_gs_p_stRequestedDriver;
+    long bReload = GLI_gs_bTexturesReloadRequested;
 
     GLI_gs_p_stRequestedDriver = NULL;
+    GLI_gs_bTexturesReloadRequested = 0;
     if (idx == -1 || idx > 2 || a3_xThreeModesArray[idx].ucEnabled == 0) {
-        if (p_stDriver == NULL)
+        if (p_stDriver == NULL) {
+            if (bReload)
+                GLI_vComputeTextures();
             return 0;
+        }
     }
     else
         GLI_gs_lCurrentDisplayMode = a3_xThreeModesArray[idx].lModeIndex;

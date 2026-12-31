@@ -33,6 +33,7 @@
 #undef D_RND_Input_StructureDefine
 #include "TMP/ErmTmp.h"
 #include "GAM/GAM_userdir.h"
+#include "GAM/GAM_advset.h"
 
 #include "acp_base.h"
 #include "HDL/HDL.h"
@@ -543,6 +544,7 @@ void __cdecl SNA_fn_vReadBigFileDescFromFile(void)
             strcpy(szPath, fn_szGetGameDataPath());
             strcat(szPath, (char *)uaName);
             GLI_fn_vOpenBigFileTextures(szPath);
+            GAM_fn_vReadHdTexturesSetting();
             break;
         default:
             break;

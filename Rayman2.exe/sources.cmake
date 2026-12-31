@@ -32,7 +32,7 @@ r2_sources(R2_SOURCES GEO Culling.c Element.c GeoBdVol.c GeoMem.c GeoObj.c GeoOb
 r2_sources(R2_SOURCES GLI Camera.c DevLimit.c DevQual.c DevVpt.c GLI_fastload.c GLI_hwdrv.c
   GLI_ratio.c Init_Gli.c Light.c Material.c matstack.c Object.c PixFmt.c Proj.c Tex.c TexSna.c
   u_Draw.c VisuaSet.c WatrPlan.c)
-r2_sources(R2_SOURCES GLI/Specif GLI_Drivers.c PC_DisplayMode.c PC_DllInterface.c PC_Fog.c
+r2_sources(R2_SOURCES GLI/Specif GLI_Drivers.c PC_DisplayMode.c PC_TexPack.c PC_DllInterface.c PC_Fog.c
   PC_LinearOp.c PC_MenuBackground.c PC_TextureCompression.c PC_TextureFormat.c PC_VertexColours.c)
 r2_sources(R2_SOURCES GMT cpagmt.c GmtInit.c GmtVFunc.c GmtZone.c)
 r2_sources(R2_SOURCES HIE HieBlend.c HieDraw.c HieMtStk.c HiePick.c HieSpObj.c)

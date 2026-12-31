@@ -8,6 +8,9 @@ long __cdecl GLI_PC_lFindDisplayMode(unsigned long ulWidth, unsigned long ulHeig
 
 long          __cdecl GLI_PC_fn_bApplyDeferredMode(void);
 
+/* Every texture loaded again before the next frame */
+void GLI_fn_vRequestTexturesReload(void);
+
 long          __cdecl GLI_PC_bInitDisplayModes(void);
 
 /* 0x004220A0 */
