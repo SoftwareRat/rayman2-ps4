@@ -636,12 +636,17 @@ void GAM_PC_fn_vChooseTheGoodInit(void)
   Description   : Window flags of the renderer driver. GLI_fnl_InitDll has bound the driver
                   before the window exists (fn_vInitEngineWhenInitApplication): SDL creates
                   GL contexts only on windows made for OpenGL, Vulkan surfaces only on
-                  windows made for Vulkan.
+                  windows made for Vulkan, as Metal's layers on Metal's.
  ----------------------------------------------------------------------------------------
  */
 static SDL_WindowFlags fn_ulDriverWindowFlags(void)
 {
-    return GLI_g_p_stDriver->eWindow == GLI_E_DriverWindow_Vulkan ? SDL_WINDOW_VULKAN : SDL_WINDOW_OPENGL;
+    switch ( GLI_g_p_stDriver->eWindow )
+    {
+        case GLI_E_DriverWindow_Vulkan: return SDL_WINDOW_VULKAN;
+        case GLI_E_DriverWindow_Metal:  return SDL_WINDOW_METAL;
+        default:                        return SDL_WINDOW_OPENGL;
+    }
 }
 
 /*
@@ -780,8 +785,8 @@ static void fn_vSetDefaultRenderer(const char *szIniPath)
     const GLI_tdstDriver *p_stDriver;
 
     FIL_fn_ulGetProfileString("Rayman2", "GLI_DllFile", "", szDllFile, sizeof(szDllFile), szIniPath);
-    if ( _stricmp(szDllFile, "GliGL3") == 0 || _stricmp(szDllFile, "GliVK") == 0 )
-        return;     /* (GliVK also in an exe without the Vulkan renderer: the choice stays) */
+    if ( _stricmp(szDllFile, "GliGL3") == 0 || _stricmp(szDllFile, "GliVK") == 0 || _stricmp(szDllFile, "GliMTL") == 0 )
+        return;     /* (GliVK and GliMTL also in an exe without that renderer: the choice stays) */
     p_stDriver = GLI_fn_p_stFindDriver("", "");
     FIL_fn_bWriteProfileString("Rayman2", "GLI_DllFile", (char *)p_stDriver->szDllFile, szIniPath);
     FIL_fn_bWriteProfileString("Rayman2", "GLI_Dll", (char *)p_stDriver->szName, szIniPath);

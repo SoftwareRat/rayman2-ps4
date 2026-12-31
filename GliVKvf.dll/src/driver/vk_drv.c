@@ -127,46 +127,10 @@ GLI_VK_DRV_xInitDriver(void *hwnd, unsigned long width, unsigned long height, un
 
 /*
  ----------------------------------------------------------------------------------------
-  Description : display modes of the primary display, each size once, at 16 bits per
-                pixel: the Direct3D 6 driver lists only its 16-bit modes, and the engine's
-                mode choice (ubi.ini GLI_Mode) names one of them. The device name (ubi.ini
+  Description : display modes of the primary display. The device name (ubi.ini
                 GLI_Device) is kept: it chooses the Vulkan device (vk_dev.c).
  ----------------------------------------------------------------------------------------
  */
-static long fn_lForEachDisplayMode(void (*p_fn_vAddMode)(long lWidth, long lHeight))
-{
-    SDL_DisplayMode **d_p_stModes;
-    int iNbModes = 0;
-    int i, j;
-
-    d_p_stModes = SDL_GetFullscreenDisplayModes(SDL_GetPrimaryDisplay(), &iNbModes);
-    if ( d_p_stModes == NULL )
-    {
-        return 0;
-    }
-    for ( i = iNbModes - 1 ; i >= 0 ; i-- )     /* SDL lists the largest first */
-    {
-        for ( j = iNbModes - 1 ; j > i ; j-- )
-        {
-            if ( d_p_stModes[j]->w == d_p_stModes[i]->w && d_p_stModes[j]->h == d_p_stModes[i]->h )
-            {
-                break;
-            }
-        }
-        if ( j == i )
-        {
-            p_fn_vAddMode(d_p_stModes[i]->w, d_p_stModes[i]->h);
-        }
-    }
-    SDL_free(d_p_stModes);
-    return iNbModes > 0;
-}
-
-static void fn_vAddEngineMode(long lWidth, long lHeight)
-{
-    GLI_fn_lAddDisplayMode(1, lWidth, lHeight, 16);
-}
-
 long __cdecl GLI_VK_DRV_fnl_EnumModes(char *driverName, char *deviceName)
 {
     (void)driverName;
@@ -175,7 +139,7 @@ long __cdecl GLI_VK_DRV_fnl_EnumModes(char *driverName, char *deviceName)
     {
         SDL_strlcpy(GLI_g_szVKDeviceName, deviceName, sizeof(GLI_g_szVKDeviceName));
     }
-    return fn_lForEachDisplayMode(fn_vAddEngineMode);
+    return GLI_fn_lListDisplayModes();
 }
 
 /* 565 pixels widened to 8 bits per channel, as the OpenGL driver widens them */

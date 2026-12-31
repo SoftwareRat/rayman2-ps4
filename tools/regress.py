@@ -61,6 +61,8 @@ GL3_KEYS = [("GLI_DllFile", "GliGL3"), ("GLI_Dll", "OpenGL3"), ("GLI_Driver", "d
             ("GLI_Device", "OpenGL 3.3"), ("GLI_Mode", "1 - 1920 x 1080 x 16")]
 VK_KEYS = [("GLI_DllFile", "GliVK"), ("GLI_Dll", "Vulkan"), ("GLI_Driver", "display"),
            ("GLI_Device", "Vulkan"), ("GLI_Mode", "1 - 1920 x 1080 x 16")]
+MTL_KEYS = [("GLI_DllFile", "GliMTL"), ("GLI_Dll", "Metal"), ("GLI_Driver", "display"),
+            ("GLI_Device", "Metal"), ("GLI_Mode", "1 - 1920 x 1080 x 16")]
 sys.path.insert(0, HERE)
 import run  # noqa: E402
 
@@ -83,7 +85,7 @@ def launch(a, out, env_add, timeout):
     exe = run.build_sandbox(os.path.abspath(a.exe))
     if not a.sound:
         sound_off()
-    for key, value in (VK_KEYS if a.vk else GL3_KEYS):
+    for key, value in (VK_KEYS if a.vk else MTL_KEYS if a.mtl else GL3_KEYS):
         run.set_ini(os.path.join(run.BOX, "ubi.ini"), key, value)
     for kv in a.ini:
         key, value = kv.split("=", 1)
@@ -290,7 +292,7 @@ def do_suite(a):
             continue
         r = argparse.Namespace(exe=a.exe, out=os.path.join(a.outdir, name + ".txt"), level=level,
                                frames=frames, input=script, record=None, timeout=a.timeout, mode=a.mode,
-                               gl3=a.gl3, vk=a.vk, window=a.window, present=a.present, sound=a.sound,
+                               gl3=a.gl3, vk=a.vk, mtl=a.mtl, window=a.window, present=a.present, sound=a.sound,
                                ini=a.ini, shots=a.shots)
         rc |= do_run(r)
     return rc
@@ -398,7 +400,7 @@ def launch_argv(a):
     out = ["--timeout", str(a.timeout), "--present", str(a.present)]
     if a.mode:
         out += ["--mode", a.mode]
-    out += ["--" + f for f in ("gl3", "vk", "window", "sound") if getattr(a, f)]
+    out += ["--" + f for f in ("gl3", "vk", "mtl", "window", "sound") if getattr(a, f)]
     for kv in a.ini:
         out += ["--ini", kv]
     if a.shots:
@@ -586,6 +588,7 @@ def main():
         p.add_argument("--mode", help="display mode WxH (default: the install's ubi.ini, 1920x1080)")
         p.add_argument("--gl3", action="store_true", help="the OpenGL 3.3 renderer (default)")
         p.add_argument("--vk", action="store_true", help="the Vulkan renderer (R2_GLI_VK builds)")
+        p.add_argument("--mtl", action="store_true", help="macOS: the Metal renderer (R2_GLI_MTL builds)")
         p.add_argument("--window", action="store_true", help="run on the user's desktop (runs are headless by default)")
         p.add_argument("--sound", action="store_true",
                        help="keep sound on (off by default: it plays in real time, see sound_off)")

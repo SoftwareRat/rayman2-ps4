@@ -24,7 +24,8 @@ struct GLI_tdstDriverDevice_;   /* the drivers' own (GliDX6vf/GliDX6vf_State.h) 
 typedef enum GLI_tdeDriverWindow_
 {
     GLI_E_DriverWindow_OpenGL,
-    GLI_E_DriverWindow_Vulkan
+    GLI_E_DriverWindow_Vulkan,
+    GLI_E_DriverWindow_Metal
 } GLI_tdeDriverWindow;
 
 /* the sends whose drivers take the same data under other types */

@@ -25,6 +25,7 @@ void __cdecl GLI_DRV_vDoOpaqueTextureSelection(struct GLI_tdstInternalGlobalValu
 /* the game's window (SDL's) fullscreen in the display mode closest to lWidth x lHeight */
 struct SDL_Window;
 long __cdecl GLI_fn_bSetFullscreenMode(struct SDL_Window *p_stWindow, long lWidth, long lHeight);
+long __cdecl GLI_fn_lListDisplayModes(void);
 void __cdecl GLI_DRV_vActivateGli(void *hwnd, int active);
 void __cdecl GLI_DRV_vGetStats(unsigned long *out0, unsigned long *out1);
 void __cdecl GLI_DRV_vCloseDriver(void);

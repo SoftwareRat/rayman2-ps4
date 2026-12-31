@@ -38,6 +38,7 @@ its own, not by conditions in the engine.
 | `RAYMAN2_WIDE_LEVELS` | 64-bit always; 32-bit option | "64-bit data", below |
 | `RAYMAN2_DREAMCAST_LEVELS` | option | "Dreamcast loading", below |
 | `USE_GLI_VK` | option | the Vulkan driver beside the OpenGL one |
+| `USE_GLI_MTL` | option, macOS | the Metal driver beside the OpenGL one |
 | `RAYMAN2_MODERN` | 64-bit with Vulkan | "Modern renderer", below |
 | `USE_PROFILER` | option | "Performance", below |
 | `RAYMAN2_REGRESS` | option, on | the regression harness; does nothing while no scenario is set |
@@ -100,6 +101,12 @@ of drawn particles and debris (VKP), a render thread (VK2: it would save about 0
 **Changing the renderer while the game runs:** a table of entry points per driver
 (`GLI/Specif/GLI_Drivers.c`); the game closes the old one, replaces the window, starts the new one and
 uploads the textures again.
+
+## Metal renderer
+
+macOS only, `GliMTLvf.dll/`, built in with `R2_GLI_MTL` (`GLI_DllFile=GliMTL`), in the Vulkan driver's form, in
+Objective-C. In work: window, device, frames, clears and the flip are there; it draws no triangles yet. The aim is
+the original's look, the same picture as OpenGL, on every Mac with Metal 2.
 
 ## Modern renderer
 

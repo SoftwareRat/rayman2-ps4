@@ -14,6 +14,9 @@ extern const GLI_tdstDriver GLI_g_stDriverGL3;     /* GliGL3vf.dll/src/driver/og
 #if defined(USE_GLI_VK)
 extern const GLI_tdstDriver GLI_g_stDriverVK;      /* GliVKvf.dll/src/driver/vk_drv.c */
 #endif /* USE_GLI_VK */
+#if defined(USE_GLI_MTL)
+extern const GLI_tdstDriver GLI_g_stDriverMTL;     /* GliMTLvf.dll/src/driver/mtl_drv.m */
+#endif /* USE_GLI_MTL */
 
 static const GLI_tdstDriver *const GLI_gs_a_p_stDriver[] =
 {
@@ -21,6 +24,9 @@ static const GLI_tdstDriver *const GLI_gs_a_p_stDriver[] =
 #if defined(USE_GLI_VK)
     &GLI_g_stDriverVK,
 #endif /* USE_GLI_VK */
+#if defined(USE_GLI_MTL)
+    &GLI_g_stDriverMTL,
+#endif /* USE_GLI_MTL */
 };
 
 long GLI_g_bModeInWindow = 0;

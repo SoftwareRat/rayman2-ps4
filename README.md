@@ -169,6 +169,7 @@ CMake options (default in brackets):
 | Option | Default | Effect |
 |---|---|---|
 | `R2_GLI_VK` | off | Vulkan renderer beside the OpenGL one (ubi.ini GLI_DllFile=GliVK) |
+| `R2_GLI_MTL` | off | macOS: Metal renderer beside the OpenGL one (ubi.ini GLI_DllFile=GliMTL; in work; draws no triangles yet) |
 | `R2_REGRESS` | on | The regression harness (inactive unless R2_REGRESS_OUT is set) |
 | `R2_WIDE_LEVELS` | off | 32-bit: the level loaders of the 64-bit builds, which always use them |
 | `R2_DREAMCAST_LEVELS` | off | Read the Dreamcast's levels (work in progress) |

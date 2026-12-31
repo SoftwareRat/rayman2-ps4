@@ -40,7 +40,7 @@ def take(a):
             os.remove(os.path.join(folder, name))
     last = max(int(f.split("-")[-1]) for f in a.frames.split(","))
     argv = [sys.executable, os.path.join(HERE, "regress.py"), "sweep", os.path.abspath(a.exe), folder + "_state",
-            "--jobs", str(a.jobs), "--frames", str(last + 2), "--shots", folder, a.frames, "--vk" if a.vk else "--gl3"]
+            "--jobs", str(a.jobs), "--frames", str(last + 2), "--shots", folder, a.frames, "--vk" if a.vk else "--mtl" if a.mtl else "--gl3"]
     if a.levels:
         argv += ["--levels", a.levels]
     for kv in ORIGINAL + a.ini:
@@ -88,6 +88,7 @@ def main():
     t.add_argument("exe")
     t.add_argument("dir")
     t.add_argument("--vk", action="store_true", help="the Vulkan renderer (default: OpenGL)")
+    t.add_argument("--mtl", action="store_true", help="macOS: the Metal renderer")
     t.add_argument("--jobs", type=int, default=2)
     t.add_argument("--frames", default="60,300")
     t.add_argument("--levels", help="comma-separated level names (default: every level of the install)")
