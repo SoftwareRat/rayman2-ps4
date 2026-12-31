@@ -38,6 +38,9 @@
 /* ---- A texture as the driver keeps it (the engine's texture holds a pointer to it where
    the Direct3D 6 driver keeps its texture interface, offset 0x10) ------------------------ */
 #define C_lMTLNbAddressModes    4       /* U wrap / clamp x V wrap / clamp */
+/* the texture filter's anisotropy: 1 (the original's), 2, 4, 8, 16 (GLD_PC_C_lQualityAnisotropy) */
+#define C_lMTLNbAnisotropies    5
+#define C_lMTLNbSamplers        (C_lMTLNbAddressModes * C_lMTLNbAnisotropies)
 
 typedef struct GLI_tdstMTLTexture_
 {

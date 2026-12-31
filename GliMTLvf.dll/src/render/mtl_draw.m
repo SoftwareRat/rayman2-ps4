@@ -14,7 +14,7 @@
                                             made on first use)
     ALPHATESTENABLE / ALPHAREF, COLORKEYENABLE, FOGENABLE / FOGCOLOR, COLOROP / ALPHAOP
                                             in the shaders (GLI_tdstMTLPush)
-    ADDRESSU / ADDRESSV                     one sampler per wrap / clamp pair
+    ADDRESSU / ADDRESSV                     one sampler per wrap / clamp pair (and anisotropy)
     CULLMODE (none), DITHERENABLE, SPECULARENABLE (off), filters (linear): fixed
 
   Shaders: the Vulkan driver's (GliVKvf.dll/shaders), translated to Metal's language when the game
@@ -22,13 +22,18 @@
 
   Frames: C_lMTLNbFrames in flight, each with buffers for the vertices and the bitmap texels it
   draws. A frame opens on the first thing recorded after a present and is presented at the flip. It
-  is drawn into a colour target of the driver's own, of the window's size, and copied into the
-  layer's drawable at the flip: the drawable is asked for as late as it can be, since the wait for
+  is drawn into a colour target of the driver's own and copied into the layer's drawable at the
+  flip: the drawable is asked for as late as it can be, since the wait for
   one is the wait for the screen. A list under the same states and primitive type as the one before,
   whose vertices follow it in the buffer, extends that draw (the OpenGL driver's batching: same
   triangles in the same order under the same states). A command buffer keeps what it draws with
   (textures, buffers) until it is done, so they may be released at any time. Depth: 16 bits,
   Direct3D's [0, 1] (Metal's own), cleared to 0 with a GEQUAL test.
+
+  Picture options (GLI/GLD.h, GLD_PC_C_lQuality*), read at a frame's start: anisotropy (a sampler
+  each); the render scale (a target of another size than the window's, fitted to it at the flip:
+  GLI_Scale.metal); anti-aliasing (drawn into a multisampled image, resolved into the target when the
+  frame ends).
  ----------------------------------------------------------------------------------------
  */
 #include "GliMTLvf/GliMTLvf.h"
@@ -42,7 +47,7 @@
 #include <string.h>
 
 /* The shaders as text in Metal's language: gs_a_cTLVertexShader, gs_a_cTLFragmentShader,
-   gs_a_cHwElementShader */
+   gs_a_cHwElementShader; gs_a_cScaleShaders (GliMTLvf.dll/shaders) */
 #include "GliMTLvf/GLI_Shaders.h"
 
 /* Render states kept as the device keeps them, by state number */
@@ -102,18 +107,32 @@ static id<MTLFunction>          gs_hFragmentShader = nil;
 static id<MTLFunction>          gs_hHwVertexShader = nil;   /* the resident elements' */
 static id<MTLRenderPipelineState> gs_a_hPipeline[C_lNbPipelines];
 static id<MTLDepthStencilState> gs_a_hDepthState[2][MTLCompareFunctionAlways + 1];     /* by write, then test */
-static id<MTLSamplerState>      gs_a_hSampler[C_lMTLNbAddressModes];
+static id<MTLSamplerState>      gs_a_hSampler[C_lMTLNbSamplers];        /* address mode, then anisotropy */
+static long                     gs_lFirstSampler = 0;   /* this frame's: C_lMTLNbAddressModes x 0 to 4 */
+static id<MTLRenderPipelineState> gs_hScalePipeline = nil;
 static GLI_tdstMTLTexture       gs_stWhite;         /* bound when a draw has no texture */
 static GLI_tdstMTLTexture       gs_stBitmap;        /* the bitmap blits' texture */
 static long                     gs_bBitmapReady = 0;    /* it holds a bitmap */
 static GLI_tdstMTLFrame         gs_a_stFrame[C_lMTLNbFrames];
 static long                     gs_lFrame = 0;
 
-/* the target and its depth, of the window's size in pixels */
+/* the target, the window's size in pixels times the render scale; its depth; with anti-aliasing the
+   multisampled image that is drawn into and resolved into the target */
 static id<MTLTexture>   gs_hTarget = nil;
 static id<MTLTexture>   gs_hDepth = nil;
+static id<MTLTexture>   gs_hMulti = nil;
 static NSUInteger       gs_ulWidth = 0;
 static NSUInteger       gs_ulHeight = 0;
+static long             gs_lSamples = 1;        /* the count the images and pipelines are made with */
+/* what the target was made for: the window, the options */
+static NSUInteger       gs_ulWindowWidth = 0;
+static NSUInteger       gs_ulWindowHeight = 0;
+static long             gs_lScaleAsked = 100;
+static long             gs_lSamplesAsked = 1;
+
+#define C_lRenderScaleMax   200         /* % of the window */
+#define C_lSamplesMax       8
+#define C_ulTargetMax       16384u      /* the largest texture of every Mac's card */
 
 /* the frame being recorded */
 static dispatch_semaphore_t         gs_hFreeFrames = NULL;     /* counts the frames that may be opened */
@@ -159,7 +178,7 @@ static long gs_lNbVertices = 0;
 #endif /* USE_PROFILER */
 
 /* a shader compiled, retained; nil with SDL's error set */
-static id<MTLFunction> fn_hCreateShader(const char *szSource)
+static id<MTLFunction> fn_hCreateShader(const char *szSource, NSString *p_stName)
 {
     NSError *p_stError = nil;
     id<MTLLibrary> hLibrary = [GLI_g_hMTLDevice newLibraryWithSource:[NSString stringWithUTF8String:szSource] options:nil error:&p_stError];
@@ -170,7 +189,7 @@ static id<MTLFunction> fn_hCreateShader(const char *szSource)
         SDL_SetError("a shader does not compile: %s", [p_stError.localizedDescription UTF8String]);
         return nil;
     }
-    hShader = [hLibrary newFunctionWithName:@"main0"];
+    hShader = [hLibrary newFunctionWithName:p_stName];
     [hLibrary release];
     if ( hShader == nil )
     {
@@ -189,8 +208,9 @@ static void fn_vCreateSamplers(void)
     p_stSampler.magFilter = MTLSamplerMinMagFilterLinear;
     p_stSampler.minFilter = MTLSamplerMinMagFilterLinear;
     p_stSampler.mipFilter = MTLSamplerMipFilterLinear;
-    for ( i = 0 ; i < C_lMTLNbAddressModes ; i++ )
+    for ( i = 0 ; i < C_lMTLNbSamplers ; i++ )
     {
+        p_stSampler.maxAnisotropy = (NSUInteger)1 << (i / C_lMTLNbAddressModes);
         p_stSampler.sAddressMode = (i & 2) ? MTLSamplerAddressModeClampToEdge : MTLSamplerAddressModeRepeat;
         p_stSampler.tAddressMode = (i & 1) ? MTLSamplerAddressModeClampToEdge : MTLSamplerAddressModeRepeat;
         gs_a_hSampler[i] = [GLI_g_hMTLDevice newSamplerStateWithDescriptor:p_stSampler];
@@ -199,6 +219,83 @@ static void fn_vCreateSamplers(void)
     {
         GLI_fn_vFillMTLTexture(&gs_stWhite, 0, 1, 1, &s_ulWhite);
     }
+}
+
+/* the picture options' limits; the pipeline that fits a picture of another size to the window */
+static void fn_vInitOptions(void)
+{
+    MTLRenderPipelineDescriptor *p_stPipeline = [[[MTLRenderPipelineDescriptor alloc] init] autorelease];
+    id<MTLFunction> hVertex = fn_hCreateShader(gs_a_cScaleShaders, @"GLI_fn_stScaleVertex");
+    id<MTLFunction> hFragment = fn_hCreateShader(gs_a_cScaleShaders, @"GLI_fn_v4ScaleFragment");
+    NSError *p_stError = nil;
+    long lSamples;
+
+    p_stPipeline.vertexFunction = hVertex;
+    p_stPipeline.fragmentFunction = hFragment;
+    p_stPipeline.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
+    if ( hVertex != nil && hFragment != nil )
+    {
+        gs_hScalePipeline = [GLI_g_hMTLDevice newRenderPipelineStateWithDescriptor:p_stPipeline error:&p_stError];
+    }
+    [hVertex release];
+    [hFragment release];
+    if ( gs_hScalePipeline == nil )
+    {
+        SDL_LogError(SDL_LOG_CATEGORY_RENDER, "GliMTL: no render scale: %s", (p_stError != nil) ? [p_stError.localizedDescription UTF8String] : SDL_GetError());
+    }
+    for ( lSamples = C_lSamplesMax ; lSamples > 1 && ![GLI_g_hMTLDevice supportsTextureSampleCount:(NSUInteger)lSamples] ; )
+    {
+        lSamples /= 2;
+    }
+    GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityAnisotropy, 1L << (C_lMTLNbAnisotropies - 1));
+    GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityRenderScale, (gs_hScalePipeline != nil) ? C_lRenderScaleMax : 100);
+    GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityAntiAliasing, lSamples);
+}
+
+/* The render scale the engine asks for */
+static long fn_lGetRenderScale(void)
+{
+    long lScale = GLD_PC_lGetQuality(GLD_PC_C_lQualityRenderScale);
+
+    if ( lScale < 50 || gs_hScalePipeline == nil )
+    {
+        return 100;
+    }
+    return (lScale > C_lRenderScaleMax) ? C_lRenderScaleMax : lScale;
+}
+
+/* The samples the engine asks for; a count the card lacks (some have 4 and 8, not 2): the next it has */
+static long fn_lGetSamples(void)
+{
+    long lAsked = GLD_PC_lGetQuality(GLD_PC_C_lQualityAntiAliasing);
+    long lLimit = GLD_PC_lGetQualityLimit(GLD_PC_C_lQualityAntiAliasing);
+    long lSamples;
+
+    if ( lAsked <= 1 )
+    {
+        return 1;
+    }
+    for ( lSamples = 2 ; lSamples < lLimit ; lSamples *= 2 )
+    {
+        if ( lSamples >= lAsked && [GLI_g_hMTLDevice supportsTextureSampleCount:(NSUInteger)lSamples] )
+        {
+            return lSamples;
+        }
+    }
+    return (lLimit > 1) ? lLimit : 1;
+}
+
+/* The first of the samplers with the anisotropy the engine asks for (0: the original's filter) */
+static long fn_lGetFirstSampler(void)
+{
+    long lRatio = GLD_PC_lGetQuality(GLD_PC_C_lQualityAnisotropy);
+    long lAnisotropy = 0;
+
+    while ( lAnisotropy + 1 < C_lMTLNbAnisotropies && (2L << lAnisotropy) <= lRatio )
+    {
+        lAnisotropy++;
+    }
+    return lAnisotropy * C_lMTLNbAddressModes;
 }
 
 long __cdecl GLI_MTL_fn_bInitRenderer(void)
@@ -211,14 +308,15 @@ long __cdecl GLI_MTL_fn_bInitRenderer(void)
     }
     @autoreleasepool
     {
-        gs_hVertexShader = fn_hCreateShader(gs_a_cTLVertexShader);
-        gs_hFragmentShader = gs_hVertexShader != nil ? fn_hCreateShader(gs_a_cTLFragmentShader) : nil;
-        gs_hHwVertexShader = gs_hFragmentShader != nil ? fn_hCreateShader(gs_a_cHwElementShader) : nil;
+        gs_hVertexShader = fn_hCreateShader(gs_a_cTLVertexShader, @"main0");
+        gs_hFragmentShader = gs_hVertexShader != nil ? fn_hCreateShader(gs_a_cTLFragmentShader, @"main0") : nil;
+        gs_hHwVertexShader = gs_hFragmentShader != nil ? fn_hCreateShader(gs_a_cHwElementShader, @"main0") : nil;
         if ( gs_hHwVertexShader == nil )
         {
             return 0;       /* the device closes, and the renderer with it */
         }
         fn_vCreateSamplers();
+        fn_vInitOptions();
     }
     GLI_MTL_fn_vResetRenderStates();
     return 1;
@@ -230,6 +328,8 @@ static void fn_vDestroyTarget(void)
     gs_hTarget = nil;
     [gs_hDepth release];
     gs_hDepth = nil;
+    [gs_hMulti release];
+    gs_hMulti = nil;
     gs_ulWidth = 0;
     gs_ulHeight = 0;
 }
@@ -249,12 +349,15 @@ static void fn_vCloseDraw(void)
     }
 }
 
-/* the render pass ended, what it drew kept */
-static void fn_vEndRendering(void)
+/* the render pass ended; bLast: the frame's last, the samples resolved and the depth forgotten,
+   otherwise all is kept for the next one */
+static void fn_vEndRendering(long bLast)
 {
     fn_vCloseDraw();
     if ( gs_hEncoder != nil )
     {
+        [gs_hEncoder setColorStoreAction:(bLast && gs_hMulti != nil) ? MTLStoreActionMultisampleResolve : MTLStoreActionStore atIndex:0];
+        [gs_hEncoder setDepthStoreAction:bLast ? MTLStoreActionDontCare : MTLStoreActionStore];
         [gs_hEncoder endEncoding];
         [gs_hEncoder release];
         gs_hEncoder = nil;
@@ -277,6 +380,17 @@ static void fn_vCommit(void)
     [gs_hCommands commit];
 }
 
+static void fn_vDestroyPipelines(void)
+{
+    long i;
+
+    for ( i = 0 ; i < C_lNbPipelines ; i++ )
+    {
+        [gs_a_hPipeline[i] release];
+        gs_a_hPipeline[i] = nil;
+    }
+}
+
 void __cdecl GLI_MTL_fn_vCloseRenderer(void)
 {
     long i, j;
@@ -289,7 +403,7 @@ void __cdecl GLI_MTL_fn_vCloseRenderer(void)
     {
         if ( gs_hCommands != nil )
         {
-            fn_vEndRendering();
+            fn_vEndRendering(0);
             fn_vCommit();
             [gs_hCommands release];
             gs_hCommands = nil;
@@ -316,11 +430,10 @@ void __cdecl GLI_MTL_fn_vCloseRenderer(void)
         }
         memset(gs_a_stFrame, 0, sizeof(gs_a_stFrame));
         gs_lFrame = 0;
-        for ( i = 0 ; i < C_lNbPipelines ; i++ )
-        {
-            [gs_a_hPipeline[i] release];
-            gs_a_hPipeline[i] = nil;
-        }
+        fn_vDestroyPipelines();
+        gs_lSamples = 1;
+        [gs_hScalePipeline release];
+        gs_hScalePipeline = nil;
         for ( i = 0 ; i <= (long)MTLCompareFunctionAlways ; i++ )
         {
             for ( j = 0 ; j < 2 ; j++ )
@@ -329,7 +442,7 @@ void __cdecl GLI_MTL_fn_vCloseRenderer(void)
                 gs_a_hDepthState[j][i] = nil;
             }
         }
-        for ( i = 0 ; i < C_lMTLNbAddressModes ; i++ )
+        for ( i = 0 ; i < C_lMTLNbSamplers ; i++ )
         {
             [gs_a_hSampler[i] release];
             gs_a_hSampler[i] = nil;
@@ -347,7 +460,7 @@ void __cdecl GLI_MTL_fn_vCloseRenderer(void)
     }
 }
 
-static id<MTLTexture> fn_hCreateTarget(MTLPixelFormat eFormat, NSUInteger ulWidth, NSUInteger ulHeight)
+static id<MTLTexture> fn_hCreateTarget(MTLPixelFormat eFormat, NSUInteger ulWidth, NSUInteger ulHeight, long lSamples)
 {
     @autoreleasepool
     {
@@ -355,15 +468,59 @@ static id<MTLTexture> fn_hCreateTarget(MTLPixelFormat eFormat, NSUInteger ulWidt
                                                                      width:ulWidth height:ulHeight mipmapped:NO];
 
         p_stDescriptor.usage = MTLTextureUsageRenderTarget;
+        if ( lSamples > 1 )
+        {
+            p_stDescriptor.textureType = MTLTextureType2DMultisample;
+            p_stDescriptor.sampleCount = (NSUInteger)lSamples;
+        }
+        else if ( eFormat == MTLPixelFormatBGRA8Unorm )
+        {
+            p_stDescriptor.usage |= MTLTextureUsageShaderRead;      /* the render scale reads it */
+        }
         p_stDescriptor.storageMode = MTLStorageModePrivate;
         return [GLI_g_hMTLDevice newTextureWithDescriptor:p_stDescriptor];
     }
 }
 
+static NSUInteger fn_ulScaled(NSUInteger ulSize, long lScale)
+{
+    NSUInteger ulScaled = (ulSize * (NSUInteger)lScale + 50) / 100;
+
+    return (ulScaled < 1) ? 1 : (ulScaled > C_ulTargetMax) ? C_ulTargetMax : ulScaled;
+}
+
+/* the images a frame is drawn into, at lScale % of the window with lSamples samples a pixel; the
+   frames in flight keep the old ones, and the old pipelines, until they are drawn */
+static long fn_bCreateTargets(long lScale, long lSamples)
+{
+    fn_vDestroyTarget();
+    if ( lSamples != gs_lSamples )
+    {
+        fn_vDestroyPipelines();
+        gs_lSamples = lSamples;
+    }
+    gs_ulWidth = fn_ulScaled(gs_ulWindowWidth, lScale);
+    gs_ulHeight = fn_ulScaled(gs_ulWindowHeight, lScale);
+    gs_hTarget = fn_hCreateTarget(MTLPixelFormatBGRA8Unorm, gs_ulWidth, gs_ulHeight, 1);
+    gs_hDepth = fn_hCreateTarget(MTLPixelFormatDepth16Unorm, gs_ulWidth, gs_ulHeight, lSamples);
+    if ( lSamples > 1 )
+    {
+        gs_hMulti = fn_hCreateTarget(MTLPixelFormatBGRA8Unorm, gs_ulWidth, gs_ulHeight, lSamples);
+    }
+    if ( gs_hTarget == nil || gs_hDepth == nil || (lSamples > 1 && gs_hMulti == nil) )
+    {
+        fn_vDestroyTarget();
+        SDL_LogError(SDL_LOG_CATEGORY_RENDER, "GliMTL: no memory for a target of %ld %% of the window, %ld samples", lScale, lSamples);
+        return 0;
+    }
+    SDL_Log("GliMTL: target %lux%lu, %ld samples", (unsigned long)gs_ulWidth, (unsigned long)gs_ulHeight, lSamples);
+    return 1;
+}
+
 /*
  ----------------------------------------------------------------------------------------
-  Description : a frame open to be recorded, its target of the window's size; 0 while the
-                window has none
+  Description : a frame open to be recorded, its target as the window's size and the options
+                ask; 0 while the window has no size
  ----------------------------------------------------------------------------------------
  */
 long __cdecl GLI_MTL_fn_bBeginFrame(void)
@@ -380,22 +537,21 @@ long __cdecl GLI_MTL_fn_bBeginFrame(void)
     {
         return 0;
     }
-    if ( gs_hTarget == nil || (NSUInteger)iWidth != gs_ulWidth || (NSUInteger)iHeight != gs_ulHeight )
+    if ( gs_hTarget == nil || (NSUInteger)iWidth != gs_ulWindowWidth || (NSUInteger)iHeight != gs_ulWindowHeight
+         || fn_lGetRenderScale() != gs_lScaleAsked || fn_lGetSamples() != gs_lSamplesAsked )
     {
-        /* the frames in flight keep the old ones until they are drawn */
-        fn_vDestroyTarget();
-        gs_hTarget = fn_hCreateTarget(MTLPixelFormatBGRA8Unorm, (NSUInteger)iWidth, (NSUInteger)iHeight);
-        gs_hDepth = fn_hCreateTarget(MTLPixelFormatDepth16Unorm, (NSUInteger)iWidth, (NSUInteger)iHeight);
-        if ( gs_hTarget == nil || gs_hDepth == nil )
+        gs_ulWindowWidth = (NSUInteger)iWidth;
+        gs_ulWindowHeight = (NSUInteger)iHeight;
+        gs_lScaleAsked = fn_lGetRenderScale();
+        gs_lSamplesAsked = fn_lGetSamples();
+        /* too much for the card's memory: as the original */
+        if ( !fn_bCreateTargets(gs_lScaleAsked, gs_lSamplesAsked) && !fn_bCreateTargets(100, 1) )
         {
-            fn_vDestroyTarget();
             return 0;
         }
-        gs_ulWidth = (NSUInteger)iWidth;
-        gs_ulHeight = (NSUInteger)iHeight;
         GLI_g_hMTLLayer.drawableSize = CGSizeMake(iWidth, iHeight);
-        SDL_Log("GliMTL: target %dx%d", iWidth, iHeight);
     }
+    gs_lFirstSampler = fn_lGetFirstSampler();
     GLI_MTL_fn_vReportHwElements();
     dispatch_semaphore_wait(gs_hFreeFrames, DISPATCH_TIME_FOREVER);
     @autoreleasepool
@@ -434,13 +590,14 @@ static void fn_vOpenRendering(void)
     {
         MTLRenderPassDescriptor *p_stPass = [MTLRenderPassDescriptor renderPassDescriptor];
 
-        p_stPass.colorAttachments[0].texture = gs_hTarget;
+        p_stPass.colorAttachments[0].texture = (gs_hMulti != nil) ? gs_hMulti : gs_hTarget;
+        p_stPass.colorAttachments[0].resolveTexture = (gs_hMulti != nil) ? gs_hTarget : nil;
         p_stPass.colorAttachments[0].loadAction = (gs_lClearWaiting & C_lClearColor) ? MTLLoadActionClear : MTLLoadActionLoad;
-        p_stPass.colorAttachments[0].storeAction = MTLStoreActionStore;
+        p_stPass.colorAttachments[0].storeAction = MTLStoreActionUnknown;       /* fn_vEndRendering says */
         p_stPass.colorAttachments[0].clearColor = gs_stClearColor;
         p_stPass.depthAttachment.texture = gs_hDepth;
         p_stPass.depthAttachment.loadAction = (gs_lClearWaiting & C_lClearDepth) ? MTLLoadActionClear : MTLLoadActionLoad;
-        p_stPass.depthAttachment.storeAction = MTLStoreActionStore;
+        p_stPass.depthAttachment.storeAction = MTLStoreActionUnknown;
         p_stPass.depthAttachment.clearDepth = 0.0;
         gs_hEncoder = [[gs_hCommands renderCommandEncoderWithDescriptor:p_stPass] retain];
     }
@@ -471,7 +628,7 @@ void __cdecl GLI_MTL_fn_vClearBuffers(long bZBuffer, long bColor, unsigned long 
         {
             return;
         }
-        fn_vEndRendering();
+        fn_vEndRendering(0);
         if ( bColor )
         {
             gs_stClearColor = MTLClearColorMake((double)(ulColor & 0xff) / 255.0, (double)((ulColor >> 8) & 0xff) / 255.0,
@@ -485,22 +642,39 @@ void __cdecl GLI_MTL_fn_vClearBuffers(long bZBuffer, long bColor, unsigned long 
     }
 }
 
+/* the target fitted to the drawable: another size than its own, with the linear filter */
+static void fn_vScaleToDrawable(id<MTLTexture> hShown)
+{
+    MTLRenderPassDescriptor *p_stPass = [MTLRenderPassDescriptor renderPassDescriptor];
+    id<MTLRenderCommandEncoder> hEncoder;
+
+    p_stPass.colorAttachments[0].texture = hShown;
+    p_stPass.colorAttachments[0].loadAction = MTLLoadActionDontCare;
+    p_stPass.colorAttachments[0].storeAction = MTLStoreActionStore;
+    hEncoder = [gs_hCommands renderCommandEncoderWithDescriptor:p_stPass];
+    [hEncoder setRenderPipelineState:gs_hScalePipeline];
+    [hEncoder setFragmentTexture:gs_hTarget atIndex:0];
+    [hEncoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    [hEncoder endEncoding];
+}
+
 /* The frame's picture for the regression harness (GLI/Specif/GLI_Drivers.h): the image shown copied
    into a buffer behind the drawing, handed over once the frame is drawn; nil: none is wanted */
 static id<MTLBuffer> fn_hRecordPicture(id<MTLBlitCommandEncoder> hBlit, id<MTLTexture> hShown)
 {
+    NSUInteger ulWidth = hShown.width, ulHeight = hShown.height;
     id<MTLBuffer> hPicture;
 
     if ( GLI_g_p_fn_bPictureWanted == NULL || !GLI_g_p_fn_bPictureWanted() )
     {
         return nil;
     }
-    hPicture = [GLI_g_hMTLDevice newBufferWithLength:gs_ulWidth * gs_ulHeight * 4 options:MTLResourceStorageModeShared];
+    hPicture = [GLI_g_hMTLDevice newBufferWithLength:ulWidth * ulHeight * 4 options:MTLResourceStorageModeShared];
     if ( hPicture != nil )
     {
         [hBlit copyFromTexture:hShown sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0)
-                    sourceSize:MTLSizeMake(gs_ulWidth, gs_ulHeight, 1) toBuffer:hPicture destinationOffset:0
-        destinationBytesPerRow:gs_ulWidth * 4 destinationBytesPerImage:gs_ulWidth * gs_ulHeight * 4];
+                    sourceSize:MTLSizeMake(ulWidth, ulHeight, 1) toBuffer:hPicture destinationOffset:0
+        destinationBytesPerRow:ulWidth * 4 destinationBytesPerImage:ulWidth * ulHeight * 4];
     }
     return hPicture;
 }
@@ -518,21 +692,26 @@ void __cdecl GLI_MTL_fn_vPresentFrame(long bSynchro, long bLowLatency)
         {
             return;
         }
-        if ( gs_lClearWaiting != 0 )
+        if ( gs_lClearWaiting != 0 || (gs_hEncoder == nil && gs_hMulti != nil) )
         {
-            fn_vOpenRendering();        /* nothing drawn: the clear alone */
+            fn_vOpenRendering();        /* nothing drawn: the clear alone; the samples of before resolved */
         }
-        fn_vEndRendering();
+        fn_vEndRendering(1);
 
         if ( GLI_g_hMTLLayer.displaySyncEnabled != (bSynchro != 0) )
         {
             GLI_g_hMTLLayer.displaySyncEnabled = (bSynchro != 0);
         }
-        hBlit = [gs_hCommands blitCommandEncoder];
         hShown = gs_hTarget;
         /* none: the window is not to be seen (it waited a second for one) */
         hDrawable = [GLI_g_hMTLLayer nextDrawable];
-        if ( hDrawable != nil && hDrawable.texture.width == gs_ulWidth && hDrawable.texture.height == gs_ulHeight )
+        if ( hDrawable != nil && (gs_ulWidth != gs_ulWindowWidth || gs_ulHeight != gs_ulWindowHeight) )
+        {
+            fn_vScaleToDrawable(hDrawable.texture);
+            hShown = hDrawable.texture;
+        }
+        hBlit = [gs_hCommands blitCommandEncoder];
+        if ( hDrawable != nil && hShown == gs_hTarget && hDrawable.texture.width == gs_ulWidth && hDrawable.texture.height == gs_ulHeight )
         {
             [hBlit copyFromTexture:gs_hTarget sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0)
                         sourceSize:MTLSizeMake(gs_ulWidth, gs_ulHeight, 1) toTexture:hDrawable.texture
@@ -552,7 +731,7 @@ void __cdecl GLI_MTL_fn_vPresentFrame(long bSynchro, long bLowLatency)
         }
         if ( hPicture != nil )
         {
-            GLI_g_p_fn_vTakePicture((const unsigned char *)hPicture.contents, (long)gs_ulWidth * 4, (long)gs_ulWidth, (long)gs_ulHeight);
+            GLI_g_p_fn_vTakePicture((const unsigned char *)hPicture.contents, (long)hShown.width * 4, (long)hShown.width, (long)hShown.height);
             [hPicture release];
         }
         [gs_hCommands release];
@@ -754,6 +933,7 @@ static id<MTLRenderPipelineState> fn_hGetPipeline(unsigned long ulKey)
             p_stPipeline.vertexDescriptor = p_stVertex;
             p_stPipeline.fragmentFunction = gs_hFragmentShader;
             p_stPipeline.depthAttachmentPixelFormat = MTLPixelFormatDepth16Unorm;
+            p_stPipeline.rasterSampleCount = (NSUInteger)gs_lSamples;
             /* the target's alpha is not shown and keeps its clear value 1 (as a GL default framebuffer
                without alpha reads 1): colour channels only */
             p_stColor.pixelFormat = MTLPixelFormatBGRA8Unorm;
@@ -915,7 +1095,7 @@ static long fn_bApplyStates(unsigned long ulKey, id<MTLBuffer> hVertexBuffer)
     }
     return fn_bBind(ulPipeline, fn_hGetDepthState((long)gs_a_ulRenderState[GLI_D3DRS_ZENABLE], (long)gs_a_ulRenderState[GLI_D3DRS_ZWRITEENABLE],
                                                   gs_a_ulRenderState[GLI_D3DRS_ZFUNC]),
-                    p_stTexture->hTexture, gs_a_hSampler[lAddress], hVertexBuffer, &stPush);
+                    p_stTexture->hTexture, gs_a_hSampler[gs_lFirstSampler + lAddress], hVertexBuffer, &stPush);
 }
 
 void __cdecl GLI_MTL_fn_vDrawPrimitive(DWORD ulType, DWORD ulVertexType, void *p_vVertices, DWORD ulCount, DWORD ulFlags)
@@ -1031,7 +1211,7 @@ void __cdecl GLI_MTL_fn_vFinishRecordedWork(void)
     }
     if ( gs_hCommands != nil )
     {
-        fn_vEndRendering();
+        fn_vEndRendering(0);
         @autoreleasepool
         {
             [gs_hCommands commit];
@@ -1064,7 +1244,7 @@ static long fn_bCopyBitmapRows(const unsigned int *p_ulRows, long lWidth, long l
         return 0;
     }
     memcpy(p_ucData, p_ulRows, ulBytes);
-    fn_vEndRendering();
+    fn_vEndRendering(0);
     @autoreleasepool
     {
         id<MTLBlitCommandEncoder> hBlit = [gs_hCommands blitCommandEncoder];
@@ -1117,7 +1297,7 @@ static void fn_vDrawBitmapQuad(long lLeft, long lTop, long lRight, long lBottom)
     stPush.iAlphaOp = GLI_D3DTOP_SELECTARG1;
     fn_vCloseDraw();
     fn_vOpenRendering();
-    if ( fn_bBind(0, fn_hGetDepthState(0, 0, 0), gs_stBitmap.hTexture, gs_a_hSampler[C_lAddressClampClamp], hBuffer, &stPush) )
+    if ( fn_bBind(0, fn_hGetDepthState(0, 0, 0), gs_stBitmap.hTexture, gs_a_hSampler[gs_lFirstSampler + C_lAddressClampClamp], hBuffer, &stPush) )
     {
         [gs_hEncoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:ulOffset / C_ulVertexSize vertexCount:6];
     }

@@ -26,11 +26,12 @@ foreach(szShader GLI_TLVertex.vert GLI_TLVertex.frag GLI_HwElement.vert)
     VERBATIM)
   list(APPEND R2_MTL_TEXT ${szOut}.metal)
 endforeach()
+list(APPEND R2_MTL_TEXT ${CMAKE_CURRENT_SOURCE_DIR}/shaders/GLI_Scale.metal)
 set(R2_MTL_SHADER_H ${R2_MTL_GEN}/GLI_Shaders.h)
 set(R2_MTL_EMBED ${CMAKE_SOURCE_DIR}/GliGL3vf.dll/shaders/embed.cmake)
 add_custom_command(OUTPUT ${R2_MTL_SHADER_H}
   COMMAND ${CMAKE_COMMAND} "-DOUT=${R2_MTL_SHADER_H}"
-          "-DNAMES=gs_a_cTLVertexShader$<SEMICOLON>gs_a_cTLFragmentShader$<SEMICOLON>gs_a_cHwElementShader"
+          "-DNAMES=gs_a_cTLVertexShader$<SEMICOLON>gs_a_cTLFragmentShader$<SEMICOLON>gs_a_cHwElementShader$<SEMICOLON>gs_a_cScaleShaders"
           "-DFILES=$<JOIN:${R2_MTL_TEXT},$<SEMICOLON>>"
           -P ${R2_MTL_EMBED}
   DEPENDS ${R2_MTL_TEXT} ${R2_MTL_EMBED}
