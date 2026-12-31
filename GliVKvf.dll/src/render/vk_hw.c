@@ -172,6 +172,7 @@ GLI_tdxHandleToHwElement __cdecl GLI_VK_DRV_xLoadElementIndexedTriangles(const G
     struct GLI_tdstHwElement_ *p_stHw;
     VkDeviceSize ulVertexBytes, ulIndexBytes;
     void *p_vVertices, *p_vIndices;
+    float *d_xBuilt;
     long lIndex;
 
     if ( GLI_g_hVKDevice == VK_NULL_HANDLE || p_stElement == NULL || p_stElement->lNbVertices <= 0
@@ -212,7 +213,14 @@ GLI_tdxHandleToHwElement __cdecl GLI_VK_DRV_xLoadElementIndexedTriangles(const G
     p_vVertices = GLI_fn_p_vBufferUpload(gs_a_stChunk[p_stHw->lChunk].hBuffer, p_stHw->ulOffset, ulVertexBytes);
     if ( p_vVertices != NULL )
     {
-        GLI_fn_vHwBuildVertices(p_stElement, (float *)p_vVertices);
+        /* summed up in the processor's own memory: the staging buffer's is written fast but read very slowly */
+        d_xBuilt = (float *)malloc((size_t)ulVertexBytes);
+        GLI_fn_vHwBuildVertices(p_stElement, d_xBuilt != NULL ? d_xBuilt : (float *)p_vVertices);
+        if ( d_xBuilt != NULL )
+        {
+            memcpy(p_vVertices, d_xBuilt, (size_t)ulVertexBytes);
+            free(d_xBuilt);
+        }
     }
     p_vIndices = GLI_fn_p_vBufferUpload(gs_a_stChunk[p_stHw->lChunk].hBuffer, p_stHw->ulIndexOffset, ulIndexBytes);
     if ( p_vVertices == NULL || p_vIndices == NULL )

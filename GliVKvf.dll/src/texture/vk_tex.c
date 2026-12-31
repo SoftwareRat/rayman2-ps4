@@ -378,6 +378,27 @@ static void GLI_fn_vMeanOfTexture(GLI_tdstVKTexture *_p_stTexture, const unsigne
     }
 }
 
+/* A level's texels into the staging buffer, with the heights if there are any. Those are put into the texels read
+   back, so in the processor's own memory: the staging buffer's is written fast but read very slowly */
+static void fn_vFillLevel(unsigned int *p_ulTexels, const unsigned int *p_ulSource, const float *d_xRelief, long lWidth, long lHeight,
+                          const tdstPixelFormat *p_stFormat, unsigned char *p_ucTexture)
+{
+    size_t ulBytes = (size_t)(lWidth * lHeight) * 4;
+    unsigned int *d_ulOwn = d_xRelief != NULL ? (unsigned int *)malloc(ulBytes) : NULL;
+    unsigned int *p_ulTo = d_ulOwn != NULL ? d_ulOwn : p_ulTexels;
+
+    GLI_fn_vConvertTextureLevel(p_ulSource, p_ulTo, lWidth, lHeight, p_stFormat, p_ucTexture);
+    if ( d_xRelief != NULL )
+    {
+        GLI_fn_vStoreVKRelief(p_ulTo, d_xRelief, lWidth, lHeight);
+    }
+    if ( d_ulOwn != NULL )
+    {
+        memcpy(p_ulTexels, d_ulOwn, ulBytes);
+        free(d_ulOwn);
+    }
+}
+
 /*
  ----------------------------------------------------------------------------------------
   Description : every texture the engine has read, into an image (Direct3D 6: a surface
@@ -455,16 +476,11 @@ GLI_VK_DRV_vDownLoadTextures(long bRestore, long lTextureMode, int bReloading)
         p_stVKTexture->bMipMaps = lLevels != 0;
 
         p_ulTexels = (unsigned int *)GLI_fn_p_vTextureUploadLevel(p_stVKTexture, 0, lWidth, lHeight);
-        if ( p_ulTexels != NULL )
-        {
-            GLI_fn_vConvertTextureLevel(*(unsigned int **)(p_ucTexture + C_lTexBitmap), p_ulTexels, lWidth,
-                                        lHeight, &stFormat, p_ucTexture);
-        }
         d_xRelief = GLI_fn_d_xMakeVKRelief((const struct GLI_tdstTexture_ *)p_ucTexture, *(const unsigned char **)(p_ucTexture + C_lTexBitmap), lWidth, lHeight,
                                            p_stVKTexture->bColorKey ? p_ucTexture + C_lTexChromaKey : NULL, &p_stVKTexture->stRelief);
-        if ( d_xRelief != NULL && p_ulTexels != NULL )
+        if ( p_ulTexels != NULL )
         {
-            GLI_fn_vStoreVKRelief(p_ulTexels, d_xRelief, lWidth, lHeight);
+            fn_vFillLevel(p_ulTexels, *(const unsigned int **)(p_ucTexture + C_lTexBitmap), d_xRelief, lWidth, lHeight, &stFormat, p_ucTexture);
         }
         GLI_fn_vMeanOfTexture(p_stVKTexture, *(const unsigned char **)(p_ucTexture + C_lTexBitmap), lWidth * lHeight,
                               p_stVKTexture->bColorKey ? p_ucTexture + C_lTexChromaKey : NULL);
@@ -505,12 +521,7 @@ GLI_VK_DRV_vDownLoadTextures(long bRestore, long lTextureMode, int bReloading)
             p_ulTexels = (unsigned int *)GLI_fn_p_vTextureUploadLevel(p_stVKTexture, lLevel, lWidth, lHeight);
             if ( p_ulTexels != NULL )
             {
-                GLI_fn_vConvertTextureLevel((const unsigned int *)GLI_gs_p_ConvertBufferMipMapping, p_ulTexels,
-                                            lWidth, lHeight, &stFormat, p_ucTexture);
-                if ( d_xRelief != NULL )
-                {
-                    GLI_fn_vStoreVKRelief(p_ulTexels, d_xRelief, lWidth, lHeight);
-                }
+                fn_vFillLevel(p_ulTexels, (const unsigned int *)GLI_gs_p_ConvertBufferMipMapping, d_xRelief, lWidth, lHeight, &stFormat, p_ucTexture);
             }
         }
         GLI_fn_vEndTextureUpload(p_stVKTexture, lLevels + 1);

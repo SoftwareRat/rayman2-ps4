@@ -12,6 +12,7 @@ not listed here.
   Built with the Vulkan renderer it also has Modern graphics, through MoltenVK (unbelievableflavour, #20; checked on Apple silicon).
 - **Vulkan: clean edges with a render scale over 100 %**: the picture no longer has a line of the background's colour along its
   left and top edge, on Intel graphics also along the right and bottom one (BUGS 64).
+- **Vulkan: levels load a little faster**: their objects and the textures with surface depth no longer pass through slow memory.
 - **Fixed: a possible crash with very many see-through triangles** on the screen in the original renderer (BUGS 65; found and fixed by
   unbelievableflavour, #22).
 - **New: start straight in a level** (for developers): with `R2_START_LEVEL=Learn_10` in the environment the game goes there from the
