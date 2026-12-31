@@ -53,6 +53,7 @@ struct GLM_tdstGlow
 const vec2  C_v_GlowTile = vec2(48.0, 27.0);
 const vec2  C_v_GlowTiles = vec2(6.0, 4.0);
 const float C_xGlowStep = 0.31429;
+const float C_xBlue = 1.0;      /* how much of a blue light a surface without blue throws back */
 
 /* an actor's shadow, in camera space (GLM_tdstShadow): the push constants of GLM_Shade */
 struct GLM_tdstShadow
@@ -93,9 +94,12 @@ layout(set = 0, binding = 0, std430) readonly buffer GLM_tdstFrame
     vec4  a16_v_WaveSine[16];
     vec4  v_Up;             /* the world's up, in camera space */
     vec4  v_Target;         /* the target's pixels: xy: to one of v_Screen's, zw: where the first is */
-    vec4  a10_v_Unused[10];         /* the lights begin at a multiple of 256 */
-    GLM_tdstLight a_stUnusedLight[1024];    /* the fragment shader reads these two as uniforms */
-    uint  a_ulUnusedList[8192];
+    vec4  v_GrassWind;      /* GLM_Grass.vert's: x: the time, 0 to 2 pi in GLM_C_ulWindTurn, y: the clumps' share, zw: where they thin out and end */
+    vec4  v_GrassFeet;      /* the played actor's, in the world; w: 1: there is one */
+    GLM_tdstShadow stGrassShadow;   /* its strongest one */
+    vec4  v_Unused;         /* the lights begin at a multiple of 256 */
+    GLM_tdstLight a_stLight[1024];  /* the fragment shader reads these two as uniforms */
+    uint  a_ulObjectLight[8192];
     GLM_tdstGlow a_stGlow[32];
     GLM_tdstDraw a_stDraw[];
 } f;

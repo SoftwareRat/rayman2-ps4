@@ -86,7 +86,8 @@ typedef struct GLM_tdstView_
     float a64_xWaveSine[64];
     float a4_xUp[4];
     float a4_xTarget[4];
-    float a40_xUnused[40];      /* the lights begin at 512: a uniform buffer's offset */
+    GLM_tdstGrassView stGrass;
+    float a4_xUnused[4];        /* the lights begin at 512: a uniform buffer's offset */
 } GLM_tdstView;
 
 /* a light of the scene, in camera space; its colour is 0 in the channels it does not light */
@@ -186,6 +187,8 @@ static VkDeviceSize          GLM_gs_ulCornerOffset;         /* the blended trian
 static VkDeviceSize          GLM_gs_ulColorOffset;          /* the start colours in a frame's buffer */
 static long                  GLM_gs_bFailed = 0;            /* said once, no scene from then on */
 static GLM_tdstDrawCall      GLM_gs_a_stCall[C_lMaxDraws];
+static long                  GLM_gs_lNbDraws = 0;          /* the frame's records */
+static long                  GLM_gs_lNbListed = 0;         /* in the objects' lists of lights */
 static long                  GLM_gs_lNbCalls, GLM_gs_lNbEarly;      /* the early ones are drawn before the sky */
 static GLM_tdstBlended       GLM_gs_a_stBlended[C_lMaxBlended];
 static uint64_t              GLM_gs_a_ulBlendedKey[C_lMaxBlended];   /* sorted: the depth's step, then the last one sent first */
@@ -222,6 +225,7 @@ void GLM_fn_vCloseScene(void)
     GLM_fn_vCloseMotion();
     GLM_fn_vCloseSteady();
     GLM_fn_vForgetBounce();
+    GLM_fn_vCloseGrass();
     GLM_fn_vClosePasses();
     GLM_fn_vDropPipelines();
     for ( i = 0 ; i < C_lVKNbFrames ; i++ )
@@ -1470,6 +1474,7 @@ static long GLM_fn_lCollect(GLM_tdstFrame *_p_stData, const SCT_tdstScene *_p_st
             if ( lNbDraws == C_lMaxDraws - 1 )
             {
                 GLM_fn_vSayFull();
+                GLM_gs_lNbDraws = C_lMaxDraws;
                 return lNbCalls;
             }
             if ( !bPrepared )
@@ -1487,7 +1492,7 @@ static long GLM_fn_lCollect(GLM_tdstFrame *_p_stData, const SCT_tdstScene *_p_st
                 stDraw.ulNbLights = (uint32_t)GLM_fn_lListLights(&stAmbient, _p_stData, lNbLights, _p_stScene, p_stObject, &stCamera, a4_xSphere);
                 lNbLights += (long)stDraw.ulNbLights;
                 GLM_fn_vBounceOn(stDraw.a12_xBounce, _p_stScene, p_stObject, &stCamera);
-                if ( GLM_fn_bGlowsOn(a4_xSphere) )
+                if ( GLM_fn_ulGlowsOn(a4_xSphere) != 0 )
                 {
                     ulObjectFlags |= C_ulGlow;
                 }
@@ -1605,7 +1610,77 @@ static long GLM_fn_lCollect(GLM_tdstFrame *_p_stData, const SCT_tdstScene *_p_st
         }
     }
     GLM_fn_lAddSprites(_p_stData, _p_stScene, _p_stView, _p_stVpt, lSprite, -1, &lNbDraws);
+    GLM_gs_lNbDraws = lNbDraws;
+    GLM_gs_lNbListed = lNbLights;
     return lNbCalls;
+}
+
+/* the chosen cells' lights, as the ground has them: scenery gets the moving ones only (SctScene.c) */
+static void GLM_fn_vLightCells(GLM_tdstFrame *_p_stData, const SCT_tdstScene *_p_stScene, const SCT_tdstSceneObject *_p_stMoving, const GLI_tdstHwMatrix *_p_stCamera)
+{
+    const float *a4_xSphere;
+    GEO_tdstColor stAmbient;
+    long i, lNb;
+
+    for ( i = 0 ; (a4_xSphere = GLM_fn_p_xGetGrassSphere(i)) != NULL ; i++ )
+    {
+        lNb = GLM_fn_lListLights(&stAmbient, _p_stData, GLM_gs_lNbListed, _p_stScene, _p_stMoving, _p_stCamera, a4_xSphere);
+        GLM_fn_vLightGrass(i, lNb != 0 ? (uint32_t)(GLM_gs_lNbListed << 16 | lNb) : 0, GLM_fn_ulGlowsOn(a4_xSphere));
+        GLM_gs_lNbListed += lNb;
+    }
+}
+
+/* the grass of the scene's sectors, each with a record of its own: world to camera, and the sector's fog */
+static void GLM_fn_vAddGrass(GLM_tdstFrame *_p_stData, const SCT_tdstScene *_p_stScene, const GLM_tdstView *_p_stView,
+                             const struct GLD_tdstViewportAttributes_ *_p_stVpt)
+{
+    GLM_tdstDraw *d_stOut = (GLM_tdstDraw *)(_p_stData->p_ucMapped + C_ulDrawOffset);
+    GLM_tdstGrassView stGrass;
+    GLI_tdstHwMatrix stCamera;
+    SCT_tdstSceneObject stMoving;
+    GEO_tdstColor stAmbient;
+    GLM_tdstDraw stDraw;
+    float a4_a3_xPlane[4][3];
+    const float *a12_xBox;
+    static const float s_a4_xEverywhere[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    uint32_t ulFirst = (uint32_t)GLM_gs_lNbDraws;
+    long lSector, i;
+
+    if ( !GLM_fn_bStartGrass(&stGrass, _p_stScene) )
+    {
+        return;
+    }
+    memcpy(_p_stData->p_ucMapped + offsetof(GLM_tdstView, stGrass), &stGrass, sizeof(stGrass));
+    GLM_fn_vMakePlanes(a4_a3_xPlane, _p_stView, _p_stVpt);
+    GLI_fn_vHwMatrixOfPosition(&stCamera, (POS_tdstCompletePosition *)&_p_stScene->stCamera);
+    memset(&stDraw, 0, sizeof(stDraw));
+    /* what stands in the grass: records of their matrices, or of their feet in place of the texture's */
+    for ( i = 0 ; GLM_gs_lNbDraws < C_lMaxDraws && (a12_xBox = GLM_fn_p_xGetGrassThing(i, ulFirst)) != NULL ; i++ )
+    {
+        memcpy(stDraw.a12_xCamera, a12_xBox, sizeof(stDraw.a12_xCamera));
+        memcpy(stDraw.a4_xUV, a12_xBox + 12, sizeof(stDraw.a4_xUV));
+        memcpy(&d_stOut[GLM_gs_lNbDraws++], &stDraw, sizeof(stDraw));
+    }
+    for ( i = 0 ; i < 12 ; i++ )
+    {
+        stDraw.a12_xCamera[i] = stCamera.a16_xValue[4 * (i % 4) + i / 4];
+    }
+    /* what comes from everywhere is the same for all cells */
+    memset(&stMoving, 0, sizeof(stMoving));
+    stMoving.lNbLights = _p_stScene->lNbMovingLights;
+    GLM_fn_lListLights(&stAmbient, _p_stData, GLM_gs_lNbListed, _p_stScene, &stMoving, &stCamera, s_a4_xEverywhere);
+    stDraw.a4_xColorsAdd[0] = stAmbient.xR;
+    stDraw.a4_xColorsAdd[1] = stAmbient.xG;
+    stDraw.a4_xColorsAdd[2] = stAmbient.xB;
+    for ( lSector = 0 ; lSector < _p_stScene->lNbSectors && GLM_gs_lNbDraws < C_lMaxDraws ; lSector++ )
+    {
+        const SCT_tdstSceneSector *p_stSector = &_p_stScene->d_stSector[lSector];
+
+        stDraw.ulFlags = p_stSector->bFog ? GLM_fn_ulMakeFog(&stDraw, &p_stSector->stFog) : 0;
+        GLM_fn_vChooseGrass(p_stSector->hSprObj, stDraw.a12_xCamera, (const float (*)[3])a4_a3_xPlane, (uint32_t)GLM_gs_lNbDraws);
+        memcpy(&d_stOut[GLM_gs_lNbDraws++], &stDraw, sizeof(stDraw));
+    }
+    GLM_fn_vLightCells(_p_stData, _p_stScene, &stMoving, &stCamera);
 }
 
 /* front to back, those with holes after the others (the depth is not known before their shader), those
@@ -1942,6 +2017,7 @@ static void GLM_fn_vRecordPartOfScene(const GLI_tdstVKHandOver *_p_stFrame, long
     {
         GLM_fn_vRecordCalls(hCommands, 0, GLM_gs_lNbEarly);
         GLM_fn_vRecordShade(_p_stFrame);
+        GLM_fn_vRecordGrass(hCommands, GLM_gs_hLayout);
         GLM_fn_vRecordSky(hCommands, p_stData, SCT_fn_p_stGetScene());
         GLM_fn_vRecordCalls(hCommands, GLM_gs_lNbEarly, GLM_gs_lNbCalls);
     }
@@ -2121,6 +2197,7 @@ long GLM_fn_bMakeScene(const GLI_tdstVKHandOver *_p_stFrame)
     {
         GLM_fn_vWriteShadowMap();
     }
+    GLM_fn_vMakeGrass(GLM_gs_hLayout, C_eSceneColorFormat, C_eSceneDepthFormat, _p_stFrame->eSamples);
     return 1;
 }
 
@@ -2164,6 +2241,7 @@ long GLM_fn_bDrawScene(const GLI_tdstVKHandOver *_p_stFrame, struct GLD_tdstView
     SDL_qsort(GLM_gs_a_stCall, (size_t)GLM_gs_lNbCalls, sizeof(GLM_gs_a_stCall[0]), GLM_fn_iCompareCalls);
     if ( p_stScene != NULL )
     {
+        GLM_fn_vAddGrass(p_stData, p_stScene, &stView, _p_stVpt);
         GLM_fn_vWriteBlended(p_stData);
     }
     else

@@ -328,7 +328,10 @@ static long GLI_fn_lSurfaceOfTexture(const struct GLI_tdstTexture_ *_p_stTexture
         { "eau_vapeur", C_lVKSurfaceOther }, { "eau_bouillon", C_lVKSurfaceOther },
         { "eau_eau_", C_lVKSurfaceWater }, { "eau_", C_lVKSurfaceWet }, { "eau1_", C_lVKSurfaceWater }, { "eau2_", C_lVKSurfaceWater },
         { "cine_eau2", C_lVKSurfaceWater }, { "foret_eau_", C_lVKSurfaceWater }, { "marais_eau", C_lVKSurfaceWater }, { "morbie_pass", C_lVKSurfaceWet },
-        { "beach_roche_ss", C_lVKSurfaceWet }, { "fond02", C_lVKSurfaceWet }
+        { "beach_roche_ss", C_lVKSurfaceWet }, { "fond02", C_lVKSurfaceWet },
+        { "foret_sol0_t", C_lVKSurfaceGrass }, { "sol_mous_", C_lVKSurfaceMoss }, { "cime_sol_feuill01", C_lVKSurfaceAutumn },
+        { "foret_bigtree", C_lVKSurfaceBark }, { "foret_tronc", C_lVKSurfaceBark },
+        { "foret_rive", C_lVKSurfaceBank }
     };
     const char *szName = _p_stTexture->szFileName, *szAt;
     size_t i;
@@ -459,6 +462,15 @@ GLI_VK_DRV_vDownLoadTextures(long bRestore, long lTextureMode, int bReloading)
         GLI_fn_vMeanOfTexture(p_stVKTexture, *(const unsigned char **)(p_ucTexture + C_lTexBitmap), lWidth * lHeight,
                               p_stVKTexture->bColorKey ? p_ucTexture + C_lTexChromaKey : NULL);
         p_stVKTexture->lSurface = GLI_fn_lSurfaceOfTexture((const struct GLI_tdstTexture_ *)p_ucTexture);
+        if ( M_bVKSurfaceGrows(p_stVKTexture->lSurface) )
+        {
+            /* the engine's buffer holds the next texture soon */
+            p_stVKTexture->d_ucTexels = (unsigned char *)malloc((size_t)(lWidth * lHeight) * 4);
+            if ( p_stVKTexture->d_ucTexels != NULL )
+            {
+                memcpy(p_stVKTexture->d_ucTexels, *(const unsigned char **)(p_ucTexture + C_lTexBitmap), (size_t)(lWidth * lHeight) * 4);
+            }
+        }
 
         /* mip levels: the engine halves its conversion buffer in place, level by level */
         for ( lLevel = 1 ; lLevel <= lLevels ; lLevel++ )
@@ -531,6 +543,7 @@ void __cdecl GLI_VK_DRV_vUnLoadTextures(void)
             {
                 GLI_fn_vDestroyTextureImage(p_stVKTexture);
             }
+            free(p_stVKTexture->d_ucTexels);
             free(p_stVKTexture);
             *(GLI_tdstVKTexture **)(p_ucTexture + C_lTexSpecParam) = NULL;
             M_TexI(p_ucTexture, C_lTexAvailable) = 0;

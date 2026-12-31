@@ -5,6 +5,7 @@ set(R2_GLM_SOURCES
   src/GLM_bloom.c
   src/GLM_bounce.c
   src/GLM_glow.c
+  src/GLM_grass.c
   src/GLM_motion.c
   src/GLM_pass.c
   src/GLM_scene.c
@@ -15,7 +16,7 @@ set(R2_GLM_GEN ${CMAKE_CURRENT_BINARY_DIR}/gen/GliModern)
 set(R2_GLM_SPV)
 foreach(szShader GLM_Scene.vert GLM_Scene.frag GLM_Image.vert GLM_Image.frag GLM_Shadow.vert GLM_Shadow.frag GLM_Shade.vert GLM_Shade.frag GLM_Glow.frag GLM_Tone.frag GLM_Bloom.frag GLM_Show.frag
     GLM_Still.frag GLM_Moved.vert GLM_Moved.frag GLM_Steady.frag
-    GLM_Restless.vert GLM_Restless.frag GLM_Enlarge.frag)
+    GLM_Restless.vert GLM_Restless.frag GLM_Enlarge.frag GLM_Grass.vert GLM_Grass.frag)
   set(szSpv ${R2_GLM_GEN}/${szShader}.spv)
   add_custom_command(OUTPUT ${szSpv}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${R2_GLM_GEN}
@@ -31,8 +32,9 @@ list(GET R2_GLM_SPV 2 3 9 10 11 15 18 szImageSpv)
 list(GET R2_GLM_SPV 4 5 6 7 szShadowSpv)
 list(GET R2_GLM_SPV 2 8 szGlowSpv)
 list(GET R2_GLM_SPV 2 12 13 14 16 17 szMotionSpv)
+list(GET R2_GLM_SPV 19 20 szGrassSpv)
 set(R2_GLM_SHADER_H ${R2_GLM_GEN}/GLM_Shaders.h ${R2_GLM_GEN}/GLM_PassShaders.h ${R2_GLM_GEN}/GLM_ShadowShader.h
-  ${R2_GLM_GEN}/GLM_GlowShader.h ${R2_GLM_GEN}/GLM_MotionShader.h)
+  ${R2_GLM_GEN}/GLM_GlowShader.h ${R2_GLM_GEN}/GLM_MotionShader.h ${R2_GLM_GEN}/GLM_GrassShader.h)
 add_custom_command(OUTPUT ${R2_GLM_SHADER_H}
   COMMAND ${CMAKE_COMMAND} "-DOUT=${R2_GLM_GEN}/GLM_Shaders.h"
           "-DNAMES=GLM_gs_a_ulSceneVertex$<SEMICOLON>GLM_gs_a_ulSceneFragment"
@@ -47,6 +49,7 @@ add_custom_command(OUTPUT ${R2_GLM_SHADER_H}
   COMMAND ${CMAKE_COMMAND} "-DOUT=${R2_GLM_GEN}/GLM_GlowShader.h" "-DNAMES=GLM_gs_a_ulGlowVertex;GLM_gs_a_ulGlowFragment" "-DFILES=${szGlowSpv}" -P ${R2_GLM_EMBED}
   COMMAND ${CMAKE_COMMAND} "-DOUT=${R2_GLM_GEN}/GLM_MotionShader.h" "-DNAMES=GLM_gs_a_ulStillVertex;GLM_gs_a_ulStillFragment;GLM_gs_a_ulMovedVertex;GLM_gs_a_ulMovedFragment;GLM_gs_a_ulRestlessVertex;GLM_gs_a_ulRestlessFragment"
           "-DFILES=${szMotionSpv}" -P ${R2_GLM_EMBED}
+  COMMAND ${CMAKE_COMMAND} "-DOUT=${R2_GLM_GEN}/GLM_GrassShader.h" "-DNAMES=GLM_gs_a_ulGrassVertex;GLM_gs_a_ulGrassFragment" "-DFILES=${szGrassSpv}" -P ${R2_GLM_EMBED}
   DEPENDS ${R2_GLM_SPV} ${R2_GLM_EMBED}
   COMMENT "GliModern: shaders"
   VERBATIM)
