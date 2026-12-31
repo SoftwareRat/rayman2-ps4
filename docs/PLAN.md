@@ -182,7 +182,7 @@ comes first and clears the target itself: ending a pass and going on with it cos
   the shadow's direction is right.
 - A light that glows blue is thrown back by wood, earth and leaves too (`C_xBlue` in `GLM_Scene.frag`, 31.12.2026): their textures have next to no blue, so the blue
   sparks of a teleporter, though strong, lit nothing. What a texture lacks to its strongest channel is added by how much the light is blue; other colours
-  stay as they are. White mixed into the light instead made the ground orange.
+  stay as they are. White mixed into the light instead made the ground orange. With the stronger glows 0.2 ms more on an MX130 (Seat_11, Bast_22).
 - Glows (`GLM_glow.c`; `R2_GLOW` 0: none, 2: the sprites only): each sprite whose picture is added to what is behind it gives light, its texture's mean colour (taken at
   the upload) times its area. Sparks come in hundreds, so their power is gathered on a grid of 5 units fixed in the world, by shares that
   change evenly as they move. Joining near sprites into one light instead jumped by up to 37 % from frame to frame, now 5. At most 32 are left,

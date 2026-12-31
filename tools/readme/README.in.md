@@ -28,6 +28,17 @@ compared against a baseline).
 
 Details: [CHANGELOG.md](CHANGELOG.md). Next: [docs/ROADMAP.md](docs/ROADMAP.md).
 
+## Original and Modern graphics
+
+The original look is the default. Modern, a second renderer for 64-bit with Vulkan (Port Options,
+Modern graphics), adds light from what glows, soft shadows and shining metal. It is not in a release
+yet; until then [build it](BUILDING.md). Left Original, right Modern:
+
+| | |
+|---|---|
+| ![A laser beam lights the tunnel around it](docs/images/modern_laser.jpg) | ![Red beams light the wall and the floor](docs/images/modern_beams.jpg) |
+| ![A lamp shines back from the robot's metal](docs/images/modern_metal.jpg) | ![Soft shadows on the ground](docs/images/modern_shadows.jpg) |
+
 ## Install
 
 Latest release: **[v{{version}}](https://github.com/Torisutan/rayman2-pc-sdl/releases/tag/v{{version}})**
