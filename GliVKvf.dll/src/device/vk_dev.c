@@ -586,7 +586,7 @@ long __cdecl GLI_fn_lFindVKMemoryType(unsigned long ulTypeBits, VkMemoryProperty
     return -1;
 }
 
-/* a buffer in host-visible coherent memory, mapped for its whole life */
+/* a buffer in host-visible coherent memory, mapped for its whole life; p_p_vMapped NULL: in the card's own, filled with GLI_fn_p_vBufferUpload */
 long __cdecl GLI_fn_bCreateVKBuffer(VkDeviceSize ulSize, VkBufferUsageFlags ulUsage, VkBuffer *p_hBuffer,
                                     VkDeviceMemory *p_hMemory, void **p_p_vMapped)
 {
@@ -598,7 +598,10 @@ long __cdecl GLI_fn_bCreateVKBuffer(VkDeviceSize ulSize, VkBufferUsageFlags ulUs
 
     *p_hBuffer = VK_NULL_HANDLE;
     *p_hMemory = VK_NULL_HANDLE;
-    *p_p_vMapped = NULL;
+    if ( p_p_vMapped != NULL )
+    {
+        *p_p_vMapped = NULL;
+    }
     memset(&stInfo, 0, sizeof(stInfo));
     stInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     stInfo.size = ulSize;
@@ -610,8 +613,8 @@ long __cdecl GLI_fn_bCreateVKBuffer(VkDeviceSize ulSize, VkBufferUsageFlags ulUs
         return 0;
     }
     M_VK(GetBufferMemoryRequirements)(GLI_g_hVKDevice, *p_hBuffer, &stNeeds);
-    lType = GLI_fn_lFindVKMemoryType(stNeeds.memoryTypeBits,
-                                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    lType = GLI_fn_lFindVKMemoryType(stNeeds.memoryTypeBits, p_p_vMapped == NULL ? VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT
+                                     : VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     memset(&stAlloc, 0, sizeof(stAlloc));
     stAlloc.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
     stAlloc.allocationSize = stNeeds.size;
@@ -632,7 +635,7 @@ long __cdecl GLI_fn_bCreateVKBuffer(VkDeviceSize ulSize, VkBufferUsageFlags ulUs
         return 0;
     }
     M_VK(BindBufferMemory)(GLI_g_hVKDevice, *p_hBuffer, *p_hMemory, 0);
-    if ( M_VK(MapMemory)(GLI_g_hVKDevice, *p_hMemory, 0, VK_WHOLE_SIZE, 0, p_p_vMapped) != VK_SUCCESS )
+    if ( p_p_vMapped != NULL && M_VK(MapMemory)(GLI_g_hVKDevice, *p_hMemory, 0, VK_WHOLE_SIZE, 0, p_p_vMapped) != VK_SUCCESS )
     {
         M_VK(DestroyBuffer)(GLI_g_hVKDevice, *p_hBuffer, NULL);
         M_VK(FreeMemory)(GLI_g_hVKDevice, *p_hMemory, NULL);

@@ -35,11 +35,11 @@ layout(location = 4) flat out float v_Dark;     /* how much of the light that sh
 #define C_xDeep         0.03        /* it starts so far under the ground: its foot is not seen */
 #define C_xLedge        0.8         /* as GLM_grass.c */
 #define C_xSteepest     4.0
+#define C_xClumpReach   2.0         /* no part of a clump is farther from its middle, leaning over a ledge too */
 #define C_xReach        0.85        /* who walks through the grass pushes it aside up to here */
 
-/* where on a blade its corners are: which side, how high */
-const vec2 a9_v_Corner[9] = vec2[9]( vec2(-0.35, 0.0), vec2(0.35, 0.0), vec2(-1.0, 0.4), vec2(-1.0, 0.4), vec2(0.35, 0.0), vec2(1.0, 0.4),
-                                     vec2(-1.0, 0.4), vec2(1.0, 0.4), vec2(0.0, 1.0) );
+/* where on a blade its corners are: which side, how high. Its three triangles share the five (GLM_grass.c GLM_fn_vWriteBladeIndices) */
+const vec2 a5_v_Corner[5] = vec2[5]( vec2(-0.35, 0.0), vec2(0.35, 0.0), vec2(-1.0, 0.4), vec2(1.0, 0.4), vec2(0.0, 1.0) );
 const vec2 a3_v_Simple[3] = vec2[3]( vec2(-1.0, 0.0), vec2(1.0, 0.0), vec2(0.0, 1.0) );
 
 float GLM_fn_xRandom(inout uint ulState)
@@ -102,17 +102,31 @@ vec3 GLM_fn_vLit(vec3 p, vec3 n, vec3 stAmbient, out vec3 stBlue)
 void main()
 {
     GLM_tdstDraw d = f.a_stDraw[w.ulDraw];
-    uint  ulCorners = w.bSimple != 0u ? 3u : 9u;
+    uint  ulCorners = w.bSimple != 0u ? 3u : 5u;
     uint  ulBlade = uint(gl_VertexIndex) / ulCorners, ulCorner = uint(gl_VertexIndex) % ulCorners;
-    vec2  stCorner = w.bSimple != 0u ? a3_v_Simple[ulCorner] : a9_v_Corner[ulCorner];
+    vec2  stCorner = w.bSimple != 0u ? a3_v_Simple[ulCorner] : a5_v_Corner[ulCorner];
     vec3  stRoot = a_Position.xyz, stNormal = normalize(a_Normal.xyz);
     uint  ulClump = a_Seed, ulState = a_Seed + ulBlade * 7919u;
-    float xDistance = length(GLM_fn_vToCamera(d, vec4(stRoot, 1.0)));
+    vec3  stMiddle = GLM_fn_vToCamera(d, vec4(stRoot, 1.0));
+    float xDistance = length(stMiddle);
 
     /* what is left at this distance (GLM_grass.c GLM_fn_xShareAt): a clump shrinks into the ground before it goes */
     float xNear = clamp((f.v_GrassWind.w - xDistance) / (f.v_GrassWind.w - f.v_GrassWind.z), 0.0, 1.0);
     float xShare = 1.1 * f.v_GrassWind.y * xNear * xNear;
     float xGrown = smoothstep(0.0, 1.0, clamp((xShare - a_Position.w) / (0.1 * f.v_GrassWind.y + 0.02), 0.0, 1.0));
+
+    /* nothing of a clump that has gone, is behind the camera or beside the picture is seen: no light, no wind for it */
+    vec4  stMidScreen = GLM_fn_vToScreen(stMiddle, 0.0);
+    vec2  stReach = C_xClumpReach * (2.0 * abs(f.v_Projection.xy) / f.v_Screen.xy + abs(2.0 * f.v_Projection.zw / f.v_Screen.xy - 1.0) + 1.0);
+
+    if ( xGrown <= 0.0 || stMiddle.z < -C_xClumpReach || any(greaterThan(abs(stMidScreen.xy), max(stMiddle.z, 0.0) + stReach)) )
+    {
+        gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
+        v_Color = vec3(0.0);
+        v_Fog = v_Dark = 0.0;
+        v_FogColor = v_Tile = vec4(0.0);
+        return;
+    }
 
     GLM_fn_xRandom(ulState);
     float xTurn = GLM_fn_xRandom(ulState) * 6.2832, xOut = sqrt(GLM_fn_xRandom(ulState)), xOwn = GLM_fn_xRandom(ulState), xTone = GLM_fn_xRandom(ulState);

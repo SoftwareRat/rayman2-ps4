@@ -30,6 +30,7 @@
 #define C_lMaxClumps    1500000     /* 48 MB */
 #define C_lMoreClumps   100000      /* made room for at once */
 #define C_lMaxPerFace   60000
+#define C_lUploadClumps 32768       /* sent at once: 1 MB */
 #define C_xUpCosine     0.72f       /* flatter ground than this has grass */
 #define C_xSideCosine   0.85f       /* what turns away from the ground by more than this is the side of a thing, not a path */
 #define C_xCell         6.0f        /* the clumps' */
@@ -195,6 +196,7 @@ static long               GLM_gs_lNbClumps = 0;
 static long               GLM_gs_bStrewn = 0;          /* done for this level */
 static VkBuffer           GLM_gs_hGrassBuffer = VK_NULL_HANDLE;
 static VkDeviceMemory     GLM_gs_hGrassMemory = VK_NULL_HANDLE;
+static VkDeviceSize       GLM_gs_ulBladeIndices = 0;      /* where in it the blades' indices are, after the clumps */
 static VkPipeline         GLM_gs_hGrassPipeline = VK_NULL_HANDLE;
 static VkSampleCountFlagBits GLM_gs_eGrassSamples;
 
@@ -1634,11 +1636,57 @@ static long GLM_fn_bMakeGrassPipeline(VkPipelineLayout _hLayout, VkFormat _eColo
     return bMade;
 }
 
+/* a near blade's three triangles, for each blade of a clump: the corners they share are worked out once */
+static void GLM_fn_vWriteBladeIndices(uint16_t *_p_uwOut)
+{
+    static const uint16_t s_a9_uwCorner[9] = { 0, 1, 2, 2, 1, 3, 2, 3, 4 };
+    long i, k;
+
+    for ( i = 0 ; i < C_lNbBlades ; i++ )
+    {
+        for ( k = 0 ; k < 9 ; k++ )
+        {
+            *_p_uwOut++ = (uint16_t)(5 * i + s_a9_uwCorner[k]);
+        }
+    }
+}
+
+/* the clumps and the indices into the card's own memory: each frame reads them */
+static long GLM_fn_bSendGrass(void)
+{
+    VkDeviceSize ulClumps = (VkDeviceSize)GLM_gs_lNbClumps * sizeof(GLM_tdstClump), ulAt, ulPart;
+    void *p_vTo;
+
+    if ( !GLI_fn_bCreateVKBuffer(ulClumps + C_lNbBlades * 9 * sizeof(uint16_t), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                                 &GLM_gs_hGrassBuffer, &GLM_gs_hGrassMemory, NULL) )
+    {
+        return 0;
+    }
+    for ( ulAt = 0 ; ulAt < ulClumps ; ulAt += ulPart )
+    {
+        ulPart = SDL_min(ulClumps - ulAt, (VkDeviceSize)C_lUploadClumps * sizeof(GLM_tdstClump));
+        p_vTo = GLI_fn_p_vBufferUpload(GLM_gs_hGrassBuffer, ulAt, ulPart);
+        if ( p_vTo == NULL )
+        {
+            return 0;
+        }
+        memcpy(p_vTo, (const char *)GLM_gs_d_stClump + ulAt, (size_t)ulPart);
+    }
+    GLM_gs_ulBladeIndices = ulClumps;
+    p_vTo = GLI_fn_p_vBufferUpload(GLM_gs_hGrassBuffer, ulClumps, C_lNbBlades * 9 * sizeof(uint16_t));
+    if ( p_vTo == NULL )
+    {
+        return 0;
+    }
+    GLM_fn_vWriteBladeIndices((uint16_t *)p_vTo);
+    GLI_fn_vFlushTextureUploads();
+    return 1;
+}
+
 /* the level's clumps and what draws them, made once: at its load, or in the frame that finds the setting switched on; without it the scene is drawn without grass */
 void GLM_fn_vMakeGrass(VkPipelineLayout _hLayout, VkFormat _eColorFormat, VkFormat _eDepthFormat, VkSampleCountFlagBits _eSamples)
 {
     static long s_bFailed = 0;
-    void *p_vMapped;
 
     if ( GLM_fn_lGrass() == 0 || s_bFailed )
     {
@@ -1654,16 +1702,13 @@ void GLM_fn_vMakeGrass(VkPipelineLayout _hLayout, VkFormat _eColorFormat, VkForm
     }
     else if ( GLM_gs_lNbClumps != 0 && GLM_gs_hGrassBuffer == VK_NULL_HANDLE )
     {
-        s_bFailed = !GLI_fn_bCreateVKBuffer((VkDeviceSize)GLM_gs_lNbClumps * sizeof(GLM_tdstClump), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
-                                            &GLM_gs_hGrassBuffer, &GLM_gs_hGrassMemory, &p_vMapped);
-        if ( !s_bFailed )
-        {
-            memcpy(p_vMapped, GLM_gs_d_stClump, (size_t)GLM_gs_lNbClumps * sizeof(GLM_tdstClump));
-        }
+        s_bFailed = !GLM_fn_bSendGrass();
     }
     if ( s_bFailed )
     {
         SDL_LogError(SDL_LOG_CATEGORY_RENDER, "GliModern: the grass could not be made");
+        GLI_fn_vFlushTextureUploads();
+        M_VK(DeviceWaitIdle)(GLI_g_hVKDevice);      /* a part of it may be on its way */
         GLM_fn_vCloseGrass();
     }
 }
@@ -1969,6 +2014,7 @@ void GLM_fn_vRecordGrass(VkCommandBuffer _hCommands, VkPipelineLayout _hLayout)
     SDL_qsort(GLM_gs_a_stGrassDraw, (size_t)GLM_gs_lNbGrassDraws, sizeof(GLM_gs_a_stGrassDraw[0]), GLM_fn_iCompareGrass);
     M_VK(CmdBindPipeline)(_hCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, GLM_gs_hGrassPipeline);
     M_VK(CmdBindVertexBuffers)(_hCommands, 0, 1, &GLM_gs_hGrassBuffer, &s_ulZero);
+    M_VK(CmdBindIndexBuffer)(_hCommands, GLM_gs_hGrassBuffer, GLM_gs_ulBladeIndices, VK_INDEX_TYPE_UINT16);
     for ( i = 0 ; i < GLM_gs_lNbGrassDraws ; i++ )
     {
         const GLM_tdstGrassDraw *p_stDraw = &GLM_gs_a_stGrassDraw[i];
@@ -1981,7 +2027,14 @@ void GLM_fn_vRecordGrass(VkCommandBuffer _hCommands, VkPipelineLayout _hLayout)
         stPush.ulLights = p_stDraw->ulLights;
         stPush.ulGlows = p_stDraw->ulGlows;
         M_VK(CmdPushConstants)(_hCommands, _hLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(stPush), &stPush);
-        M_VK(CmdDraw)(_hCommands, C_lNbBlades * (p_stDraw->bSimple ? 3u : 9u), p_stDraw->ulNb, 0, p_stDraw->ulFirst);
+        if ( p_stDraw->bSimple )
+        {
+            M_VK(CmdDraw)(_hCommands, C_lNbBlades * 3u, p_stDraw->ulNb, 0, p_stDraw->ulFirst);
+        }
+        else
+        {
+            M_VK(CmdDrawIndexed)(_hCommands, C_lNbBlades * 9u, p_stDraw->ulNb, 0, 0, p_stDraw->ulFirst);
+        }
     }
     GLM_gs_lNbGrassDraws = 0;       /* chosen anew each frame, and by none without a scene */
 }
