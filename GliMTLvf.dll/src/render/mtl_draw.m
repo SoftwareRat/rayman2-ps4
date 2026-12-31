@@ -577,6 +577,22 @@ long __cdecl GLI_MTL_fn_bBeginFrame(void)
     return 1;
 }
 
+/* the shaders move the vertices by half a pixel of the window (pixel centres on whole coordinates); at
+   another render scale the target's pixels take half a target pixel instead, so its first column and
+   row are covered as at the window's size (nothing moves at 1x) */
+static float fn_xViewportShift(NSUInteger ulRender, NSUInteger ulWindow)
+{
+    return 0.5f - 0.5f * (float)ulRender / (float)ulWindow;
+}
+
+/* at another render scale the viewport and the screen the shaders divide by are larger by this factor,
+   one pixel of the target: the same picture, but its last column and row do not lie on the viewport's
+   edge, where some cards (Intel) no longer draw */
+static float fn_xViewportRoom(NSUInteger ulRender, NSUInteger ulWindow)
+{
+    return (ulRender == ulWindow) ? 1.0f : (float)(ulRender + 1) / (float)ulRender;
+}
+
 static MTLScissorRect fn_stWholeTarget(void)
 {
     MTLScissorRect stScissor = { 0, 0, gs_ulWidth, gs_ulHeight };
@@ -615,6 +631,14 @@ static void fn_vOpenRendering(void)
     gs_stBound.stScissor = fn_stWholeTarget();
     /* the front of the culled draws (GLI_C_lHwCullNegative culls the back), as the Vulkan driver's */
     [gs_hEncoder setFrontFacingWinding:MTLWindingCounterClockwise];
+    if ( gs_ulWidth != gs_ulWindowWidth || gs_ulHeight != gs_ulWindowHeight )
+    {
+        MTLViewport stViewport = { fn_xViewportShift(gs_ulWidth, gs_ulWindowWidth), fn_xViewportShift(gs_ulHeight, gs_ulWindowHeight),
+                                   (float)gs_ulWidth * fn_xViewportRoom(gs_ulWidth, gs_ulWindowWidth),
+                                   (float)gs_ulHeight * fn_xViewportRoom(gs_ulHeight, gs_ulWindowHeight), 0.0, 1.0 };
+
+        [gs_hEncoder setViewport:stViewport];
+    }
 }
 
 /*
@@ -1087,8 +1111,8 @@ static long fn_bApplyStates(unsigned long ulKey, id<MTLBuffer> hVertexBuffer)
     stPush.a_xFogColor[1] = (float)((ulFog >> 8) & 0xff) / 255.0f;
     stPush.a_xFogColor[2] = (float)(ulFog & 0xff) / 255.0f;
     stPush.a_xFogColor[3] = 1.0f;
-    stPush.xScreenWidth = gs_xScreenWidth;
-    stPush.xScreenHeight = gs_xScreenHeight;
+    stPush.xScreenWidth = gs_xScreenWidth * fn_xViewportRoom(gs_ulWidth, gs_ulWindowWidth);
+    stPush.xScreenHeight = gs_xScreenHeight * fn_xViewportRoom(gs_ulHeight, gs_ulWindowHeight);
     stPush.xAlphaRef = (float)(gs_a_ulRenderState[GLI_D3DRS_ALPHAREF] & 0xff) / 255.0f;
     stPush.iAlphaTest = gs_a_ulRenderState[GLI_D3DRS_ALPHATESTENABLE] != 0 &&
                         gs_a_ulRenderState[GLI_D3DRS_ALPHAFUNC] == GLI_D3DCMP_GREATEREQUAL;
@@ -1152,17 +1176,19 @@ void __cdecl GLI_MTL_fn_vDrawPrimitive(DWORD ulType, DWORD ulVertexType, void *p
     gs_bStatesChanged = 0;
 }
 
-/* the clip window: the PC branch clips the triangles to its edges, which the vertex shaders put at
-   (edge + 0.5) * scale on the target; the pixels drawn of the clipped triangle are those whose centre
+/* the clip window: the PC branch clips the triangles to its edges, which the vertex shaders and the
+   viewport put at (edge + 0.5) * scale + the viewport's shift on the target; the pixels drawn of the clipped triangle are those whose centre
    lies on or right of (below) the first edge and left of (above) the second; 0: none */
 static long fn_bGetClipRect(const float *a4_xClipWindow, MTLScissorRect *p_stRect)
 {
     float xScaleX = (float)gs_ulWidth / gs_xScreenWidth;
     float xScaleY = (float)gs_ulHeight / gs_xScreenHeight;
-    long lLeft = (long)SDL_ceilf((a4_xClipWindow[0] + 0.5f) * xScaleX - 0.5f);
-    long lRight = (long)SDL_ceilf((a4_xClipWindow[1] + 0.5f) * xScaleX - 0.5f);
-    long lTop = (long)SDL_ceilf((a4_xClipWindow[2] + 0.5f) * xScaleY - 0.5f);
-    long lBottom = (long)SDL_ceilf((a4_xClipWindow[3] + 0.5f) * xScaleY - 0.5f);
+    float xShiftX = fn_xViewportShift(gs_ulWidth, gs_ulWindowWidth);
+    float xShiftY = fn_xViewportShift(gs_ulHeight, gs_ulWindowHeight);
+    long lLeft = (long)SDL_ceilf((a4_xClipWindow[0] + 0.5f) * xScaleX + xShiftX - 0.5f);
+    long lRight = (long)SDL_ceilf((a4_xClipWindow[1] + 0.5f) * xScaleX + xShiftX - 0.5f);
+    long lTop = (long)SDL_ceilf((a4_xClipWindow[2] + 0.5f) * xScaleY + xShiftY - 0.5f);
+    long lBottom = (long)SDL_ceilf((a4_xClipWindow[3] + 0.5f) * xScaleY + xShiftY - 0.5f);
 
     if ( lLeft < 0 ) lLeft = 0;
     if ( lTop < 0 ) lTop = 0;
@@ -1311,8 +1337,8 @@ static void fn_vDrawBitmapQuad(long lLeft, long lTop, long lRight, long lBottom)
     }
     memcpy(p_ucData, a_stQuad, sizeof(a_stQuad));
     memset(&stPush, 0, sizeof(stPush));
-    stPush.xScreenWidth = gs_xScreenWidth;
-    stPush.xScreenHeight = gs_xScreenHeight;
+    stPush.xScreenWidth = gs_xScreenWidth * fn_xViewportRoom(gs_ulWidth, gs_ulWindowWidth);
+    stPush.xScreenHeight = gs_xScreenHeight * fn_xViewportRoom(gs_ulHeight, gs_ulWindowHeight);
     stPush.iHasTexture = 1;
     stPush.iColorOp = GLI_D3DTOP_SELECTARG1;
     stPush.iAlphaOp = GLI_D3DTOP_SELECTARG1;
