@@ -233,6 +233,8 @@ def build_sandbox(exe):
         junction(os.path.join(BOX, "DCDATA"), os.path.join(game, "DCDATA"))
     open(os.path.join(BOX, "portable.txt"), "w").close()
     dst = os.path.join(BOX, os.path.basename(exe))
+    if os.path.lexists(dst):
+        os.remove(dst)                          # macOS kills a signed program written over in place
     shutil.copyfile(exe, dst)
     shutil.copymode(exe, dst)
     return dst
