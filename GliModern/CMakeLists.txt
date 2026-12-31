@@ -20,7 +20,7 @@ foreach(szShader GLM_Scene.vert GLM_Scene.frag GLM_Image.vert GLM_Image.frag GLM
   add_custom_command(OUTPUT ${szSpv}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${R2_GLM_GEN}
     COMMAND ${R2_GLSLC} --target-env=vulkan1.2 -O -o ${szSpv} ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${szShader}
-    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${szShader} ${CMAKE_CURRENT_SOURCE_DIR}/shaders/GLM_Scene.glsl ${CMAKE_CURRENT_SOURCE_DIR}/shaders/GLM_Place.glsl ${CMAKE_CURRENT_SOURCE_DIR}/shaders/GLM_Motion.glsl
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${szShader} ${CMAKE_CURRENT_SOURCE_DIR}/shaders/GLM_Scene.glsl ${CMAKE_CURRENT_SOURCE_DIR}/shaders/GLM_Place.glsl ${CMAKE_CURRENT_SOURCE_DIR}/shaders/GLM_Motion.glsl ${CMAKE_CURRENT_SOURCE_DIR}/shaders/GLM_Relief.glsl
     COMMENT "GliModern: ${szShader}"
     VERBATIM)
   list(APPEND R2_GLM_SPV ${szSpv})

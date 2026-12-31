@@ -1,0 +1,146 @@
+/* Built with vk_relief.c by tools/relief_check.py: made-up textures in, one line for each failure. */
+#include "GliVKvf/GliVKvf.h"
+#include "GLI/Specif/textu_st.h"
+
+#include <SDL3/SDL.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define C_lSize 128
+#define C_lSeam 64
+
+static long gs_lSetting;        /* Port Options' */
+static long gs_lModern = 1;
+
+long __cdecl GLD_PC_lGetQuality(long lQuality)
+{
+    return lQuality == GLD_PC_C_lQualityRelief ? gs_lSetting : lQuality == GLD_PC_C_lQualityModern ? gs_lModern : 0;
+}
+
+long __cdecl GLD_PC_lGetQualityLimit(long lQuality)
+{
+    return lQuality == GLD_PC_C_lQualityModern;
+}
+
+static unsigned char gs_a_ucTexels[C_lSize * C_lSize * 4];
+static long gs_lNbFailed;
+static GLI_tdstVKRelief gs_stRelief;
+
+static void fn_vCheck(int bGood, const char *szWhat)
+{
+    printf("%s: %s\n", bGood ? "ok" : "FAILED", szWhat);
+    gs_lNbFailed += !bGood;
+}
+
+static void fn_vFill(long bSeam)
+{
+    long i;
+
+    for ( i = 0 ; i < C_lSize * C_lSize ; i++ )
+    {
+        long lX = i % C_lSize;
+
+        memset(gs_a_ucTexels + 4 * i, bSeam && lX >= C_lSeam - 2 && lX <= C_lSeam + 2 ? 20 : 160, 4);
+    }
+}
+
+static float *fn_d_xMake(const char *szName, const unsigned char *p_ucKey)
+{
+    static struct GLI_tdstTexture_ s_stTexture;
+
+    memset(&s_stTexture, 0, sizeof(s_stTexture));
+    SDL_strlcpy(s_stTexture.szFileName, szName, sizeof(s_stTexture.szFileName));
+    return GLI_fn_d_xMakeVKRelief(&s_stTexture, gs_a_ucTexels, C_lSize, C_lSize, p_ucKey, &gs_stRelief);
+}
+
+int main(int argc, char **argv)
+{
+    static unsigned int s_a_ulOut[C_lSize * C_lSize];
+    static const unsigned char s_a_ucKey[3] = { 20, 20, 20 };
+    float *d_xRelief;
+    long i, lLow = 0, lBad = 0;
+
+    fn_vFill(1);
+    d_xRelief = fn_d_xMake("textures_pierre\\stele_aide_nz.tga", NULL);
+    if ( argc > 1 )
+    {
+        /* "setting": nothing in the environment; "forced": R2_PARALLAX=0 goes before the setting */
+        fn_vCheck(d_xRelief == NULL && gs_stRelief.xDepth == 0.0f, "switched off no texture has a height");
+        gs_lSetting = 1;
+        d_xRelief = fn_d_xMake("textures_pierre\\stele_aide_nz.tga", NULL);
+        if ( strcmp(argv[1], "forced") == 0 )
+        {
+            fn_vCheck(d_xRelief == NULL && gs_stRelief.xDepth == 0.0f, "R2_PARALLAX=0 goes before the setting");
+        }
+        else
+        {
+            fn_vCheck(d_xRelief != NULL && gs_stRelief.xDepth > 0.0f, "the setting switches it on");
+        }
+        free(d_xRelief);
+        gs_lSetting = 0;
+        fn_vCheck(fn_d_xMake("textures_pierre\\stele_aide_nz.tga", NULL) == NULL && gs_stRelief.xDepth == 0.0f, "and off again");
+        return gs_lNbFailed != 0;
+    }
+    fn_vCheck(d_xRelief != NULL && gs_stRelief.xDepth > 0.0f, "a stone has a height");
+    if ( d_xRelief == NULL )
+    {
+        return 1;
+    }
+    fn_vCheck(d_xRelief[C_lSeam] < 0.2f, "a dark seam is deep");
+    fn_vCheck(d_xRelief[20] > 0.98f, "the plain surface is on top");
+    fn_vCheck(d_xRelief[C_lSeam - 20] > 0.98f && d_xRelief[C_lSeam + 20] > 0.98f, "the seam stays narrow");
+
+    memset(s_a_ulOut, 0xff, sizeof(s_a_ulOut));
+    s_a_ulOut[C_lSeam] = 0;
+    GLI_fn_vStoreVKRelief(s_a_ulOut, d_xRelief, C_lSize, C_lSize);
+    for ( i = 0 ; i < C_lSize * C_lSize ; i++ )
+    {
+        long lAlpha = (long)(s_a_ulOut[i] >> 24);
+
+        lBad += i != C_lSeam && lAlpha < 195;
+        lLow += (s_a_ulOut[i] & 0xffffff) != 0xffffff && i != C_lSeam;
+    }
+    fn_vCheck(lBad == 0, "every height passes the alpha test");
+    fn_vCheck(lLow == 0, "the colors stay as they are");
+    fn_vCheck(s_a_ulOut[C_lSeam] == 0, "a hole stays a hole");
+
+    GLI_fn_vHalveVKRelief(d_xRelief, C_lSize, C_lSize);
+    fn_vCheck(d_xRelief[C_lSeam / 2] < 0.3f && d_xRelief[10] > 0.98f, "the next mip has the same shape");
+    free(d_xRelief);
+
+    d_xRelief = fn_d_xMake("stele_ly.tga", s_a_ucKey);
+    fn_vCheck(d_xRelief != NULL && d_xRelief[C_lSeam - 4] > 0.98f, "the color key makes no edge around it");
+    free(d_xRelief);
+
+    fn_vFill(0);
+    d_xRelief = fn_d_xMake("stele_ly.tga", NULL);
+    fn_vCheck(d_xRelief != NULL && d_xRelief[0] > 0.99f && d_xRelief[C_lSize * C_lSize - 1] > 0.99f, "a plain texture is flat");
+    free(d_xRelief);
+
+    fn_vFill(1);
+    d_xRelief = fn_d_xMake("textures_objets\\divers\\cage_cote.tga", NULL);
+    fn_vCheck(gs_stRelief.bOut && d_xRelief != NULL && d_xRelief[119 * C_lSize + 7] > 0.95f, "a bolt comes out of a cage");
+    fn_vCheck(d_xRelief != NULL && SDL_fabsf(d_xRelief[C_lSize * C_lSize / 2 + 20] - 0.5f) < 0.02f && d_xRelief[C_lSize * C_lSize / 2 + C_lSeam] < 0.2f,
+              "its plate is at half the height, a groove below it");
+    free(d_xRelief);
+    fn_vFill(0);
+
+    /* light above, dark below: repeated, the other end's darkness makes the first rows a top and the last a seam */
+    for ( i = 0 ; i < C_lSize * C_lSize ; i++ )
+    {
+        memset(gs_a_ucTexels + 4 * i, i / C_lSize < C_lSize / 2 ? 160 : 60, 4);
+    }
+    d_xRelief = fn_d_xMake("temple_terre_frisebas_txy.tga", NULL);
+    fn_vCheck(gs_stRelief.bEnds && d_xRelief != NULL && d_xRelief[0] > 0.98f && d_xRelief[C_lSize * C_lSize - 1] > 0.98f, "a mirrored texture is flat at its ends");
+    free(d_xRelief);
+    d_xRelief = fn_d_xMake("stele_ly.tga", NULL);
+    fn_vCheck(!gs_stRelief.bEnds && d_xRelief != NULL && d_xRelief[C_lSize * C_lSize - 1] < 0.7f, "a repeated texture goes on at its other end");
+    free(d_xRelief);
+
+    gs_lModern = 0;
+    fn_vCheck(fn_d_xMake("stele_ly.tga", NULL) == NULL && gs_stRelief.xDepth == 0.0f, "nor has one for the original's draws");
+    gs_lModern = 1;
+    fn_vCheck(fn_d_xMake("textures_foret\\foret_sol0_txy.tga", NULL) == NULL && gs_stRelief.xDepth == 0.0f, "other textures have no height");
+    return gs_lNbFailed != 0;
+}

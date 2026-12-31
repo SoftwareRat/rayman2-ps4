@@ -6,6 +6,10 @@ not listed here.
 
 ## Unreleased
 
+- **New: Surface depth** (Port Options, Graphics; needs Modern graphics; off by default): plank floors and bridges, the
+  pirates' wooden walls, doors and crates, carved stones, cages and the mud of the marshes have depth instead of a flat picture. The
+  heights are made from the textures, so nothing has to be added.
+
 ## v0.9.0 (2026-12-31)
 
 A second look for the game: Modern graphics, beside the original one. The original look stays the default.

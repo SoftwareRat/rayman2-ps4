@@ -40,6 +40,10 @@ You need your own copy of the game. This repository contains no game data and no
 - Original and modern apart: the lighting extras leave the original renderer
 - Modern renderer beside the original one: lights per pixel, shadows, materials, probes, effects, released in v0.9.0
 
+**New since v0.9.0** (in the next release):
+
+- New: Surface depth
+
 **In progress:**
 
 - Windows (32- and 64-bit) and Linux: builds released; all play identically (2026-12-25)
@@ -136,7 +140,7 @@ Gamepad (Xbox layout, other pads by position):
 **Port Options** in the main menu:
 
 - **Display**: High FPS, VSync, FPS limit, Interpolation, Widescreen
-- **Graphics**: renderer (OpenGL, Vulkan), anisotropy (texture filtering), render scale, anti-aliasing
+- **Graphics**: renderer (OpenGL, Vulkan), anisotropy (texture filtering), render scale, anti-aliasing, surface depth (with Modern graphics on)
 - **Modern graphics** (a new renderer in the making: 64-bit, Vulkan): on or off, quality (low to ultra: the settings here and in Graphics at once), shadows, glow light, bloom, water reflections, TAA (smooth edges from several pictures, while anti-aliasing is off)
 - Rumble, Dreamcast levels
 

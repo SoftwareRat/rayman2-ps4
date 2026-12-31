@@ -90,6 +90,7 @@ void __cdecl SNA_fn_vReadLevelDescLevelSoundBanks(void);
 #include "GAM/ObjType.h"
 
 #include "GAM/PlayAnim/Interpol/a3x_mem.h"
+#include "GAM/GAM_advset.h"
 
 /* 0x0044f4d0 */
 void __cdecl SNA_fn_vSetLoadType(unsigned char ucValue)
@@ -543,6 +544,7 @@ void __cdecl SNA_fn_vReadBigFileDescFromFile(void)
             strcpy(szPath, fn_szGetGameDataPath());
             strcat(szPath, (char *)uaName);
             GLI_fn_vOpenBigFileTextures(szPath);
+            GAM_fn_vReadTextureSettings();
             break;
         default:
             break;

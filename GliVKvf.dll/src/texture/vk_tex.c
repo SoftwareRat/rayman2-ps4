@@ -408,6 +408,7 @@ GLI_VK_DRV_vDownLoadTextures(long bRestore, long lTextureMode, int bReloading)
         unsigned int *p_ulTexels;
         long lWidth, lHeight, lLevels, lLevel;
         unsigned char *p_ucColorTable = NULL;
+        float *d_xRelief;
 
         if ( GLI_gs_aDEFTableOfTextureMemoryChannels[lSlot] == C_ulSlotEmpty )
         {
@@ -456,6 +457,12 @@ GLI_VK_DRV_vDownLoadTextures(long bRestore, long lTextureMode, int bReloading)
             GLI_fn_vConvertTextureLevel(*(unsigned int **)(p_ucTexture + C_lTexBitmap), p_ulTexels, lWidth,
                                         lHeight, &stFormat, p_ucTexture);
         }
+        d_xRelief = GLI_fn_d_xMakeVKRelief((const struct GLI_tdstTexture_ *)p_ucTexture, *(const unsigned char **)(p_ucTexture + C_lTexBitmap), lWidth, lHeight,
+                                           p_stVKTexture->bColorKey ? p_ucTexture + C_lTexChromaKey : NULL, &p_stVKTexture->stRelief);
+        if ( d_xRelief != NULL && p_ulTexels != NULL )
+        {
+            GLI_fn_vStoreVKRelief(p_ulTexels, d_xRelief, lWidth, lHeight);
+        }
         GLI_fn_vMeanOfTexture(p_stVKTexture, *(const unsigned char **)(p_ucTexture + C_lTexBitmap), lWidth * lHeight,
                               p_stVKTexture->bColorKey ? p_ucTexture + C_lTexChromaKey : NULL);
         p_stVKTexture->lSurface = GLI_fn_lSurfaceOfTexture((const struct GLI_tdstTexture_ *)p_ucTexture);
@@ -477,6 +484,10 @@ GLI_VK_DRV_vDownLoadTextures(long bRestore, long lTextureMode, int bReloading)
                 GLI_vDivideBitmapSurfaceBy2(GLI_gs_p_ConvertBufferMipMapping, GLI_gs_p_ConvertBufferMipMapping,
                                              lHeight, lWidth);
             }
+            if ( d_xRelief != NULL )
+            {
+                GLI_fn_vHalveVKRelief(d_xRelief, lWidth, lHeight);
+            }
             lWidth = lWidth > 1 ? lWidth >> 1 : 1;
             lHeight = lHeight > 1 ? lHeight >> 1 : 1;
             p_ulTexels = (unsigned int *)GLI_fn_p_vTextureUploadLevel(p_stVKTexture, lLevel, lWidth, lHeight);
@@ -484,9 +495,14 @@ GLI_VK_DRV_vDownLoadTextures(long bRestore, long lTextureMode, int bReloading)
             {
                 GLI_fn_vConvertTextureLevel((const unsigned int *)GLI_gs_p_ConvertBufferMipMapping, p_ulTexels,
                                             lWidth, lHeight, &stFormat, p_ucTexture);
+                if ( d_xRelief != NULL )
+                {
+                    GLI_fn_vStoreVKRelief(p_ulTexels, d_xRelief, lWidth, lHeight);
+                }
             }
         }
         GLI_fn_vEndTextureUpload(p_stVKTexture, lLevels + 1);
+        free(d_xRelief);
 
         *(GLI_tdstVKTexture **)(p_ucTexture + C_lTexSpecParam) = p_stVKTexture;
         M_TexI(p_ucTexture, C_lTexAvailable) = 1;
