@@ -61,7 +61,7 @@ You need your own copy of the game. This repository contains no game data and no
 **In progress:**
 
 - Windows (32- and 64-bit) and Linux: builds released; all play identically (2026-12-25)
-- macOS: builds from source, with OpenGL and Metal in the original's look, with Vulkan (MoltenVK) also Modern graphics (2026-12-31); a download and Modern graphics on Metal open
+- macOS: builds from source, with OpenGL and Metal in the original's look, with Vulkan (MoltenVK) also Modern graphics (2026-12-31); Modern graphics on Metal itself in work; a download open
 - Loading without stutter: music, saving, level changes and the start done (2026-12-26); a test on a slow machine open
 - Reading the Dreamcast level files: inventory done (2026-11-29), loading open
 

@@ -9,13 +9,19 @@
 #extension GL_EXT_nonuniform_qualifier : require
 #include "GLM_Scene.glsl"
 layout(set = 0, binding = 2) uniform sampler u_a_Sampler[4];
+#ifdef GLM_ONE_TEXTURE
+layout(set = 0, binding = 3) uniform texture2D u_Texture;    /* the draw's own: Metal, whose older cards have no such array */
+#define M_u_Texture u_Texture
+#else
 layout(set = 0, binding = 3) uniform texture2D u_a_Texture[];
+#define M_u_Texture u_a_Texture[nonuniformEXT(v_Draw.y)]
+#endif /* GLM_ONE_TEXTURE */
 layout(location = 0) in vec2 v_UV;
 layout(location = 1) flat in uvec2 v_Draw;     /* flags, texture */
 
 void main()
 {
-    float xAlpha = texture(sampler2D(u_a_Texture[nonuniformEXT(v_Draw.y)], u_a_Sampler[nonuniformEXT((v_Draw.x >> C_ulSampler) & 3u)]), v_UV).a;
+    float xAlpha = texture(sampler2D(M_u_Texture, u_a_Sampler[nonuniformEXT((v_Draw.x >> C_ulSampler) & 3u)]), v_UV).a;
 
     if ( (v_Draw.x & C_ulColourKey) != 0u && xAlpha < 0.5 / 255.0 )
         discard;

@@ -18,7 +18,13 @@ layout(constant_id = 3) const bool C_bCoverage = false; /* cut out, with anti-al
 layout(constant_id = 5) const bool C_bRelief = false;   /* its texture has heights */
 layout(constant_id = 4) const bool C_bLimit = false;    /* not the colour: the most the picture behind may have (GLM_scene.c) */
 layout(set = 0, binding = 2) uniform sampler u_a_Sampler[4];
+#ifdef GLM_ONE_TEXTURE
+layout(set = 0, binding = 3) uniform texture2D u_Texture;    /* the draw's own: Metal, whose older cards have no such array */
+#define M_u_Texture u_Texture
+#else
 layout(set = 0, binding = 3) uniform texture2D u_a_Texture[];
+#define M_u_Texture u_a_Texture[nonuniformEXT(v_Draw.y)]
+#endif /* GLM_ONE_TEXTURE */
 layout(set = 0, binding = 5) uniform sampler2D u_a_Glow[2];
 layout(set = 0, binding = 6) uniform texture2D u_Depth;     /* what is behind the blended ones, near / z */
 layout(set = 0, binding = 9) uniform sampler2D u_Mirror;    /* the scene behind them, half as large */
@@ -217,12 +223,12 @@ void main()
         if ( C_bRelief )
         {
             /* the jumps between neighbours at a groove's edge are no change of size: the flat surface's */
-            t = textureGrad(sampler2D(u_a_Texture[nonuniformEXT(v_Draw.y)], u_a_Sampler[nonuniformEXT((v_Draw.x >> C_ulSampler) & 3u)]), stUV, stDx, stDy);
+            t = textureGrad(sampler2D(M_u_Texture, u_a_Sampler[nonuniformEXT((v_Draw.x >> C_ulSampler) & 3u)]), stUV, stDx, stDy);
             t.a = t.a < 0.5 ? 0.0 : 1.0;
             stColor.rgb = min(stColor.rgb * g_xReliefLight, 1.0);
         }
         else
-            t = texture(sampler2D(u_a_Texture[nonuniformEXT(v_Draw.y)],
+            t = texture(sampler2D(M_u_Texture,
                                   u_a_Sampler[nonuniformEXT((v_Draw.x >> C_ulSampler) & 3u)]), v_UV, f.v_Screen.w);
 
         if ( C_bCutOut || C_bBlended )

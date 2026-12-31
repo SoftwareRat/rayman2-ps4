@@ -32,7 +32,7 @@ vec2 GLM_fn_vInside(vec2 _stUV)
 /* from one named size: with the ways of the colour's reading each would be an anisotropic one, many times the work */
 float GLM_fn_xHeight(vec2 _stUV)
 {
-    float xAlpha = textureLod(sampler2D(u_a_Texture[nonuniformEXT(v_Draw.y)], u_a_Sampler[nonuniformEXT((v_Draw.x >> C_ulSampler) & 3u)]), GLM_fn_vInside(_stUV), g_xReliefLod).a;
+    float xAlpha = textureLod(sampler2D(M_u_Texture, u_a_Sampler[nonuniformEXT((v_Draw.x >> C_ulSampler) & 3u)]), GLM_fn_vInside(_stUV), g_xReliefLod).a;
 
     return clamp((xAlpha * 255.0 - 195.0) / 60.0, 0.0, 1.0);
 }
@@ -58,7 +58,7 @@ vec2 GLM_fn_vRelief(vec2 _stDx, vec2 _stDy)
     vec3  stSide = (stEye + stOut * xSlant) * (xDepth / max(xSlant, C_xReliefSlant));
     vec2  stWay = vec2(dot(stGrowU, stSide), dot(stGrowV, stSide));     /* from the top to the bottom */
 
-    g_stReliefSize = vec2(textureSize(sampler2D(u_a_Texture[nonuniformEXT(v_Draw.y)], u_a_Sampler[0]), 0));
+    g_stReliefSize = vec2(textureSize(sampler2D(M_u_Texture, u_a_Sampler[0]), 0));
     vec2  stPixelX = _stDx * g_stReliefSize, stPixelY = _stDy * g_stReliefSize;
     /* by the pixel's longer way through the texture: sharper heights would speckle a groove's edge on a wall seen from its side */
     g_xReliefLod = max(0.5 * log2(max(max(dot(stPixelX, stPixelX), dot(stPixelY, stPixelY)), 1e-12)), 0.0);
