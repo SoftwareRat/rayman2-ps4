@@ -337,6 +337,11 @@ static void fn_vCrashHandler(int iSignal, siginfo_t *p_stInfo, void *p_vContext)
     ulStack = (unsigned long)((ucontext_t *)p_vContext)->uc_mcontext->__ss.__rsp;
     lError = (long)((ucontext_t *)p_vContext)->uc_mcontext->__es.__err;
     gs_p_vCrashFrame = (void **)((ucontext_t *)p_vContext)->uc_mcontext->__ss.__rbp;
+#elif defined(OSX) && defined(__aarch64__)
+    ulPC = (unsigned long)((ucontext_t *)p_vContext)->uc_mcontext->__ss.__pc;
+    /* a call leaves its return address in a register, not on the stack */
+    ulStack = (unsigned long)&((ucontext_t *)p_vContext)->uc_mcontext->__ss.__lr;
+    gs_p_vCrashFrame = (void **)((ucontext_t *)p_vContext)->uc_mcontext->__ss.__fp;
 #elif defined(OSX)
     /* another processor: the line names the address only */
 #elif defined(__x86_64__)
@@ -347,7 +352,7 @@ static void fn_vCrashHandler(int iSignal, siginfo_t *p_stInfo, void *p_vContext)
     ulPC = (unsigned long)((ucontext_t *)p_vContext)->uc_mcontext.gregs[REG_EIP];
     ulStack = (unsigned long)((ucontext_t *)p_vContext)->uc_mcontext.gregs[REG_ESP];
     lError = (long)((ucontext_t *)p_vContext)->uc_mcontext.gregs[REG_ERR];
-#endif /* OSX / __x86_64__ / __i386__ */
+#endif /* OSX / __x86_64__ / __aarch64__ / __i386__ */
     /* the page fault's error code: bit 4 an instruction fetch (a jump to an address holding
        no code), bit 1 a write; a signal sent by a process (kill) has none */
     if ( iSignal == SIGSEGV && p_stInfo->si_code > 0 && lError >= 0 )
