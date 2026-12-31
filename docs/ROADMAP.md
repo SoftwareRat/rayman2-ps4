@@ -29,6 +29,7 @@ change when measurements say so. Latest release: v0.9.0 (2026-12-31).
 | later | HD textures: a texture pack beside the original's, switched during play | **done** (2026-12-31, by unbelievableflavour) | |
 | later | Grass for Modern graphics | **done** (2026-12-31, by unbelievableflavour) | |
 | later | Surface depth for Modern graphics: planks, carved stones, cages | **done** (2026-12-31, by unbelievableflavour) | |
+| later | Skin select: a smooth Rayman beside the original | **done** (2026-12-31, by unbelievableflavour) | |
 | later | Path traced renderer | open, after the modern renderer | |
 | later | Reading the Dreamcast level files | inventory done (2026-11-29), loading open | |
 

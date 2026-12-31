@@ -246,6 +246,17 @@
       "when": { "Rayman2/GLI_DllFile": "GliVK" }
     },
     {
+      "id": "raymanskin",
+      "label": "Rayman's Skin",
+      "group": "Port Options",
+      "help": "Smooth: head, hair, body, hands and shoes rounder. 64-bit version only.",
+      "choices": [
+        { "label": "Original", "set": { "Rayman2/RaymanSkin": "original" } },
+        { "label": "Smooth", "set": { "Rayman2/RaymanSkin": "smooth" } }
+      ],
+      "defaults": { "Rayman2/RaymanSkin": "original" }
+    },
+    {
       "id": "rumble",
       "label": "Rumble",
       "group": "Port Options",
