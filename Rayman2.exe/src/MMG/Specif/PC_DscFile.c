@@ -544,7 +544,7 @@ void __cdecl SNA_fn_vReadBigFileDescFromFile(void)
             strcpy(szPath, fn_szGetGameDataPath());
             strcat(szPath, (char *)uaName);
             GLI_fn_vOpenBigFileTextures(szPath);
-            GAM_fn_vReadHdTexturesSetting();
+            GAM_fn_vReadTextureSettings();
             break;
         default:
             break;

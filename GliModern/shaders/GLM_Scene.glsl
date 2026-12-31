@@ -23,6 +23,10 @@
 #define C_ulPixelFog     0x40000u   /* each pixel limits the fog, not each point */
 #define C_ulRestless     0x80000u   /* its texture is scrolled: the pictures before it are of little use (GLM_Steady.frag) */
 #define C_ulMirror       0x100000u  /* water that mirrors what is around it */
+#define C_ulReliefEnds   0x200000u  /* its texture is mirrored above and below, not repeated */
+#define C_ulReliefOut    0x400000u  /* the upper half of its relief comes out of the surface */
+#define C_ulReliefShift  24         /* the upper byte: how deep the texture's relief is, 0: none */
+const float C_xReliefSteps = 512.0; /* to a unit of the world */
 
 
 #define C_ulLightParallel   1u

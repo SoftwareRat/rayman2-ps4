@@ -169,6 +169,14 @@ extern GLI_tdstVKFunctions GLI_g_stVK;
 #define C_lVKSurfaceAutumn      9       /* C_lVKSurfaceGrass, all of it, but brown */
 #define M_bVKSurfaceGrows(l)    ((l) == C_lVKSurfaceGrass || ((l) >= C_lVKSurfaceMoss && (l) <= C_lVKSurfaceAutumn))
 
+/* The heights in a texture's alpha (vk_relief.c) */
+typedef struct GLI_tdstVKRelief_
+{
+    float           xDepth;             /* units of the world from top to bottom, 0: none */
+    long            bEnds;              /* mirrored above and below, not repeated */
+    long            bOut;               /* half of it comes out of the surface */
+} GLI_tdstVKRelief;
+
 typedef struct GLI_tdstVKTexture_
 {
     VkImage         hImage;
@@ -183,6 +191,7 @@ typedef struct GLI_tdstVKTexture_
     float           a3_xMean[3];        /* the mean of its colours times their alpha, 0 to 1 (GliModern/: what a glowing one lights) */
     long            lSurface;           /* C_lVKSurface* */
     unsigned char   *d_ucTexels;        /* of an M_bVKSurfaceGrows one, lWidth x lHeight, RGBA (GliModern/GLM_grass.c), else NULL */
+    GLI_tdstVKRelief stRelief;          /* its alpha is a height (vk_relief.c) */
     unsigned long   ulSerial;           /* another one for each image made, 0: none (a handle may come back) */
 } GLI_tdstVKTexture;
 
@@ -294,6 +303,14 @@ long __cdecl GLI_fn_bBeginTextureUpload(GLI_tdstVKTexture *p_stTexture, long lNb
 void * __cdecl GLI_fn_p_vTextureUploadLevel(GLI_tdstVKTexture *p_stTexture, long lLevel, long lWidth, long lHeight);
 void __cdecl GLI_fn_vEndTextureUpload(GLI_tdstVKTexture *p_stTexture, long lNbLevels);
 void __cdecl GLI_fn_vFlushTextureUploads(void);
+/* vk_relief.c: how deep, 0: off; the heights (0 to 1) of a texture that has a relief, to be freed, else NULL; them
+   into a level's alpha; halved for the next level */
+struct GLI_tdstTexture_;
+float __cdecl GLI_fn_xGetVKReliefScale(void);
+float * __cdecl GLI_fn_d_xMakeVKRelief(const struct GLI_tdstTexture_ *p_stTexture, const unsigned char *p_ucTexels, long lWidth, long lHeight,
+                                      const unsigned char *p_ucKey, GLI_tdstVKRelief *p_stRelief);
+void __cdecl GLI_fn_vStoreVKRelief(unsigned int *p_ulTexels, const float *d_xRelief, long lWidth, long lHeight);
+void __cdecl GLI_fn_vHalveVKRelief(float *d_xRelief, long lWidth, long lHeight);
 void __cdecl GLI_fn_vCloseTextureUploads(void);
 /* A buffer range filled through the same staging buffer: the bytes written where it points
    (NULL: no room); used by vertex and index reads after the flush */

@@ -64,6 +64,10 @@
 #define C_ulPixelFog     0x40000ul
 #define C_ulRestless     0x80000ul
 #define C_ulMirror       0x100000ul
+#define C_ulReliefEnds   0x200000ul
+#define C_ulReliefOut    0x400000ul
+#define C_lReliefShift   24
+#define C_xReliefSteps   512.0f
 #define C_xSoftShare     0.25f       /* of half a sprite's size: so far before a wall it starts to fade */
 #define C_xSoftMax       0.5f
 
@@ -1533,6 +1537,15 @@ static long GLM_fn_lCollect(GLM_tdstFrame *_p_stData, const SCT_tdstScene *_p_st
             {
                 stDraw.ulFlags |= C_ulRestless;
                 GLM_gs_bRestless |= bBlended;
+            }
+            if ( !bBlended && (stDraw.ulFlags & (C_ulTexture | C_ulChrome)) == C_ulTexture )
+            {
+                const GLI_tdstVKTexture *p_stVKTexture = (const GLI_tdstVKTexture *)p_stMaterial->p_stTexture->p_stSpecParam;
+                float xSteps = p_stVKTexture->stRelief.xDepth * C_xReliefSteps;
+
+                if ( p_stVKTexture->stRelief.bEnds ) stDraw.ulFlags |= C_ulReliefEnds;
+                if ( p_stVKTexture->stRelief.bOut ) stDraw.ulFlags |= C_ulReliefOut;
+                stDraw.ulFlags |= (uint32_t)SDL_min(xSteps + 0.5f, 255.0f) << C_lReliefShift;
             }
             if ( p_stMaterial->ulFlags & GLI_C_ulSceneNoFog ) stDraw.ulFlags &= ~(uint32_t)C_ulFog;
             if ( (p_stMaterial->ulFlags & (GLI_C_ulSceneAdditive | GLI_C_ulSceneUnlit)) || (stMul.xR <= 0.0f && stMul.xG <= 0.0f && stMul.xB <= 0.0f) )

@@ -51,6 +51,7 @@ You need your own copy of the game. This repository contains no game data and no
 - Texture packs with larger textures work
 - New: HD textures
 - New: Grass
+- New: Surface depth
 
 **In progress:**
 
@@ -149,7 +150,7 @@ Gamepad (Xbox layout, other pads by position):
 **Port Options** in the main menu:
 
 - **Display**: High FPS, VSync, FPS limit, Interpolation, Widescreen
-- **Graphics**: renderer (OpenGL, Vulkan; macOS: Metal), HD textures (a pack of your own as `Data/TexturesHD.cnt`, none comes with the game), anisotropy (texture filtering), render scale, anti-aliasing, grass (with Modern graphics on)
+- **Graphics**: renderer (OpenGL, Vulkan; macOS: Metal), HD textures (a pack of your own as `Data/TexturesHD.cnt`, none comes with the game), anisotropy (texture filtering), render scale, anti-aliasing, grass and surface depth (with Modern graphics on)
 - **Modern graphics** (a new renderer in the making: 64-bit, Vulkan): on or off, quality (low to ultra: the settings here and in Graphics at once), shadows, glow light, bloom, water reflections, TAA (smooth edges from several pictures, while anti-aliasing is off)
 - Rumble, Dreamcast levels
 

@@ -1,0 +1,266 @@
+/*
+ ----------------------------------------------------------------------------------------
+  vk_relief.c : a height for each texel of the textures that show planks or carved stone, for the
+  modern renderer (GliModern/shaders/GLM_Relief.glsl). Made from the texture itself when it is
+  loaded: what is darker than its surroundings, a seam or a groove, lies deeper.
+
+  The height goes into the image's alpha, above the alpha test's 192: 195 is the bottom, 255 the
+  top. Every other reader of these textures sees them as before. Texels of the colour key keep 0.
+
+  Port Options' "Surface depth" switches it on. R2_PARALLAX in the environment goes before it: 0 off,
+  1 as meant, another number times the depth. While it or Modern graphics is off no texture is touched.
+ ----------------------------------------------------------------------------------------
+ */
+#include "GliVKvf/GliVKvf.h"
+#include "GLI/Specif/textu_st.h"
+
+#include <SDL3/SDL.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define C_xReliefBottom  195.0f
+#define C_xReliefRange   60.0f
+#define C_xReliefMost    8.0f       /* of R2_PARALLAX */
+
+/* a round head on the surface. No height can be made from its paint: its shaded side would be a hole */
+typedef struct tdstReliefBolt_
+{
+    float xU, xV;           /* its middle, from the texture's first row and column (0 to 1) */
+    float xRadius;          /* of the texture's width */
+} tdstReliefBolt;
+
+#define C_lNbBolts 4
+
+static const tdstReliefBolt gs_a4_stCageFront[C_lNbBolts] = { { 0.064f, 0.094f, 0.044f }, { 0.934f, 0.084f, 0.038f }, { 0.104f, 0.904f, 0.060f }, { 0.948f, 0.950f, 0.040f } };
+static const tdstReliefBolt gs_a4_stCagePlate[C_lNbBolts] = { { 0.074f, 0.082f, 0.034f }, { 0.924f, 0.076f, 0.030f }, { 0.060f, 0.932f, 0.034f }, { 0.940f, 0.938f, 0.034f } };
+
+typedef struct tdstReliefKind_
+{
+    const char *szName;     /* how the texture file's name begins */
+    float       xDepth;     /* units of the world from the top to the deepest */
+    float       xWide;      /* of the texture's width: so far around a texel are its surroundings */
+    float       xStart;     /* this much darker than them (0 to 1) it starts to go down */
+    float       xFull;      /* and here it is at the bottom */
+    long        bEnds;      /* it does not go on past its first and last row, another texture may: it is seen mirrored there */
+    const tdstReliefBolt *a4_stBolt;    /* or NULL; with them the surface is at half the height */
+    long        lSmooth;    /* more than the usual one: so many times as wide are its slopes */
+} tdstReliefKind;
+
+static const tdstReliefKind gs_a_stKind[] =
+{
+    { "pirates_plancher",      0.125f, 0.09f, 0.03f, 0.20f, 0, NULL },
+    { "temple_terre_frisebas", 0.11f, 0.09f, 0.03f, 0.22f, 1, NULL },    /* the plank bridges of the first level: two halves, mirrored in the middle */
+    { "pirates_pon",           0.08f, 0.09f, 0.03f, 0.20f, 0, NULL },    /* the hanging bridges */
+    { "pirates_planchbout",    0.08f, 0.09f, 0.03f, 0.20f, 0, NULL },    /* their broken ends */
+    { "pirates_hublot01",      0.35f, 0.09f, 0.02f, 0.12f, 1, NULL, 2 },    /* the ships' walls: whole, with a window, */
+    { "pirates_hublot02",      0.35f, 0.09f, 0.02f, 0.12f, 1, NULL, 2 },    /* a hole, */
+    { "pirates_hublot04",      0.35f, 0.09f, 0.02f, 0.12f, 1, NULL, 2 },    /* a porthole */
+    { "pirates_porte01",       0.35f, 0.09f, 0.02f, 0.12f, 1, NULL, 2 },    /* and a door */
+    { "pirates_trappe",        0.08f, 0.09f, 0.03f, 0.20f, 0, NULL },
+    { "amiral_brul_planch",    0.10f, 0.09f, 0.03f, 0.20f, 0, NULL },
+    { "pirates_plafondt01",    0.20f, 0.12f, 0.03f, 0.20f, 0, NULL },    /* the ceiling and the cells of the prison ship */
+    { "rhop_barreaux",         0.10f, 0.12f, 0.03f, 0.20f, 0, NULL },
+    { "machines_encarporte.",  0.04f, 0.09f, 0.03f, 0.20f, 0, NULL },
+    { "tnt_caisse02",          0.06f, 0.09f, 0.03f, 0.20f, 0, NULL },
+    { "cage05",                0.05f, 0.49f, 0.02f, 0.15f, 0, gs_a4_stCageFront },    /* the cages with lums */
+    { "cage_top",              0.035f, 0.20f, 0.04f, 0.25f, 0, gs_a4_stCagePlate },
+    { "cage_cote",             0.035f, 0.12f, 0.02f, 0.25f, 0, gs_a4_stCagePlate },
+    { "marais_sol01",          0.175f, 0.14f, 0.00f, 0.13f, 0, NULL },    /* the mud of the marshes */
+    { "stele_",                0.08f, 0.12f, 0.02f, 0.30f, 0, NULL }
+};
+
+float __cdecl GLI_fn_xGetVKReliefScale(void)
+{
+    static float s_xAsked = -2.0f;      /* -1: nothing in the environment */
+
+    if ( s_xAsked < -1.5f )
+    {
+        const char *szValue = SDL_getenv("R2_PARALLAX");
+
+        s_xAsked = szValue != NULL && szValue[0] != 0 ? (float)SDL_clamp(SDL_atof(szValue), 0.0, C_xReliefMost) : -1.0f;
+    }
+    /* the original's draws know no heights: their alpha would move the edges of the holes */
+    if ( GLD_PC_lGetQuality(GLD_PC_C_lQualityModern) == 0 || GLD_PC_lGetQualityLimit(GLD_PC_C_lQualityModern) <= 0 )
+    {
+        return 0.0f;
+    }
+    if ( s_xAsked >= 0.0f )
+    {
+        return s_xAsked;
+    }
+    return GLD_PC_lGetQuality(GLD_PC_C_lQualityRelief) != 0 ? 1.0f : 0.0f;
+}
+
+static const tdstReliefKind *fn_p_stKindOf(const char *szFile)
+{
+    const char *szName = szFile, *szAt;
+    size_t i;
+
+    for ( szAt = szFile ; *szAt != 0 ; szAt++ )
+    {
+        if ( *szAt == '\\' || *szAt == '/' )
+        {
+            szName = szAt + 1;
+        }
+    }
+    for ( i = 0 ; i < SDL_arraysize(gs_a_stKind) ; i++ )
+    {
+        if ( SDL_strncasecmp(szName, gs_a_stKind[i].szName, SDL_strlen(gs_a_stKind[i].szName)) == 0 )
+        {
+            return &gs_a_stKind[i];
+        }
+    }
+    return NULL;
+}
+
+static long fn_lWrap(long lAt, long lSize)
+{
+    lAt %= lSize;
+    return lAt < 0 ? lAt + lSize : lAt;
+}
+
+/* past an end of the texture: at its other side, or mirrored */
+static long fn_lPast(long lAt, long lSize, long bMirror)
+{
+    if ( !bMirror )
+    {
+        return fn_lWrap(lAt, lSize);
+    }
+    lAt = fn_lWrap(lAt, 2 * lSize);
+    return lAt < lSize ? lAt : 2 * lSize - 1 - lAt;
+}
+
+/* the mean of the texels at most lReach away along one axis, those of the key (weight 0) left out */
+static void fn_vBlurAxis(const float *d_xFrom, const float *d_xWeight, float *d_xTo, long lWidth, long lHeight, long lReach, long bDown, long bMirror)
+{
+    long lNbLines = bDown ? lWidth : lHeight, lNb = bDown ? lHeight : lWidth, lStep = bDown ? lWidth : 1, lLine, i;
+
+    for ( lLine = 0 ; lLine < lNbLines ; lLine++ )
+    {
+        long lFirst = bDown ? lLine : lLine * lWidth;
+        double dSum = 0.0, dWeight = 0.0;       /* of the window, moved along the line */
+
+        for ( i = -lReach ; i <= lReach ; i++ )
+        {
+            long lAt = lFirst + fn_lPast(i, lNb, bMirror) * lStep;
+
+            dSum += d_xFrom[lAt] * d_xWeight[lAt];
+            dWeight += d_xWeight[lAt];
+        }
+        for ( i = 0 ; i < lNb ; i++ )
+        {
+            long lOut = lFirst + fn_lPast(i - lReach, lNb, bMirror) * lStep, lIn = lFirst + fn_lPast(i + lReach + 1, lNb, bMirror) * lStep;
+
+            d_xTo[lFirst + i * lStep] = dWeight > 0.5 ? (float)(dSum / dWeight) : 0.0f;
+            dSum += (double)(d_xFrom[lIn] * d_xWeight[lIn]) - (double)(d_xFrom[lOut] * d_xWeight[lOut]);
+            dWeight += (double)d_xWeight[lIn] - (double)d_xWeight[lOut];
+        }
+    }
+}
+
+static void fn_vBlur(const float *d_xFrom, const float *d_xWeight, float *d_xTo, float *d_xRoom, long lWidth, long lHeight, long lReach, long bEnds)
+{
+    fn_vBlurAxis(d_xFrom, d_xWeight, d_xRoom, lWidth, lHeight, lReach, 0, 0);
+    fn_vBlurAxis(d_xRoom, d_xWeight, d_xTo, lWidth, lHeight, lReach, 1, bEnds);
+}
+
+/* the surface to half the height, the bolts from there to the top */
+static void fn_vRaiseBolts(float *d_xRelief, long lWidth, long lHeight, const tdstReliefBolt *a4_stBolt)
+{
+    long lX, lY, i;
+
+    for ( lY = 0 ; lY < lHeight ; lY++ )
+    {
+        for ( lX = 0 ; lX < lWidth ; lX++ )
+        {
+            float *p_xAt = &d_xRelief[lY * lWidth + lX];
+
+            *p_xAt *= 0.5f;
+            for ( i = 0 ; i < C_lNbBolts ; i++ )
+            {
+                float xU = (((float)lX + 0.5f) / (float)lWidth - a4_stBolt[i].xU) / a4_stBolt[i].xRadius;
+                float xV = (((float)lY + 0.5f) / (float)lHeight - a4_stBolt[i].xV) / a4_stBolt[i].xRadius;
+                float xOut2 = xU * xU + xV * xV;
+
+                if ( xOut2 < 1.0f )
+                {
+                    *p_xAt = 0.5f + 0.5f * SDL_sqrtf(1.0f - xOut2);
+                }
+            }
+        }
+    }
+}
+
+float * __cdecl GLI_fn_d_xMakeVKRelief(const struct GLI_tdstTexture_ *p_stTexture, const unsigned char *p_ucTexels, long lWidth, long lHeight,
+                                      const unsigned char *p_ucKey, GLI_tdstVKRelief *p_stRelief)
+{
+    const tdstReliefKind *p_stKind = GLI_fn_xGetVKReliefScale() > 0.0f ? fn_p_stKindOf(p_stTexture->szFileName) : NULL;
+    size_t ulNb = (size_t)(lWidth * lHeight), i;
+    float *d_xRelief, *d_xLight, *d_xWeight, *d_xAround, *d_xRoom;
+
+    memset(p_stRelief, 0, sizeof(*p_stRelief));
+    if ( p_stKind == NULL || (d_xRelief = (float *)calloc(5 * ulNb, sizeof(float))) == NULL )
+    {
+        return NULL;
+    }
+    d_xLight = d_xRelief + ulNb;
+    d_xWeight = d_xLight + ulNb;
+    d_xAround = d_xWeight + ulNb;
+    d_xRoom = d_xAround + ulNb;
+    for ( i = 0 ; i < ulNb ; i++ )
+    {
+        const unsigned char *p_ucAt = p_ucTexels + 4 * i;
+
+        d_xWeight[i] = p_ucKey != NULL && SDL_memcmp(p_ucAt, p_ucKey, 3) == 0 ? 0.0f : 1.0f;
+        d_xLight[i] = (0.3f * (float)p_ucAt[0] + 0.59f * (float)p_ucAt[1] + 0.11f * (float)p_ucAt[2]) / 255.0f;
+    }
+    fn_vBlur(d_xLight, d_xWeight, d_xAround, d_xRoom, lWidth, lHeight, SDL_max(1, (long)(p_stKind->xWide * (float)lWidth)), p_stKind->bEnds);
+    for ( i = 0 ; i < ulNb ; i++ )
+    {
+        float xDown = SDL_clamp((d_xAround[i] - d_xLight[i] - p_stKind->xStart) / (p_stKind->xFull - p_stKind->xStart), 0.0f, 1.0f);
+
+        d_xLight[i] = 1.0f - xDown * xDown * (3.0f - 2.0f * xDown);
+    }
+    if ( p_stKind->a4_stBolt != NULL )
+    {
+        fn_vRaiseBolts(d_xLight, lWidth, lHeight, p_stKind->a4_stBolt);
+    }
+    /* no steps from one texel to the next: they would show as stairs */
+    fn_vBlur(d_xLight, d_xWeight, d_xRelief, d_xRoom, lWidth, lHeight, SDL_max(1, lWidth / 128) * SDL_max(1, p_stKind->lSmooth), p_stKind->bEnds);
+    p_stRelief->bEnds = p_stKind->bEnds;
+    p_stRelief->bOut = p_stKind->a4_stBolt != NULL;
+    p_stRelief->xDepth = p_stKind->xDepth * GLI_fn_xGetVKReliefScale();
+    SDL_Log("GliVK: relief for %s, %ld x %ld, %.3f deep", p_stTexture->szFileName, lWidth, lHeight, p_stRelief->xDepth);
+    return d_xRelief;
+}
+
+void __cdecl GLI_fn_vStoreVKRelief(unsigned int *p_ulTexels, const float *d_xRelief, long lWidth, long lHeight)
+{
+    long i;
+
+    for ( i = 0 ; i < lWidth * lHeight ; i++ )
+    {
+        unsigned char *p_ucAlpha = (unsigned char *)&p_ulTexels[i] + 3;
+
+        if ( *p_ucAlpha != 0 )
+        {
+            *p_ucAlpha = (unsigned char)(C_xReliefBottom + C_xReliefRange * d_xRelief[i] + 0.5f);
+        }
+    }
+}
+
+void __cdecl GLI_fn_vHalveVKRelief(float *d_xRelief, long lWidth, long lHeight)
+{
+    long lToWidth = lWidth > 1 ? lWidth >> 1 : 1, lToHeight = lHeight > 1 ? lHeight >> 1 : 1, lX, lY;
+
+    for ( lY = 0 ; lY < lToHeight ; lY++ )
+    {
+        for ( lX = 0 ; lX < lToWidth ; lX++ )
+        {
+            long lX0 = SDL_min(2 * lX, lWidth - 1), lX1 = SDL_min(2 * lX + 1, lWidth - 1);
+            long lY0 = SDL_min(2 * lY, lHeight - 1) * lWidth, lY1 = SDL_min(2 * lY + 1, lHeight - 1) * lWidth;
+
+            d_xRelief[lY * lToWidth + lX] = 0.25f * (d_xRelief[lY0 + lX0] + d_xRelief[lY0 + lX1] + d_xRelief[lY1 + lX0] + d_xRelief[lY1 + lX1]);
+        }
+    }
+}

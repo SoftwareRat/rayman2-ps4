@@ -24,6 +24,10 @@ not listed here.
 - **New: Grass** (Port Options, Graphics; needs Modern graphics; off by default, moderate or lush): blades that move in the wind and give way to
   Rayman, on the grass and moss of the forests and glades and the brown leaves of The Canopy. It can be switched during play
   (unbelievableflavour, #19).
+- **New: Surface depth** (Port Options, Graphics; needs Modern graphics; off by default): plank floors and bridges, the
+  pirates' wooden walls, doors and crates, carved stones, cages and the mud of the marshes have depth instead of a flat picture. The
+  heights are made from the textures, so nothing has to be added
+  (unbelievableflavour, #21).
 
 ## v0.9.0 (2026-12-31)
 

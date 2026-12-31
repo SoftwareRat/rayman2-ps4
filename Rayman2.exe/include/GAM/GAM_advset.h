@@ -38,9 +38,10 @@
 #define GAM_C_hModernMirror                 19028   /* "Water reflections" with its value */
 #define GAM_C_hGraphicsHdTextures           19029   /* "HD textures" with its value (GLI/Specif/PC_TexPack.h) */
 #define GAM_C_hModernGrass                  19030   /* "Grass" with its value */
+#define GAM_C_hModernRelief                 19032   /* "Surface depth" with its value */
 #define GAM_C_hDisplayTitle                 19027   /* Port Options entry and page title: the frames and the view */
 #define GAM_C_hGraphicsRenderer             19031   /* "Renderer" with its value (GLI/Specif/GLI_Drivers.h) */
-#define GAM_C_lNbAdvancedSettingsTexts      32
+#define GAM_C_lNbAdvancedSettingsTexts      33
 
 /* ubi.ini key beside the original's Language, in its section: 0 or 1 */
 #define GAM_C_szIniDreamcastLevels          "DreamcastLevels"
@@ -73,9 +74,11 @@
 #define GAM_C_szIniModernMirror             "ModernMirror"
 /* ubi.ini key in the same section: grass on the ground, 0 (default) none, 1 moderate, 2 lush */
 #define GAM_C_szIniModernGrass              "ModernGrass"
+/* ubi.ini key in the same section: 1 depth in planks and carved stones, 0 (default) not */
+#define GAM_C_szIniModernRelief             "ModernRelief"
 
-/* "HD textures" from ubi.ini, before the first textures are loaded (the other settings: at a level load's end) */
-extern void GAM_fn_vReadHdTexturesSetting(void);
+/* What the textures are loaded with, from ubi.ini, before the first are loaded (the other settings: at a level load's end) */
+extern void GAM_fn_vReadTextureSettings(void);
 
 /* The text of a fork handle in the current language (FON_fn_szGetTextPointerForHandle) */
 extern char *GAM_fn_szGetAdvancedSettingsText(long hText);

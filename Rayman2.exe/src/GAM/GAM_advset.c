@@ -512,6 +512,31 @@ static ACP_tdxBool fn_bModernOn(void)
     return (ACP_tdxBool)(fn_bModern() && GLD_PC_lGetQuality(GLD_PC_C_lQualityModern) != 0);
 }
 
+static long fn_lGetRelief(void)
+{
+    return GLD_PC_lGetQuality(GLD_PC_C_lQualityRelief);
+}
+
+/* the driver makes the heights as it loads the textures: a change loads them again before the next frame */
+static void fn_vSetRelief(long lRelief)
+{
+    if (lRelief == fn_lGetRelief())
+        return;
+    GLD_PC_vSetQuality(GLD_PC_C_lQualityRelief, lRelief);
+    if (GLD_PC_lGetQuality(GLD_PC_C_lQualityModern) != 0)
+        GLI_fn_vRequestTexturesReload();
+}
+
+/* the original's draws take textures without heights */
+static void fn_vSetModern(long lModern)
+{
+    if (lModern == GLD_PC_lGetQuality(GLD_PC_C_lQualityModern))
+        return;
+    GLD_PC_vSetQuality(GLD_PC_C_lQualityModern, lModern);
+    if (fn_lGetRelief() != 0)
+        GLI_fn_vRequestTexturesReload();
+}
+
 /* TAA takes the place of anti-aliasing's samples (GliModern/src/GLM_steady.c) */
 static ACP_tdxBool fn_bModernTAA(void)
 {
@@ -715,7 +740,7 @@ static tdstSetting gs_a_stSettings[] =
     /* the renderer's: the driver takes a change at its next frame */
 #ifdef RAYMAN2_MODERN
     { GAM_C_hGraphicsModern, "R2:AdvancedSettings:Modern", GAM_C_szIniModern,
-      &gs_stKindModern, fn_bModern, GLD_PC_C_lQualityModern, NULL, NULL,
+      &gs_stKindModern, fn_bModern, GLD_PC_C_lQualityModern, NULL, fn_vSetModern,
       { "/C:MODERN GRAPHICS - %s", "/C:GRAPHISMES MODERNES - %s", "/C:GR\xE1" "FICOS MODERNOS - %s", "/C:GRAFICA MODERNA - %s",
         "/C:MODERNE GRAFIK - %s" } },
     { GAM_C_hModernQuality, "R2:AdvancedSettings:ModernQuality", NULL,
@@ -736,6 +761,9 @@ static tdstSetting gs_a_stSettings[] =
     { GAM_C_hModernGrass, "R2:AdvancedSettings:ModernGrass", GAM_C_szIniModernGrass,
       &gs_stKindGrass, fn_bModernOn, GLD_PC_C_lQualityGrass, NULL, NULL,
       { "/C:GRASS - %s", "/C:HERBE - %s", "/C:HIERBA - %s", "/C:ERBA - %s", "/C:GRAS - %s" } },
+    { GAM_C_hModernRelief, "R2:AdvancedSettings:ModernRelief", GAM_C_szIniModernRelief,
+      &gs_stKindOff, fn_bModernOn, C_lNoQuality, fn_lGetRelief, fn_vSetRelief,
+      { "/C:SURFACE DEPTH - %s", "/C:RELIEF - %s", "/C:RELIEVE - %s", "/C:RILIEVO - %s", "/C:RELIEF - %s" } },
     { GAM_C_hModernTAA, "R2:AdvancedSettings:ModernTAA", GAM_C_szIniModernTAA,
       &gs_stKindOff, fn_bModernTAA, GLD_PC_C_lQualitySteady, NULL, NULL,
       { "/C:TAA - %s", "/C:TAA - %s", "/C:TAA - %s", "/C:TAA - %s", "/C:TAA - %s" } },
@@ -828,13 +856,13 @@ static char *fn_szSettingText(tdstSetting *p_stSetting, long lLanguage)
     return p_stSetting->szText;
 }
 
-static void fn_vReadSetting(const tdstSetting *p_stSetting)
+static long fn_lReadSetting(const tdstSetting *p_stSetting)
 {
     char szValue[8];
 
     szValue[0] = '\0';
     GAM_fn_vReadStringInUbiIniFile(C_szIniSection, p_stSetting->szIniKey, sizeof(szValue), szValue);
-    fn_vSetSetting(p_stSetting, p_stSetting->p_stKind->p_fn_lRead(p_stSetting->p_stKind, szValue));
+    return p_stSetting->p_stKind->p_fn_lRead(p_stSetting->p_stKind, szValue);
 }
 
 /* Every setting from ubi.ini */
@@ -844,14 +872,22 @@ static void fn_vReadSettings(void)
 
     for (l = 0; l < C_lNbSettings; l++)
     {
-        if (gs_a_stSettings[l].szIniKey != NULL)
-            fn_vReadSetting(&gs_a_stSettings[l]);
+        const tdstSetting *p_stSetting = &gs_a_stSettings[l];
+
+        if (p_stSetting->szIniKey == NULL)
+            continue;
+        fn_vSetSetting(p_stSetting, fn_lReadSetting(p_stSetting));
     }
 }
 
-void GAM_fn_vReadHdTexturesSetting(void)
+void GAM_fn_vReadTextureSettings(void)
 {
-    fn_vReadSetting(fn_p_stSettingOfText(GAM_C_hGraphicsHdTextures));
+    fn_vSetSetting(fn_p_stSettingOfText(GAM_C_hGraphicsHdTextures), fn_lReadSetting(fn_p_stSettingOfText(GAM_C_hGraphicsHdTextures)));
+#ifdef RAYMAN2_MODERN
+    /* not through their set functions: there are no textures yet to load again */
+    GLD_PC_vSetQuality(GLD_PC_C_lQualityModern, fn_lReadSetting(fn_p_stSettingOfText(GAM_C_hGraphicsModern)));
+    GLD_PC_vSetQuality(GLD_PC_C_lQualityRelief, fn_lReadSetting(fn_p_stSettingOfText(GAM_C_hModernRelief)));
+#endif /* RAYMAN2_MODERN */
 }
 
 /* The value after the current one: the kind's list in turn, from an unlisted value as from the
@@ -950,7 +986,8 @@ static const tdstPageEntry gs_a_stGraphicsEntries[] =
     { GAM_C_hGraphicsRenderScale, NULL, NULL },
     { GAM_C_hGraphicsAntiAliasing, NULL, NULL },
 #ifdef RAYMAN2_MODERN
-    { GAM_C_hModernGrass, NULL, NULL }    /* here: the Modern graphics page is full */
+    { GAM_C_hModernGrass, NULL, NULL },    /* here: the Modern graphics page is full, and this one now too */
+    { GAM_C_hModernRelief, NULL, NULL }
 #endif /* RAYMAN2_MODERN */
 };
 static tdstPage gs_stGraphics = { gs_a_stGraphicsEntries, M_lNbOf(gs_a_stGraphicsEntries), GAM_C_hGraphicsTitle, TRUE };
