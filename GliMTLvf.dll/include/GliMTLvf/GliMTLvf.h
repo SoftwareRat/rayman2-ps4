@@ -35,6 +35,17 @@
 #include "GLI/Specif/PC_DisplayMode.h"
 #include "GLD/Specif/DevVpt.h"
 
+/* ---- A texture as the driver keeps it (the engine's texture holds a pointer to it where
+   the Direct3D 6 driver keeps its texture interface, offset 0x10) ------------------------ */
+#define C_lMTLNbAddressModes    4       /* U wrap / clamp x V wrap / clamp */
+
+typedef struct GLI_tdstMTLTexture_
+{
+    id<MTLTexture>  hTexture;
+    long            lWidth, lHeight;
+    long            bAlphaFormat;       /* the pixel format the engine chose has alpha bits */
+} GLI_tdstMTLTexture;
+
 /* ---- Device (mtl_dev.m) ------------------------------------------------------------ */
 extern void                *GLI_MTL_g_p_stSDLWindow;   /* the SDL window the layer belongs to */
 extern id<MTLDevice>        GLI_g_hMTLDevice;
@@ -60,6 +71,12 @@ long __cdecl GLI_MTL_fn_bDrawBitmapRows(const unsigned int *p_ulRows, long lWidt
                                         long lLeft, long lTop, long lRight, long lBottom);
 /* the frame presented (bSynchro: at the vertical blank; bLowLatency: returns once it is drawn) */
 void __cdecl GLI_MTL_fn_vPresentFrame(long bSynchro, long bLowLatency);
+
+/* ---- Textures (mtl_tex.m) ----------------------------------------------------------- */
+/* bytes R, G, B, A; what is recorded with one keeps it until it is drawn */
+long __cdecl GLI_fn_bCreateMTLTexture(GLI_tdstMTLTexture *p_stTexture, long lWidth, long lHeight, long lNbLevels);
+void __cdecl GLI_fn_vFillMTLTexture(GLI_tdstMTLTexture *p_stTexture, long lLevel, long lWidth, long lHeight, const unsigned int *p_ulTexels);
+void __cdecl GLI_fn_vDestroyMTLTexture(GLI_tdstMTLTexture *p_stTexture);
 
 /* ---- Entry points (GLI_g_stDriverMTL, mtl_drv.m) and what the shared files call ---- */
 void __cdecl GLI_MTL_DRV_xInitDriver(void *hWnd, unsigned long ulWidth, unsigned long ulHeight, unsigned long ulBpp);

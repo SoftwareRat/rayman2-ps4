@@ -1,35 +1,105 @@
 /*
  ----------------------------------------------------------------------------------------
-  mtl_draw.m : rendering of the Metal driver, as vk_draw.c is the Vulkan driver's: the device
-  calls of the shared files (GLI_DRV_M_*) under the states kept here.
+  mtl_draw.m : rendering of the Metal driver, as vk_draw.c is the Vulkan driver's.
 
-  In work: frames, clears and the flip are here; the triangle and line lists are not drawn yet.
+  The Direct3D 6 driver draws pre-transformed vertices (GLI_tdstTLVertex) as triangle and line
+  lists, under a few render and texture-stage states. Its device-independent files reach the device
+  only through GLI_DRV_M_SetRenderState, _SetTextureStageState, _SetTexture and _DrawPrimitive
+  (GliDX6vf_State.h). This file is the Metal branch of those four: it keeps the states as the device
+  does, and records each list under them into the frame's command buffer.
 
-  Frames: C_lMTLNbFrames in flight. A frame opens on the first thing recorded after a present and
-  is presented at the flip. It is drawn into a colour target of the driver's own, of the window's
-  size, and copied into the layer's drawable at the flip: the drawable is asked for as late as it
-  can be, since the wait for one is the wait for the screen. Depth: 16 bits, Direct3D's [0, 1]
-  (Metal's own), cleared to 0 with a GEQUAL test.
+  State mapping, as the Vulkan driver's:
+    ZENABLE / ZWRITEENABLE / ZFUNC          depth states, made on first use
+    ALPHABLENDENABLE / SRCBLEND / DESTBLEND blending (in the pipeline: one per combination,
+                                            made on first use)
+    ALPHATESTENABLE / ALPHAREF, COLORKEYENABLE, FOGENABLE / FOGCOLOR, COLOROP / ALPHAOP
+                                            in the shaders (GLI_tdstMTLPush)
+    ADDRESSU / ADDRESSV                     one sampler per wrap / clamp pair
+    CULLMODE (none), DITHERENABLE, SPECULARENABLE (off), filters (linear): fixed
+
+  Shaders: the Vulkan driver's (GliVKvf.dll/shaders), translated to Metal's language when the game
+  is built, compiled when the renderer starts.
+
+  Frames: C_lMTLNbFrames in flight, each with buffers for the vertices and the bitmap texels it
+  draws. A frame opens on the first thing recorded after a present and is presented at the flip. It
+  is drawn into a colour target of the driver's own, of the window's size, and copied into the
+  layer's drawable at the flip: the drawable is asked for as late as it can be, since the wait for
+  one is the wait for the screen. A list under the same states and primitive type as the one before,
+  whose vertices follow it in the buffer, extends that draw (the OpenGL driver's batching: same
+  triangles in the same order under the same states). A command buffer keeps what it draws with
+  (textures, buffers) until it is done, so they may be released at any time. Depth: 16 bits,
+  Direct3D's [0, 1] (Metal's own), cleared to 0 with a GEQUAL test.
  ----------------------------------------------------------------------------------------
  */
 #include "GliMTLvf/GliMTLvf.h"
 #include "GliDX6vf/GLI_DX6Constants.h"
 #include "GLI/Specif/GLI_Drivers.h"
 
+#include "PRF.h"
+
 #include <SDL3/SDL.h>
 #include <string.h>
+
+/* The shaders as text in Metal's language: gs_a_cTLVertexShader, gs_a_cTLFragmentShader */
+#include "GliMTLvf/GLI_Shaders.h"
 
 /* Render states kept as the device keeps them, by state number */
 #define C_lNbRenderStates   0x100
 #define C_lNbStageStates    0x20
 
+#define C_lNbChunks         32          /* buffers of a frame */
+#define C_ulChunkSize       0x200000u   /* their least size (2 MB: some 65,000 vertices) */
+#define C_lNbPipelines      0x200       /* by key: C_ulKeyBlend, SRCBLEND, DESTBLEND */
+#define C_ulKeyBlend        0x100u
+#define C_ulVertexSize      sizeof(GLI_tdstTLVertex)
+/* what the encoder's buffer tables hold: the shaders' constants, the vertices */
+#define C_ulPushIndex       0
+#define C_ulVertexIndex     1
+#define C_lAddressClampClamp 3          /* sampler of an address mode pair: bit 1 U clamps, bit 0 V clamps */
+
+/* The shaders' constants (GLI_TLVertex.*: GLI_tdstPush) */
+typedef struct GLI_tdstMTLPush_
+{
+    float a_xFogColor[4];
+    float xScreenWidth;
+    float xScreenHeight;
+    float xAlphaRef;
+    int   iHasTexture;
+    int   iAlphaFormat;
+    int   iColorOp;
+    int   iAlphaOp;
+    int   iColorKey;
+    int   iAlphaTest;
+    int   iFog;
+    int   a_iUnused[2];         /* the size Metal gives it: a multiple of its widest member */
+} GLI_tdstMTLPush;
+
+typedef struct GLI_tdstMTLFrame_
+{
+    id<MTLBuffer>   a_hChunk[C_lNbChunks];
+    long            lChunk;             /* the chunk being filled */
+    NSUInteger      ulUsed;             /* bytes of it used */
+} GLI_tdstMTLFrame;
+
 static DWORD gs_a_ulRenderState[C_lNbRenderStates];
 static DWORD gs_a_ulStageState[C_lNbStageStates];
-static void *gs_p_vTexture = NULL;
+static GLI_tdstMTLTexture *gs_p_stTexture = NULL;
+static long gs_bStatesChanged = 1;      /* a device state changed since the last draw started */
 
 /* the engine's screen, in pixels of its own */
 static float gs_xScreenWidth = 640.0f;
 static float gs_xScreenHeight = 480.0f;
+
+static id<MTLFunction>          gs_hVertexShader = nil;
+static id<MTLFunction>          gs_hFragmentShader = nil;
+static id<MTLRenderPipelineState> gs_a_hPipeline[C_lNbPipelines];
+static id<MTLDepthStencilState> gs_a_hDepthState[2][MTLCompareFunctionAlways + 1];     /* by write, then test */
+static id<MTLSamplerState>      gs_a_hSampler[C_lMTLNbAddressModes];
+static GLI_tdstMTLTexture       gs_stWhite;         /* bound when a draw has no texture */
+static GLI_tdstMTLTexture       gs_stBitmap;        /* the bitmap blits' texture */
+static long                     gs_bBitmapReady = 0;    /* it holds a bitmap */
+static GLI_tdstMTLFrame         gs_a_stFrame[C_lMTLNbFrames];
+static long                     gs_lFrame = 0;
 
 /* the target and its depth, of the window's size in pixels */
 static id<MTLTexture>   gs_hTarget = nil;
@@ -48,6 +118,79 @@ static id<MTLRenderCommandEncoder>  gs_hEncoder = nil;         /* nil: outside a
 static long          gs_lClearWaiting = 0;
 static MTLClearColor gs_stClearColor;
 
+/* what the encoder has bound (bValid 0: nothing known). None of these is kept alive by it: they
+   are compared only, within one encoder, which keeps them */
+static struct
+{
+    long                    bValid;
+    unsigned long           ulPipeline;
+    id<MTLDepthStencilState> hDepthState;
+    id<MTLTexture>          hTexture;
+    id<MTLSamplerState>     hSampler;
+    id<MTLBuffer>           hVertexBuffer;
+    GLI_tdstMTLPush         stPush;
+} gs_stBound;
+
+/* the draw being extended */
+static struct
+{
+    long            bOpen;
+    DWORD           ulType;
+    id<MTLBuffer>   hBuffer;
+    NSUInteger      ulEnd;              /* where its vertices end in the buffer */
+    NSUInteger      ulFirst;
+    NSUInteger      ulCount;
+} gs_stDraw;
+
+#if defined(USE_PROFILER)
+/* draws and vertices of the frame, plotted at each present */
+static long gs_lNbDraws = 0;
+static long gs_lNbVertices = 0;
+#endif /* USE_PROFILER */
+
+/* a shader compiled, retained; nil with SDL's error set */
+static id<MTLFunction> fn_hCreateShader(const char *szSource)
+{
+    NSError *p_stError = nil;
+    id<MTLLibrary> hLibrary = [GLI_g_hMTLDevice newLibraryWithSource:[NSString stringWithUTF8String:szSource] options:nil error:&p_stError];
+    id<MTLFunction> hShader;
+
+    if ( hLibrary == nil )
+    {
+        SDL_SetError("a shader does not compile: %s", [p_stError.localizedDescription UTF8String]);
+        return nil;
+    }
+    hShader = [hLibrary newFunctionWithName:@"main0"];
+    [hLibrary release];
+    if ( hShader == nil )
+    {
+        SDL_SetError("a shader has no entry");
+    }
+    return hShader;
+}
+
+/* The samplers; the texture a draw without one has bound: the shaders do not read it */
+static void fn_vCreateSamplers(void)
+{
+    MTLSamplerDescriptor *p_stSampler = [[[MTLSamplerDescriptor alloc] init] autorelease];
+    static const unsigned int s_ulWhite = 0xffffffffu;
+    long i;
+
+    p_stSampler.magFilter = MTLSamplerMinMagFilterLinear;
+    p_stSampler.minFilter = MTLSamplerMinMagFilterLinear;
+    p_stSampler.mipFilter = MTLSamplerMipFilterLinear;
+    for ( i = 0 ; i < C_lMTLNbAddressModes ; i++ )
+    {
+        p_stSampler.sAddressMode = (i & 2) ? MTLSamplerAddressModeClampToEdge : MTLSamplerAddressModeRepeat;
+        p_stSampler.tAddressMode = (i & 1) ? MTLSamplerAddressModeClampToEdge : MTLSamplerAddressModeRepeat;
+        gs_a_hSampler[i] = [GLI_g_hMTLDevice newSamplerStateWithDescriptor:p_stSampler];
+    }
+    if ( GLI_fn_bCreateMTLTexture(&gs_stWhite, 1, 1, 1) )
+    {
+        GLI_fn_vFillMTLTexture(&gs_stWhite, 0, 1, 1, &s_ulWhite);
+    }
+}
+
 long __cdecl GLI_MTL_fn_bInitRenderer(void)
 {
     gs_hFreeFrames = dispatch_semaphore_create(C_lMTLNbFrames);
@@ -55,6 +198,16 @@ long __cdecl GLI_MTL_fn_bInitRenderer(void)
     {
         SDL_SetError("no memory for the renderer");
         return 0;
+    }
+    @autoreleasepool
+    {
+        gs_hVertexShader = fn_hCreateShader(gs_a_cTLVertexShader);
+        gs_hFragmentShader = gs_hVertexShader != nil ? fn_hCreateShader(gs_a_cTLFragmentShader) : nil;
+        if ( gs_hFragmentShader == nil )
+        {
+            return 0;       /* the device closes, and the renderer with it */
+        }
+        fn_vCreateSamplers();
     }
     GLI_MTL_fn_vResetRenderStates();
     return 1;
@@ -70,9 +223,25 @@ static void fn_vDestroyTarget(void)
     gs_ulHeight = 0;
 }
 
+/* the draw being extended, recorded */
+static void fn_vCloseDraw(void)
+{
+    if ( gs_stDraw.bOpen )
+    {
+        [gs_hEncoder drawPrimitives:(gs_stDraw.ulType == GLI_D3DPT_LINELIST) ? MTLPrimitiveTypeLine : MTLPrimitiveTypeTriangle
+                        vertexStart:gs_stDraw.ulFirst vertexCount:gs_stDraw.ulCount];
+#if defined(USE_PROFILER)
+        gs_lNbDraws++;
+        gs_lNbVertices += (long)gs_stDraw.ulCount;
+#endif /* USE_PROFILER */
+        gs_stDraw.bOpen = 0;
+    }
+}
+
 /* the render pass ended, what it drew kept */
 static void fn_vEndRendering(void)
 {
+    fn_vCloseDraw();
     if ( gs_hEncoder != nil )
     {
         [gs_hEncoder endEncoding];
@@ -99,7 +268,7 @@ static void fn_vCommit(void)
 
 void __cdecl GLI_MTL_fn_vCloseRenderer(void)
 {
-    long i;
+    long i, j;
 
     if ( gs_hFreeFrames == NULL )
     {
@@ -127,17 +296,54 @@ void __cdecl GLI_MTL_fn_vCloseRenderer(void)
         gs_hFreeFrames = NULL;
         fn_vDestroyTarget();
         gs_lClearWaiting = 0;
+        for ( i = 0 ; i < C_lMTLNbFrames ; i++ )
+        {
+            for ( j = 0 ; j < C_lNbChunks ; j++ )
+            {
+                [gs_a_stFrame[i].a_hChunk[j] release];
+            }
+        }
+        memset(gs_a_stFrame, 0, sizeof(gs_a_stFrame));
+        gs_lFrame = 0;
+        for ( i = 0 ; i < C_lNbPipelines ; i++ )
+        {
+            [gs_a_hPipeline[i] release];
+            gs_a_hPipeline[i] = nil;
+        }
+        for ( i = 0 ; i <= (long)MTLCompareFunctionAlways ; i++ )
+        {
+            for ( j = 0 ; j < 2 ; j++ )
+            {
+                [gs_a_hDepthState[j][i] release];
+                gs_a_hDepthState[j][i] = nil;
+            }
+        }
+        for ( i = 0 ; i < C_lMTLNbAddressModes ; i++ )
+        {
+            [gs_a_hSampler[i] release];
+            gs_a_hSampler[i] = nil;
+        }
+        GLI_fn_vDestroyMTLTexture(&gs_stWhite);
+        GLI_fn_vDestroyMTLTexture(&gs_stBitmap);
+        gs_bBitmapReady = 0;
+        [gs_hVertexShader release];
+        gs_hVertexShader = nil;
+        [gs_hFragmentShader release];
+        gs_hFragmentShader = nil;
     }
 }
 
 static id<MTLTexture> fn_hCreateTarget(MTLPixelFormat eFormat, NSUInteger ulWidth, NSUInteger ulHeight)
 {
-    MTLTextureDescriptor *p_stDescriptor = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:eFormat
-                                                                 width:ulWidth height:ulHeight mipmapped:NO];
+    @autoreleasepool
+    {
+        MTLTextureDescriptor *p_stDescriptor = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:eFormat
+                                                                     width:ulWidth height:ulHeight mipmapped:NO];
 
-    p_stDescriptor.usage = MTLTextureUsageRenderTarget;
-    p_stDescriptor.storageMode = MTLStorageModePrivate;
-    return [GLI_g_hMTLDevice newTextureWithDescriptor:p_stDescriptor];
+        p_stDescriptor.usage = MTLTextureUsageRenderTarget;
+        p_stDescriptor.storageMode = MTLStorageModePrivate;
+        return [GLI_g_hMTLDevice newTextureWithDescriptor:p_stDescriptor];
+    }
 }
 
 /*
@@ -177,12 +383,18 @@ static long fn_bBeginFrame(void)
         SDL_Log("GliMTL: target %dx%d", iWidth, iHeight);
     }
     dispatch_semaphore_wait(gs_hFreeFrames, DISPATCH_TIME_FOREVER);
-    gs_hCommands = [[GLI_g_hMTLQueue commandBuffer] retain];
+    @autoreleasepool
+    {
+        gs_hCommands = [[GLI_g_hMTLQueue commandBuffer] retain];
+    }
     if ( gs_hCommands == nil )
     {
         dispatch_semaphore_signal(gs_hFreeFrames);
         return 0;
     }
+    /* the frame that had these buffers is drawn: they are filled again */
+    gs_a_stFrame[gs_lFrame].lChunk = 0;
+    gs_a_stFrame[gs_lFrame].ulUsed = 0;
     /* a frame starts black, as a new back buffer */
     gs_lClearWaiting = C_lClearColor | C_lClearDepth;
     gs_stClearColor = MTLClearColorMake(0.0, 0.0, 0.0, 1.0);
@@ -192,23 +404,26 @@ static long fn_bBeginFrame(void)
 /* a render pass on the target: with the clears that wait, over what is there otherwise */
 static void fn_vOpenRendering(void)
 {
-    MTLRenderPassDescriptor *p_stPass;
-
     if ( gs_hEncoder != nil )
     {
         return;
     }
-    p_stPass = [MTLRenderPassDescriptor renderPassDescriptor];
-    p_stPass.colorAttachments[0].texture = gs_hTarget;
-    p_stPass.colorAttachments[0].loadAction = (gs_lClearWaiting & C_lClearColor) ? MTLLoadActionClear : MTLLoadActionLoad;
-    p_stPass.colorAttachments[0].storeAction = MTLStoreActionStore;
-    p_stPass.colorAttachments[0].clearColor = gs_stClearColor;
-    p_stPass.depthAttachment.texture = gs_hDepth;
-    p_stPass.depthAttachment.loadAction = (gs_lClearWaiting & C_lClearDepth) ? MTLLoadActionClear : MTLLoadActionLoad;
-    p_stPass.depthAttachment.storeAction = MTLStoreActionStore;
-    p_stPass.depthAttachment.clearDepth = 0.0;
-    gs_hEncoder = [[gs_hCommands renderCommandEncoderWithDescriptor:p_stPass] retain];
+    @autoreleasepool
+    {
+        MTLRenderPassDescriptor *p_stPass = [MTLRenderPassDescriptor renderPassDescriptor];
+
+        p_stPass.colorAttachments[0].texture = gs_hTarget;
+        p_stPass.colorAttachments[0].loadAction = (gs_lClearWaiting & C_lClearColor) ? MTLLoadActionClear : MTLLoadActionLoad;
+        p_stPass.colorAttachments[0].storeAction = MTLStoreActionStore;
+        p_stPass.colorAttachments[0].clearColor = gs_stClearColor;
+        p_stPass.depthAttachment.texture = gs_hDepth;
+        p_stPass.depthAttachment.loadAction = (gs_lClearWaiting & C_lClearDepth) ? MTLLoadActionClear : MTLLoadActionLoad;
+        p_stPass.depthAttachment.storeAction = MTLStoreActionStore;
+        p_stPass.depthAttachment.clearDepth = 0.0;
+        gs_hEncoder = [[gs_hCommands renderCommandEncoderWithDescriptor:p_stPass] retain];
+    }
     gs_lClearWaiting = 0;
+    gs_stBound.bValid = 0;
 }
 
 /*
@@ -315,7 +530,16 @@ void __cdecl GLI_MTL_fn_vPresentFrame(long bSynchro, long bLowLatency)
         }
         [gs_hCommands release];
         gs_hCommands = nil;
+        gs_lFrame = (gs_lFrame + 1) % C_lMTLNbFrames;
     }
+#if defined(USE_PROFILER)
+    PRF_fn_vSetIndependantVariableName(0, "MTL draws");
+    PRF_fn_vSetIndependantVariableName(1, "MTL vertices");
+    PRF_fn_vSetIndependantVariable(0, gs_lNbDraws);
+    PRF_fn_vSetIndependantVariable(1, gs_lNbVertices);
+    gs_lNbDraws = 0;
+    gs_lNbVertices = 0;
+#endif /* USE_PROFILER */
 }
 
 /*
@@ -348,13 +572,15 @@ void __cdecl GLI_MTL_fn_vResetRenderStates(void)
     gs_a_ulRenderState[GLI_D3DRS_ALPHATESTENABLE] = 0;
     gs_a_ulRenderState[GLI_D3DRS_ALPHAFUNC] = GLI_D3DCMP_GREATEREQUAL;
     gs_a_ulRenderState[GLI_D3DRS_ALPHAREF] = 0xc0;
-    gs_p_vTexture = NULL;
+    gs_p_stTexture = NULL;
+    gs_bStatesChanged = 1;
 }
 
 void __cdecl GLI_MTL_fn_vSetViewport(long lScreenWidth, long lScreenHeight)
 {
     gs_xScreenWidth = (float)(lScreenWidth > 0 ? lScreenWidth : 1);
     gs_xScreenHeight = (float)(lScreenHeight > 0 ? lScreenHeight : 1);
+    gs_bStatesChanged = 1;
 }
 
 /*
@@ -366,6 +592,10 @@ void __cdecl GLI_MTL_fn_vSetRenderState(DWORD ulState, DWORD ulValue)
 {
     if ( ulState < C_lNbRenderStates )
     {
+        if ( gs_a_ulRenderState[ulState] != ulValue )
+        {
+            gs_bStatesChanged = 1;
+        }
         gs_a_ulRenderState[ulState] = ulValue;
     }
 }
@@ -374,6 +604,10 @@ void __cdecl GLI_MTL_fn_vSetTextureStageState(DWORD ulStage, DWORD ulType, DWORD
 {
     if ( ulStage == 0 && ulType < C_lNbStageStates )
     {
+        if ( gs_a_ulStageState[ulType] != ulValue )
+        {
+            gs_bStatesChanged = 1;
+        }
         gs_a_ulStageState[ulType] = ulValue;
     }
 }
@@ -382,44 +616,391 @@ void __cdecl GLI_MTL_fn_vSetTexture(DWORD ulStage, void *p_vTexture)
 {
     if ( ulStage == 0 )
     {
-        gs_p_vTexture = p_vTexture;
+        if ( gs_p_stTexture != (GLI_tdstMTLTexture *)p_vTexture )
+        {
+            gs_bStatesChanged = 1;
+        }
+        gs_p_stTexture = (GLI_tdstMTLTexture *)p_vTexture;
     }
 }
 
-/* not drawn yet */
-void __cdecl GLI_MTL_fn_vDrawPrimitive(DWORD ulType, DWORD ulVertexType, void *p_vVertices, DWORD ulCount, DWORD ulFlags)
+/* bytes in the frame's buffers, aligned on a vertex (so that lists that follow one another can
+   be drawn as one); NULL when no memory can be had */
+static unsigned char *fn_p_ucAllocFrameBytes(NSUInteger ulBytes, id<MTLBuffer> *p_hBuffer, NSUInteger *p_ulOffset)
 {
-    (void)ulType;
-    (void)ulVertexType;
-    (void)p_vVertices;
-    (void)ulCount;
-    (void)ulFlags;
+    GLI_tdstMTLFrame *p_stFrame = &gs_a_stFrame[gs_lFrame];
+    id<MTLBuffer> hBuffer = p_stFrame->a_hChunk[p_stFrame->lChunk];
+    NSUInteger ulOffset = (p_stFrame->ulUsed + C_ulVertexSize - 1) / C_ulVertexSize * C_ulVertexSize;
+
+    if ( hBuffer == nil || ulOffset + ulBytes > hBuffer.length )
+    {
+        if ( hBuffer != nil && p_stFrame->ulUsed != 0 )
+        {
+            if ( p_stFrame->lChunk + 1 >= C_lNbChunks )
+            {
+                return NULL;
+            }
+            p_stFrame->lChunk++;
+            hBuffer = p_stFrame->a_hChunk[p_stFrame->lChunk];
+        }
+        if ( hBuffer == nil || hBuffer.length < ulBytes )
+        {
+            [hBuffer release];
+            hBuffer = [GLI_g_hMTLDevice newBufferWithLength:(ulBytes > C_ulChunkSize ? ulBytes : C_ulChunkSize)
+                                                    options:MTLResourceStorageModeShared | MTLResourceCPUCacheModeWriteCombined];
+            p_stFrame->a_hChunk[p_stFrame->lChunk] = hBuffer;
+            if ( hBuffer == nil )
+            {
+                p_stFrame->ulUsed = 0;
+                return NULL;
+            }
+        }
+        ulOffset = 0;
+    }
+    p_stFrame->ulUsed = ulOffset + ulBytes;
+    *p_hBuffer = hBuffer;
+    *p_ulOffset = ulOffset;
+    return (unsigned char *)hBuffer.contents + ulOffset;
 }
 
-/* not drawn yet */
+static MTLBlendFactor fn_eBlendFactor(unsigned long ulD3DBlend)
+{
+    switch ( ulD3DBlend )
+    {
+    case 1:  return MTLBlendFactorZero;
+    case 2:  return MTLBlendFactorOne;
+    case 3:  return MTLBlendFactorSourceColor;
+    case 4:  return MTLBlendFactorOneMinusSourceColor;
+    case 5:  return MTLBlendFactorSourceAlpha;
+    case 6:  return MTLBlendFactorOneMinusSourceAlpha;
+    case 7:  return MTLBlendFactorDestinationAlpha;
+    case 8:  return MTLBlendFactorOneMinusDestinationAlpha;
+    case 9:  return MTLBlendFactorDestinationColor;
+    case 10: return MTLBlendFactorOneMinusDestinationColor;
+    default: return MTLBlendFactorOne;
+    }
+}
+
+/* the pipeline of a key, made on first use; nil when it cannot be */
+static id<MTLRenderPipelineState> fn_hGetPipeline(unsigned long ulKey)
+{
+    if ( gs_a_hPipeline[ulKey] == nil )
+    {
+        @autoreleasepool
+        {
+            MTLRenderPipelineDescriptor *p_stPipeline = [[[MTLRenderPipelineDescriptor alloc] init] autorelease];
+            MTLVertexDescriptor *p_stVertex = [MTLVertexDescriptor vertexDescriptor];
+            MTLRenderPipelineColorAttachmentDescriptor *p_stColor = p_stPipeline.colorAttachments[0];
+            static const MTLVertexFormat a_eFormat[4] = { MTLVertexFormatFloat4, MTLVertexFormatUChar4Normalized,
+                                                          MTLVertexFormatUChar4Normalized, MTLVertexFormatFloat2 };
+            static const size_t a_ulOffset[4] = { offsetof(GLI_tdstTLVertex, sx), offsetof(GLI_tdstTLVertex, color),
+                                                  offsetof(GLI_tdstTLVertex, specular), offsetof(GLI_tdstTLVertex, tu) };
+            NSError *p_stError = nil;
+            NSUInteger i;
+
+            for ( i = 0 ; i < 4 ; i++ )
+            {
+                p_stVertex.attributes[i].format = a_eFormat[i];
+                p_stVertex.attributes[i].offset = a_ulOffset[i];
+                p_stVertex.attributes[i].bufferIndex = C_ulVertexIndex;
+            }
+            p_stVertex.layouts[C_ulVertexIndex].stride = C_ulVertexSize;
+            p_stPipeline.vertexDescriptor = p_stVertex;
+            p_stPipeline.vertexFunction = gs_hVertexShader;
+            p_stPipeline.fragmentFunction = gs_hFragmentShader;
+            p_stPipeline.depthAttachmentPixelFormat = MTLPixelFormatDepth16Unorm;
+            /* the target's alpha is not shown and keeps its clear value 1 (as a GL default framebuffer
+               without alpha reads 1): colour channels only */
+            p_stColor.pixelFormat = MTLPixelFormatBGRA8Unorm;
+            p_stColor.writeMask = MTLColorWriteMaskRed | MTLColorWriteMaskGreen | MTLColorWriteMaskBlue;
+            if ( ulKey & C_ulKeyBlend )
+            {
+                p_stColor.blendingEnabled = YES;
+                p_stColor.sourceRGBBlendFactor = fn_eBlendFactor((ulKey >> 4) & 0xf);
+                p_stColor.destinationRGBBlendFactor = fn_eBlendFactor(ulKey & 0xf);
+                p_stColor.sourceAlphaBlendFactor = p_stColor.sourceRGBBlendFactor;
+                p_stColor.destinationAlphaBlendFactor = p_stColor.destinationRGBBlendFactor;
+            }
+            gs_a_hPipeline[ulKey] = [GLI_g_hMTLDevice newRenderPipelineStateWithDescriptor:p_stPipeline error:&p_stError];
+            if ( gs_a_hPipeline[ulKey] == nil )
+            {
+                SDL_LogError(SDL_LOG_CATEGORY_RENDER, "GliMTL: pipeline %03lx failed: %s", ulKey, [p_stError.localizedDescription UTF8String]);
+            }
+        }
+    }
+    return gs_a_hPipeline[ulKey];
+}
+
+/* D3DCMP_NEVER (1) .. D3DCMP_ALWAYS (8) are MTLCompareFunctionNever .. Always in the same order */
+static id<MTLDepthStencilState> fn_hGetDepthState(long bTest, long bWrite, DWORD ulD3DCmp)
+{
+    MTLCompareFunction eCompare = (ulD3DCmp < 1 || ulD3DCmp > 8) ? MTLCompareFunctionAlways
+                                                                 : (MTLCompareFunction)(MTLCompareFunctionNever + (ulD3DCmp - 1));
+
+    if ( !bTest )
+    {
+        /* without the test nothing is written either */
+        eCompare = MTLCompareFunctionAlways;
+        bWrite = 0;
+    }
+    bWrite = bWrite != 0;
+    if ( gs_a_hDepthState[bWrite][eCompare] == nil )
+    {
+        MTLDepthStencilDescriptor *p_stDepth = [[MTLDepthStencilDescriptor alloc] init];
+
+        p_stDepth.depthCompareFunction = eCompare;
+        p_stDepth.depthWriteEnabled = bWrite != 0;
+        gs_a_hDepthState[bWrite][eCompare] = [GLI_g_hMTLDevice newDepthStencilStateWithDescriptor:p_stDepth];
+        [p_stDepth release];
+    }
+    return gs_a_hDepthState[bWrite][eCompare];
+}
+
+/* what a draw binds, each part recorded only when it differs from what is bound; 0: it cannot be drawn */
+static long fn_bBind(unsigned long ulPipeline, id<MTLDepthStencilState> hDepthState, id<MTLTexture> hTexture,
+                     id<MTLSamplerState> hSampler, id<MTLBuffer> hVertexBuffer, const GLI_tdstMTLPush *p_stPush)
+{
+    long bValid = gs_stBound.bValid;
+
+    if ( !bValid || gs_stBound.ulPipeline != ulPipeline )
+    {
+        id<MTLRenderPipelineState> hPipeline = fn_hGetPipeline(ulPipeline);
+
+        if ( hPipeline == nil )
+        {
+            return 0;
+        }
+        [gs_hEncoder setRenderPipelineState:hPipeline];
+        gs_stBound.ulPipeline = ulPipeline;
+    }
+    if ( !bValid || gs_stBound.hDepthState != hDepthState )
+    {
+        [gs_hEncoder setDepthStencilState:hDepthState];
+        gs_stBound.hDepthState = hDepthState;
+    }
+    if ( !bValid || gs_stBound.hTexture != hTexture )
+    {
+        [gs_hEncoder setFragmentTexture:hTexture atIndex:0];
+        gs_stBound.hTexture = hTexture;
+    }
+    if ( !bValid || gs_stBound.hSampler != hSampler )
+    {
+        [gs_hEncoder setFragmentSamplerState:hSampler atIndex:0];
+        gs_stBound.hSampler = hSampler;
+    }
+    if ( !bValid || gs_stBound.hVertexBuffer != hVertexBuffer )
+    {
+        [gs_hEncoder setVertexBuffer:hVertexBuffer offset:0 atIndex:C_ulVertexIndex];
+        gs_stBound.hVertexBuffer = hVertexBuffer;
+    }
+    if ( !bValid || memcmp(&gs_stBound.stPush, p_stPush, sizeof(*p_stPush)) != 0 )
+    {
+        [gs_hEncoder setVertexBytes:p_stPush length:sizeof(*p_stPush) atIndex:C_ulPushIndex];
+        [gs_hEncoder setFragmentBytes:p_stPush length:sizeof(*p_stPush) atIndex:C_ulPushIndex];
+        gs_stBound.stPush = *p_stPush;
+    }
+    gs_stBound.bValid = 1;
+    return 1;
+}
+
+/* the device states bound for a draw (as the Vulkan driver applies them) */
+static long fn_bApplyStates(id<MTLBuffer> hVertexBuffer)
+{
+    GLI_tdstMTLPush stPush;
+    unsigned long ulPipeline = 0;
+    DWORD ulFog = gs_a_ulRenderState[GLI_D3DRS_FOGCOLOR];
+    GLI_tdstMTLTexture *p_stTexture = &gs_stWhite;
+    long lAddress = 0;
+
+    if ( gs_a_ulRenderState[GLI_D3DRS_ALPHABLENDENABLE] )
+    {
+        ulPipeline = C_ulKeyBlend | ((gs_a_ulRenderState[GLI_D3DRS_SRCBLEND] & 0xf) << 4)
+                   | (gs_a_ulRenderState[GLI_D3DRS_DESTBLEND] & 0xf);
+    }
+    memset(&stPush, 0, sizeof(stPush));
+    stPush.a_xFogColor[0] = (float)((ulFog >> 16) & 0xff) / 255.0f;
+    stPush.a_xFogColor[1] = (float)((ulFog >> 8) & 0xff) / 255.0f;
+    stPush.a_xFogColor[2] = (float)(ulFog & 0xff) / 255.0f;
+    stPush.a_xFogColor[3] = 1.0f;
+    stPush.xScreenWidth = gs_xScreenWidth;
+    stPush.xScreenHeight = gs_xScreenHeight;
+    stPush.xAlphaRef = (float)(gs_a_ulRenderState[GLI_D3DRS_ALPHAREF] & 0xff) / 255.0f;
+    stPush.iAlphaTest = gs_a_ulRenderState[GLI_D3DRS_ALPHATESTENABLE] != 0 &&
+                        gs_a_ulRenderState[GLI_D3DRS_ALPHAFUNC] == GLI_D3DCMP_GREATEREQUAL;
+    stPush.iColorOp = (int)gs_a_ulStageState[GLI_D3DTSS_COLOROP];
+    stPush.iAlphaOp = (int)gs_a_ulStageState[GLI_D3DTSS_ALPHAOP];
+    stPush.iFog = gs_a_ulRenderState[GLI_D3DRS_FOGENABLE] != 0;
+    if ( gs_p_stTexture != NULL )
+    {
+        p_stTexture = gs_p_stTexture;
+        lAddress = ((gs_a_ulStageState[GLI_D3DTSS_ADDRESSU] == GLI_D3DTADDRESS_CLAMP) ? 2 : 0)
+                 | ((gs_a_ulStageState[GLI_D3DTSS_ADDRESSV] == GLI_D3DTADDRESS_CLAMP) ? 1 : 0);
+        stPush.iHasTexture = 1;
+        stPush.iAlphaFormat = p_stTexture->bAlphaFormat != 0;
+        stPush.iColorKey = gs_a_ulRenderState[GLI_D3DRS_COLORKEYENABLE] != 0;
+    }
+    return fn_bBind(ulPipeline, fn_hGetDepthState((long)gs_a_ulRenderState[GLI_D3DRS_ZENABLE], (long)gs_a_ulRenderState[GLI_D3DRS_ZWRITEENABLE],
+                                                  gs_a_ulRenderState[GLI_D3DRS_ZFUNC]),
+                    p_stTexture->hTexture, gs_a_hSampler[lAddress], hVertexBuffer, &stPush);
+}
+
+void __cdecl GLI_MTL_fn_vDrawPrimitive(DWORD ulType, DWORD ulVertexType, void *p_vVertices, DWORD ulCount, DWORD ulFlags)
+{
+    NSUInteger ulBytes = (NSUInteger)ulCount * C_ulVertexSize;
+    NSUInteger ulOffset;
+    id<MTLBuffer> hBuffer;
+    unsigned char *p_ucData;
+
+    (void)ulVertexType;     /* always D3DFVF_TLVERTEX */
+    (void)ulFlags;          /* clip / light flags: the vertices are transformed and lit */
+
+    if ( ulCount == 0 || !fn_bBeginFrame() )
+    {
+        return;
+    }
+    p_ucData = fn_p_ucAllocFrameBytes(ulBytes, &hBuffer, &ulOffset);
+    if ( p_ucData == NULL )
+    {
+        return;
+    }
+    memcpy(p_ucData, p_vVertices, ulBytes);
+    /* the same states and type, the vertices right after the draw's: it is extended */
+    if ( gs_stDraw.bOpen && !gs_bStatesChanged && gs_stDraw.ulType == ulType
+         && gs_stDraw.hBuffer == hBuffer && gs_stDraw.ulEnd == ulOffset )
+    {
+        gs_stDraw.ulCount += ulCount;
+        gs_stDraw.ulEnd += ulBytes;
+        return;
+    }
+    fn_vCloseDraw();
+    fn_vOpenRendering();
+    if ( !fn_bApplyStates(hBuffer) )
+    {
+        return;
+    }
+    gs_stDraw.bOpen = 1;
+    gs_stDraw.ulType = ulType;
+    gs_stDraw.hBuffer = hBuffer;
+    gs_stDraw.ulFirst = ulOffset / C_ulVertexSize;
+    gs_stDraw.ulCount = ulCount;
+    gs_stDraw.ulEnd = ulOffset + ulBytes;
+    gs_bStatesChanged = 0;
+}
+
+/* rows of the bitmap texture, copied in the frame's order (the rest of the texture is kept) */
+static long fn_bCopyBitmapRows(const unsigned int *p_ulRows, long lWidth, long lFirstRow, long lNbRows)
+{
+    NSUInteger ulBytes = (NSUInteger)lWidth * (NSUInteger)lNbRows * 4;
+    NSUInteger ulOffset;
+    id<MTLBuffer> hBuffer;
+    unsigned char *p_ucData = fn_p_ucAllocFrameBytes(ulBytes, &hBuffer, &ulOffset);
+
+    if ( p_ucData == NULL )
+    {
+        return 0;
+    }
+    memcpy(p_ucData, p_ulRows, ulBytes);
+    fn_vEndRendering();
+    @autoreleasepool
+    {
+        id<MTLBlitCommandEncoder> hBlit = [gs_hCommands blitCommandEncoder];
+
+        [hBlit copyFromBuffer:hBuffer sourceOffset:ulOffset sourceBytesPerRow:(NSUInteger)lWidth * 4 sourceBytesPerImage:ulBytes
+                   sourceSize:MTLSizeMake((NSUInteger)lWidth, (NSUInteger)lNbRows, 1) toTexture:gs_stBitmap.hTexture
+             destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(0, (NSUInteger)lFirstRow, 0)];
+        [hBlit endEncoding];
+    }
+    gs_bBitmapReady = 1;
+    return 1;
+}
+
+/* the bitmap texture drawn over the rectangle (inclusive corners) of the screen */
+static void fn_vDrawBitmapQuad(long lLeft, long lTop, long lRight, long lBottom)
+{
+    GLI_tdstTLVertex a_stQuad[6];
+    GLI_tdstMTLPush stPush;
+    NSUInteger ulOffset;
+    id<MTLBuffer> hBuffer;
+    unsigned char *p_ucData;
+    float xL = (float)lLeft - 0.5f, xT = (float)lTop - 0.5f;
+    float xR = (float)lRight + 0.5f, xB = (float)lBottom + 0.5f;
+    long i;
+
+    p_ucData = fn_p_ucAllocFrameBytes(sizeof(a_stQuad), &hBuffer, &ulOffset);
+    if ( p_ucData == NULL )
+    {
+        return;
+    }
+    memset(a_stQuad, 0, sizeof(a_stQuad));
+    for ( i = 0 ; i < 6 ; i++ )
+    {
+        long bRight = i == 1 || i == 2 || i == 4, bBottom = i == 2 || i == 4 || i == 5;
+
+        a_stQuad[i].sx = bRight ? xR : xL;
+        a_stQuad[i].sy = bBottom ? xB : xT;
+        a_stQuad[i].tu = bRight ? 1.0f : 0.0f;
+        a_stQuad[i].tv = bBottom ? 1.0f : 0.0f;
+        a_stQuad[i].rhw = 1.0f;
+        a_stQuad[i].color = 0xffffffffu;
+        a_stQuad[i].specular = 0xff000000u;
+    }
+    memcpy(p_ucData, a_stQuad, sizeof(a_stQuad));
+    memset(&stPush, 0, sizeof(stPush));
+    stPush.xScreenWidth = gs_xScreenWidth;
+    stPush.xScreenHeight = gs_xScreenHeight;
+    stPush.iHasTexture = 1;
+    stPush.iColorOp = GLI_D3DTOP_SELECTARG1;
+    stPush.iAlphaOp = GLI_D3DTOP_SELECTARG1;
+    fn_vCloseDraw();
+    fn_vOpenRendering();
+    if ( fn_bBind(0, fn_hGetDepthState(0, 0, 0), gs_stBitmap.hTexture, gs_a_hSampler[C_lAddressClampClamp], hBuffer, &stPush) )
+    {
+        [gs_hEncoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:ulOffset / C_ulVertexSize vertexCount:6];
+    }
+    /* the device states are bound again before the next draw */
+    gs_bStatesChanged = 1;
+}
+
+/*
+ ----------------------------------------------------------------------------------------
+  Description : a bitmap drawn outside of the device states (GliDX6vf_State.h: vDrawBitmap,
+                bDrawBitmapRows)
+ ----------------------------------------------------------------------------------------
+ */
 void __cdecl GLI_MTL_fn_vDrawBitmap(const unsigned int *p_ulRGBA, long lWidth, long lHeight,
                                     long lLeft, long lTop, long lRight, long lBottom)
 {
-    (void)p_ulRGBA;
-    (void)lWidth;
-    (void)lHeight;
-    (void)lLeft;
-    (void)lTop;
-    (void)lRight;
-    (void)lBottom;
+    if ( !fn_bBeginFrame() )
+    {
+        return;
+    }
+    if ( gs_stBitmap.hTexture == nil || gs_stBitmap.lWidth != lWidth || gs_stBitmap.lHeight != lHeight )
+    {
+        /* what is recorded keeps the old one */
+        GLI_fn_vDestroyMTLTexture(&gs_stBitmap);
+        gs_bBitmapReady = 0;
+        if ( !GLI_fn_bCreateMTLTexture(&gs_stBitmap, lWidth, lHeight, 1) )
+        {
+            return;
+        }
+    }
+    if ( fn_bCopyBitmapRows(p_ulRGBA, lWidth, 0, lHeight) )
+    {
+        fn_vDrawBitmapQuad(lLeft, lTop, lRight, lBottom);
+    }
 }
 
 long __cdecl GLI_MTL_fn_bDrawBitmapRows(const unsigned int *p_ulRows, long lWidth, long lHeight, long lFirstRow, long lNbRows,
                                         long lLeft, long lTop, long lRight, long lBottom)
 {
-    (void)p_ulRows;
-    (void)lWidth;
-    (void)lHeight;
-    (void)lFirstRow;
-    (void)lNbRows;
-    (void)lLeft;
-    (void)lTop;
-    (void)lRight;
-    (void)lBottom;
-    return 0;
+    if ( !gs_bBitmapReady || gs_stBitmap.lWidth != lWidth || gs_stBitmap.lHeight != lHeight || !fn_bBeginFrame() )
+    {
+        return 0;
+    }
+    if ( lNbRows > 0 && !fn_bCopyBitmapRows(p_ulRows, lWidth, lFirstRow, lNbRows) )
+    {
+        return 0;
+    }
+    fn_vDrawBitmapQuad(lLeft, lTop, lRight, lBottom);
+    return 1;
 }
