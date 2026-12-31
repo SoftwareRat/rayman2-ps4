@@ -54,6 +54,10 @@ void __cdecl GLI_MTL_fn_vCloseRenderer(void);
 void __cdecl GLI_MTL_fn_vResetRenderStates(void);
 void __cdecl GLI_MTL_fn_vSetViewport(long lScreenWidth, long lScreenHeight);
 void __cdecl GLI_MTL_fn_vClearBuffers(long bZBuffer, long bColor, unsigned long ulColor);
+void __cdecl GLI_MTL_fn_vDrawBitmap(const unsigned int *p_ulRGBA, long lWidth, long lHeight,
+                                    long lLeft, long lTop, long lRight, long lBottom);
+long __cdecl GLI_MTL_fn_bDrawBitmapRows(const unsigned int *p_ulRows, long lWidth, long lHeight, long lFirstRow, long lNbRows,
+                                        long lLeft, long lTop, long lRight, long lBottom);
 /* the frame presented (bSynchro: at the vertical blank; bLowLatency: returns once it is drawn) */
 void __cdecl GLI_MTL_fn_vPresentFrame(long bSynchro, long bLowLatency);
 
@@ -68,7 +72,6 @@ int __cdecl GLI_MTL_DRV_bEndScene(void);
 void __cdecl GLI_MTL_DRV_vFlipDevice(void);
 void __cdecl GLI_MTL_DRV_vFlipDeviceWithSyncro(void);
 void __cdecl GLI_MTL_DRV_vClearDevice(int bZBuffer, int bColorBuffer, unsigned long ulColor);
-void __cdecl GLI_MTL_DRV_vWrite16bBitmapToBackBuffer(void *p_vSourceBuffer, long lWidth, long lHeight, long lLeft, long lTop, long lRight, long lBottom);
 void __cdecl GLI_MTL_DRV_vDownLoadTextures(long bRestore, long lTextureMode, int bReloading);
 void __cdecl GLI_MTL_DRV_vUnLoadTextures(void);
 int __cdecl GLI_MTL_CreateOrResetDevice(HWND hwnd, LONG width, LONG height, LONG bpp);

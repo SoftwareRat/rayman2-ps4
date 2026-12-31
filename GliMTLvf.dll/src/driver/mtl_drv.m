@@ -1,8 +1,7 @@
 /*
  ----------------------------------------------------------------------------------------
   mtl_drv.m : driver entry points of the Metal driver that the Direct3D 6 driver implements
-  with DirectDraw: driver information, initialisation, capabilities, display modes and the
-  16-bit bitmap blit, as the Vulkan driver's (vk_drv.c). The rest of the driver interface comes
+  with DirectDraw: driver information, initialisation, capabilities and display modes, as the Vulkan driver's (vk_drv.c). The rest of the driver interface comes
   from the Direct3D 6 driver's device-independent files (GliMTLvf.h).
  ----------------------------------------------------------------------------------------
  */
@@ -98,6 +97,7 @@ void __cdecl GLI_MTL_DRV_xInitDriver(void *hwnd, unsigned long width, unsigned l
     ((GLI_tdstZListe *)GLI_BIG_GLOBALS->p_TheZListe)->p_ucAllocBase = malloc(GLI_C_lZListeDataSize);
     GLI_BIG_GLOBALS->ulCurrentZTable = 0;
     GLI_DRV_xClearViewingList();
+    GLI_fn_vForgetStretchedBitmap();
 
     GLI_g_WindowHandle = hwnd;
     if ( !GLI_fn_bCreateMTLDevice(hwnd) )
@@ -127,19 +127,6 @@ long __cdecl GLI_MTL_DRV_fnl_EnumModes(char *driverName, char *deviceName)
     return GLI_fn_lListDisplayModes();
 }
 
-/* a bitmap into the back buffer (loading screens, videos): not written yet */
-void __cdecl GLI_MTL_DRV_vWrite16bBitmapToBackBuffer(void *pSrc, long lW, long lH, long lDestLeft, long lDestTop,
-                                                     long lDestRight, long lDestBottom)
-{
-    (void)pSrc;
-    (void)lW;
-    (void)lH;
-    (void)lDestLeft;
-    (void)lDestTop;
-    (void)lDestRight;
-    (void)lDestBottom;
-}
-
 /* ---- the driver's table (GLI/Specif/GLI_Drivers.h) ----------------------------------- */
 
 /* what the shared files call */
@@ -151,7 +138,9 @@ static const GLI_tdstDriverDevice GLI_gs_stDevice =
     .vSetRenderState = GLI_MTL_fn_vSetRenderState,
     .vSetTextureStageState = GLI_MTL_fn_vSetTextureStageState,
     .vSetTexture = GLI_MTL_fn_vSetTexture,
-    .vDrawPrimitive = GLI_MTL_fn_vDrawPrimitive
+    .vDrawPrimitive = GLI_MTL_fn_vDrawPrimitive,
+    .vDrawBitmap = GLI_MTL_fn_vDrawBitmap,
+    .bDrawBitmapRows = GLI_MTL_fn_bDrawBitmapRows
 };
 
 /* no hardware branch yet: the engine sends screen vertices */
@@ -172,7 +161,6 @@ const GLI_tdstDriver GLI_g_stDriverMTL =
     .vFlipDevice = GLI_MTL_DRV_vFlipDevice,
     .vFlipDeviceWithSyncro = GLI_MTL_DRV_vFlipDeviceWithSyncro,
     .vClearDevice = GLI_MTL_DRV_vClearDevice,
-    .vWrite16bBitmapToBackBuffer = GLI_MTL_DRV_vWrite16bBitmapToBackBuffer,
     .vDownLoadTextures = GLI_MTL_DRV_vDownLoadTextures,
     .vUnLoadTextures = GLI_MTL_DRV_vUnLoadTextures,
     GLI_M_SHAREDENTRYPOINTS

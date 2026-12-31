@@ -395,3 +395,31 @@ void __cdecl GLI_MTL_fn_vDrawPrimitive(DWORD ulType, DWORD ulVertexType, void *p
     (void)ulCount;
     (void)ulFlags;
 }
+
+/* not drawn yet */
+void __cdecl GLI_MTL_fn_vDrawBitmap(const unsigned int *p_ulRGBA, long lWidth, long lHeight,
+                                    long lLeft, long lTop, long lRight, long lBottom)
+{
+    (void)p_ulRGBA;
+    (void)lWidth;
+    (void)lHeight;
+    (void)lLeft;
+    (void)lTop;
+    (void)lRight;
+    (void)lBottom;
+}
+
+long __cdecl GLI_MTL_fn_bDrawBitmapRows(const unsigned int *p_ulRows, long lWidth, long lHeight, long lFirstRow, long lNbRows,
+                                        long lLeft, long lTop, long lRight, long lBottom)
+{
+    (void)p_ulRows;
+    (void)lWidth;
+    (void)lHeight;
+    (void)lFirstRow;
+    (void)lNbRows;
+    (void)lLeft;
+    (void)lTop;
+    (void)lRight;
+    (void)lBottom;
+    return 0;
+}

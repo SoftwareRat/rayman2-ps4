@@ -107,6 +107,13 @@ typedef struct GLI_tdstDriverDevice_
     void (__cdecl *vSetTextureStageState)(DWORD ulStage, DWORD ulType, DWORD ulValue);
     void (__cdecl *vSetTexture)(DWORD ulStage, void *p_vTexture);
     void (__cdecl *vDrawPrimitive)(DWORD ulType, DWORD ulVertexType, void *p_vVertices, DWORD ulCount, DWORD ulFlags);
+    /* a bitmap (bytes R, G, B, A) over the rectangle (inclusive corners) of the screen, outside of the
+       device states; the one drawn last again with lNbRows of its rows replaced (p_ulRows: those
+       rows): 0, and nothing drawn, when the driver does not hold one of that size */
+    void (__cdecl *vDrawBitmap)(const unsigned int *p_ulRGBA, long lWidth, long lHeight,
+                                long lLeft, long lTop, long lRight, long lBottom);
+    long (__cdecl *bDrawBitmapRows)(const unsigned int *p_ulRows, long lWidth, long lHeight, long lFirstRow, long lNbRows,
+                                    long lLeft, long lTop, long lRight, long lBottom);
 } GLI_tdstDriverDevice;
 
 extern const GLI_tdstDriverDevice *GLI_g_p_stDevice;

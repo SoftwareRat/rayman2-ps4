@@ -13,6 +13,7 @@
     .vCloseDriver = GLI_DRV_vCloseDriver, \
     .vActivateGli = GLI_DRV_vActivateGli, \
     .vClearZBufferRegion = GLI_DRV_vClearZBufferRegion, \
+    .vWrite16bBitmapToBackBuffer = GLI_DRV_vWrite16bBitmapToBackBuffer, \
     .vAddBlackPolygon = GLI_DRV_vAddBlackPolygon, \
     .vNoBlackPolygon = GLI_DRV_vNoBlackPolygon, \
     .lGetSizeOfTexture = GLI_DRV_lGetSizeOfTexture, \

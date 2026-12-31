@@ -26,6 +26,9 @@ void __cdecl GLI_DRV_vDoOpaqueTextureSelection(struct GLI_tdstInternalGlobalValu
 struct SDL_Window;
 long __cdecl GLI_fn_bSetFullscreenMode(struct SDL_Window *p_stWindow, long lWidth, long lHeight);
 long __cdecl GLI_fn_lListDisplayModes(void);
+void __cdecl GLI_DRV_vWrite16bBitmapToBackBuffer(void *pSrc, long lW, long lH, long lDestLeft, long lDestTop, long lDestRight, long lDestBottom);
+/* a new device: its bitmap texture holds nothing yet */
+void __cdecl GLI_fn_vForgetStretchedBitmap(void);
 void __cdecl GLI_DRV_vActivateGli(void *hwnd, int active);
 void __cdecl GLI_DRV_vGetStats(unsigned long *out0, unsigned long *out1);
 void __cdecl GLI_DRV_vCloseDriver(void);

@@ -18,6 +18,7 @@ add_library(GliShared STATIC
   src/clip/clip_staging.c
   src/clip/GLI_ResetClipPipeline.c
   src/device/GLI_DRV_vClearZBufferRegion.c
+  src/device/GLI_DRV_vWrite16bBitmapToBackBuffer.c
   src/device/GLI_fn_bSetFullscreenMode.c
   src/device/GLI_fn_lListDisplayModes.c
   src/driver/GLI_DRV_lGetSizeOfTexture.c

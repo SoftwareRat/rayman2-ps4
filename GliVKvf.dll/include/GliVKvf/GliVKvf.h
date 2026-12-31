@@ -320,7 +320,6 @@ int __cdecl GLI_VK_DRV_bEndScene(void);
 void __cdecl GLI_VK_DRV_vFlipDevice(void);
 void __cdecl GLI_VK_DRV_vFlipDeviceWithSyncro(void);
 void __cdecl GLI_VK_DRV_vClearDevice(int bZBuffer, int bColorBuffer, unsigned long ulColor);
-void __cdecl GLI_VK_DRV_vWrite16bBitmapToBackBuffer(void *p_vSourceBuffer, long lWidth, long lHeight, long lLeft, long lTop, long lRight, long lBottom);
 void __cdecl GLI_VK_DRV_vDownLoadTextures(long bRestore, long lTextureMode, int bReloading);
 void __cdecl GLI_VK_DRV_vUnLoadTextures(void);
 GLI_tdxHandleToHwElement __cdecl GLI_VK_DRV_xLoadElementIndexedTriangles(const GLI_tdstHwElementDesc *p_stElement);
