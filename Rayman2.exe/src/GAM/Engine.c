@@ -41,6 +41,7 @@
 #include "AGO/AGO_pub.h"
 #include "FIL/FIL_Pub.h"
 #include "GAM/Always.h"
+#include "GAM/GAM_start.h"
 #include "SND/sndtype.h"
 #include "SND/sndfile.h"
 #include "GAM/Clock.h"
@@ -263,6 +264,8 @@ void fn_vOneTrame(void)
         s_bReadInputDue = 0;
         p_fn_vReadInput();
     }
+    if (ulSteps >= 1)
+        GAM_fn_vStartLevel();
     while (ulSteps > 1)
     {
 #ifdef RAYMAN2_REGRESS

@@ -66,6 +66,9 @@ python tools/regress.py all EXE build/regress/after --base build/regress/before
 `python tools/run.py EXE --level Morb_00 --shot 10` starts one level and takes a screenshot. Both run
 on a copy; the game folder is never written to.
 
+To play a level at once, set `R2_START_LEVEL` in the environment to its name, e.g. `Learn_10`. The game goes there from the
+menu as if just begun, with nothing collected, and is not saved: your saves stay as they are.
+
 The byte-matching build with the original compiler belongs to the
 [decompilation](https://github.com/Torisutan/rayman2-pc-decomp); this repository's last state that
 still had it is the tag `pre-cleanup`.

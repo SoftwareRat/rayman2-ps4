@@ -6,6 +6,9 @@ not listed here.
 
 ## Unreleased
 
+- New: start straight in a level (for developers): with `R2_START_LEVEL=Learn_10` in the environment the game goes there from the
+  menu by itself. Such a game is not saved, and your saves stay as they are.
+
 ## v0.9.0 (2026-12-31)
 
 A second look for the game: Modern graphics, beside the original one. The original look stays the default.
