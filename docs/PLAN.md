@@ -229,6 +229,30 @@ comes first and clears the target itself: ending a pass and going on with it cos
   behind it, from the scene's depth and the world's up in camera space. Only level water seen from above: a fall lies close to its rock and would vanish. Surface kind `C_lVKSurfaceWater`,
   by texture name; it shines as wet things do. The water without blending (`cine_eau2`, `marais_eau4`) shows no ground, so nothing changes there.
   Costs up to 0.25 ms on the MX130 and 0.4 to 0.8 ms on the Intel UHD (Learn_30, Whale_05, Jail_10).
+- Grass (31.12.2026, `GLM_grass.c`; Port Options, on the Graphics page as the Modern one is full, and the launcher: off (default: nothing is made or drawn),
+  moderate or lush, no part of Quality; `R2_GRASS=0`, `1` or `2` in the environment goes before the setting).
+  - Where, by texture name: `foret_sol0_txy` (`C_lVKSurfaceGrass`, the forest: Learn_10 to 60, Ile_10, Ly, Rodeo, Bast, Plum_00, Mine_10), `sol_mous_*`
+    (`C_lVKSurfaceMoss`: Seat_10, Morb_20, Water_20, Poloc, Rhop_10; the pale path in it stays free) and `cime_sol_feuill01_txy` (`C_lVKSurfaceAutumn`, brown:
+    GLob_10 to 30, a corner of Seat_10; it is all grass, so its colour is not asked). Not `vallee_fond1`, a valley with rivers seen from afar, and not the mud
+    of the swamps. None on sand and flowers, against paths or under water. The Murfy stones have a colour key texture like leaves do,
+    so holes in a texture are no sign that grass may go through: what has them counts as solid. A trunk's top has the ground's texture too: a patch is one if bark goes down along its border
+    and it is all the grass of one object of the scenery (a bank held by roots goes on in the next).
+  - Strewn once, at the level's load, over the scenery of all sectors (`SCT_fn_p_stBuildLevelScenery`): 0.4 to 0.7 s, 0.8 in the largest (Ile_10: 1.16 million
+    clumps, 37 MB on the device and as much beside it, for a device made again).
+  - Edges: where the ground ends at a river bank (`C_lVKSurfaceBank`, by texture name, so that a bank has it along gentle parts too), at another slope that falls
+    0.45 a unit or more, or at nothing, an extra row stands along the edge and its blades lean over it as far as it falls. A row stands against walls too, its
+    blades a little away from them and never past them; what is higher than 2.5 is taken for a wall also where it only goes through the ground. Stones and
+    other still things that stand in the ground are closed up to in the same way, by their triangles at the ground's height, with lower blades before low ones,
+    so that a stone's face can be read. Things that move, come or go keep the boxes below.
+  - Light: the ground's texel and stored light, and what the scene's shader adds to the ground: the moving lights and what glows, summed once a vertex at the
+    clump's foot, for the cells they reach. Whether the ground is green the texel alone says, so a red or blue lamp changes nothing (the climbing walls of
+    Learn_10 light theirs red); only ground painted black has none. Actors that go about push the grass aside, other actors' parts are boxes without grass, both
+    looked up each frame. The engine has no flag for the first: `SCT_fn_lActorWalks` goes by platforms, capabilities and collision zones; for the few with none
+    of these (figures of the scenes, the laser doors of GLob_10 and 20) four parts or more tell it.
+  - Distance: all of the setting's clumps up to 9 units, none from 62 on; they shrink into the ground before they go. One triangle a blade from 20 on.
+  - The state of the game is the same with and without. The whole frame on an Apple Silicon Mac at 3024x1956, median of twelve views: Ile_10 1.8 ms without, 2.4
+    lush; Seat_10 1.7 and 2.7. Not measured on a weak GPU yet.
+  - Left: of the actors' shadows only the played one's falls on it. No level with grass was seen with a moving light on, so those were checked with one put there.
 - Lights are read as uniforms (30.12.2026): out of the storage buffer an MX130 took much longer where one lit surface fills the picture (the water of Nave_15, 5 lights:
   5.7 to 4.1 ms a frame; Intel UHD 14.8 to 12.3; Learn_30 as before). A light over the whole picture still costs it 0.45 ms.
 - Bloom and tone map (30.12.2026, `GLM_bloom.c`, `GLM_Tone.frag`; `R2_BLOOM=0`, `R2_TONEMAP=0` in the environment: none): what is brighter than white, which only added colours and

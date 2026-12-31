@@ -106,6 +106,31 @@ const GLM_tdstShadow *GLM_fn_p_stGetShadow(long _lShadow);
 VkShaderModule GLM_fn_hCreateShadeShader(long _bFragment);
 void GLM_fn_vCloseShadows(void);
 
+/* the actor's shadow that takes the most light, NULL: it has none */
+const GLM_tdstShadow *GLM_fn_p_stStrongestShadowOf(const void *_hOwner);
+
+/* ---- Grass (GLM_grass.c) ----------------------------------------------------------- */
+#define GLM_C_ulWindTurn    64000ul     /* ms: the wind's time starts again, without a jump */
+
+/* shaders/GLM_Scene.glsl, in the view */
+typedef struct GLM_tdstGrassView_
+{
+    float a4_xWind[4];
+    float a4_xFeet[4];
+    GLM_tdstShadow stShadow;
+} GLM_tdstGrassView;
+
+void GLM_fn_vForgetGrass(void);
+void GLM_fn_vMakeGrass(VkPipelineLayout _hLayout, VkFormat _eColorFormat, VkFormat _eDepthFormat, VkSampleCountFlagBits _eSamples);
+const float *GLM_fn_p_xGetGrassThing(long _lThing, uint32_t _ulFirst);
+long GLM_fn_bStartGrass(GLM_tdstGrassView *_p_stView, const struct SCT_tdstScene_ *_p_stScene);
+void GLM_fn_vChooseGrass(const void *_hSector, const float *_a12_xCamera, const float _a4_a3_xPlane[4][3], uint32_t _ulDraw);
+/* the chosen cells one after the other, and what lights each: moving lights in the objects' lists, the first << 16 | how many, and GLM_fn_ulGlowsOn */
+const float *GLM_fn_p_xGetGrassSphere(long _lDraw);
+void GLM_fn_vLightGrass(long _lDraw, uint32_t _ulLights, uint32_t _ulGlows);
+void GLM_fn_vRecordGrass(VkCommandBuffer _hCommands, VkPipelineLayout _hLayout);
+void GLM_fn_vCloseGrass(void);
+
 /* ---- What glows (GLM_glow.c) ------------------------------------------------------- */
 #define GLM_C_lMaxGlows     32
 
@@ -130,7 +155,8 @@ typedef struct GLM_tdstGlows_
 
 void GLM_fn_vFindGlows(const struct SCT_tdstScene_ *_p_stScene, const struct GLI_tdstHwMatrix_ *_p_stCamera, const float _a4_a3_xPlane[4][3]);
 void GLM_fn_vWriteGlows(GLM_tdstGlows *_p_stOut);
-long GLM_fn_bGlowsOn(const float *_a4_xSphere);
+/* those that reach the sphere, in camera space (radius 0: not known): a bit for each */
+uint32_t GLM_fn_ulGlowsOn(const float *_a4_xSphere);
 long GLM_fn_bMakeGlows(VkPipelineLayout _hLayout);
 VkSampler GLM_fn_hGetGlowSampler(void);
 long GLM_fn_bIsGlowWanted(const GLI_tdstVKHandOver *_p_stFrame);

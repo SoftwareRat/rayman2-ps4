@@ -53,6 +53,7 @@ void GLM_fn_vLevelLoaded(void)
 {
     GLI_tdstVKHandOver stFrame, stSmall;
 
+    GLM_fn_vForgetGrass();
     if ( GLM_fn_bIsOn() && GLI_VK_fn_bGetTarget(&stFrame) )
     {
         GLI_g_p_fn_vVKModernClose = GLM_fn_vClose;

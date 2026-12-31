@@ -127,6 +127,21 @@ const GLM_tdstShadow *GLM_fn_p_stGetShadow(long _lShadow)
     return &GLM_gs_a_stShadow[_lShadow];
 }
 
+const GLM_tdstShadow *GLM_fn_p_stStrongestShadowOf(const void *_hOwner)
+{
+    const GLM_tdstShadow *p_stBest = NULL;
+    long i;
+
+    for ( i = 0 ; i < GLM_gs_lNbShadows && _hOwner != NULL ; i++ )
+    {
+        if ( GLM_gs_a_hShadowOwner[i] == _hOwner && GLM_gs_a_stShadow[i].xShare > (p_stBest != NULL ? p_stBest->xShare : 0.0f) )
+        {
+            p_stBest = &GLM_gs_a_stShadow[i];
+        }
+    }
+    return p_stBest;
+}
+
 VkShaderModule GLM_fn_hCreateShadeShader(long _bFragment)
 {
     VkShaderModuleCreateInfo stModule;

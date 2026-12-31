@@ -162,6 +162,12 @@ extern GLI_tdstVKFunctions GLI_g_stVK;
 #define C_lVKSurfaceMetal       2
 #define C_lVKSurfaceWet         3       /* wet stone, ice, running water */
 #define C_lVKSurfaceWater       4       /* water that stands or flows along */
+#define C_lVKSurfaceGrass       5       /* ground that grass grows on */
+#define C_lVKSurfaceBark        6       /* of a trunk, standing or fallen */
+#define C_lVKSurfaceBank        7       /* beside a river, with leaves painted where the grass ends */
+#define C_lVKSurfaceMoss        8       /* C_lVKSurfaceGrass, with a pale path painted in it that has none */
+#define C_lVKSurfaceAutumn      9       /* C_lVKSurfaceGrass, all of it, but brown */
+#define M_bVKSurfaceGrows(l)    ((l) == C_lVKSurfaceGrass || ((l) >= C_lVKSurfaceMoss && (l) <= C_lVKSurfaceAutumn))
 
 typedef struct GLI_tdstVKTexture_
 {
@@ -176,6 +182,7 @@ typedef struct GLI_tdstVKTexture_
     long            lSlot;              /* its place among the textures (GliModern/'s array), -1: none */
     float           a3_xMean[3];        /* the mean of its colours times their alpha, 0 to 1 (GliModern/: what a glowing one lights) */
     long            lSurface;           /* C_lVKSurface* */
+    unsigned char   *d_ucTexels;        /* of an M_bVKSurfaceGrows one, lWidth x lHeight, RGBA (GliModern/GLM_grass.c), else NULL */
     unsigned long   ulSerial;           /* another one for each image made, 0: none (a handle may come back) */
 } GLI_tdstVKTexture;
 

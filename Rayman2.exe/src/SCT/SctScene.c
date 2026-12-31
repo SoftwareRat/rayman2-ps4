@@ -24,6 +24,7 @@
 #include "GAM.h"
 #include "GAM/Basic.h"
 #include "GAM/Actions/StdGame.h"
+#include "GAM/Actions/CollSet.h"
 #include "GAM/STRUCTUR/Engmode.h"
 #include "GEO/GeoBdVol.h"
 #include "GEO/GeoSprit.h"
@@ -60,13 +61,13 @@ static SCT_tdstScene					*SCT_gs_p_stPrevious = &SCT_gs_a_stScene[1];	/* its sup
 static long								*SCT_gs_d_lSlot;		/* the previous scene's objects by superobject, -1: free */
 static long								SCT_gs_lNbSlots;		/* a power of two */
 static ACP_tdxBool						SCT_gs_bForget = TRUE;
-static const POS_tdstCompletePosition	*SCT_gs_p_stSceneCamera;
+static const POS_tdstCompletePosition	*SCT_gs_p_stSceneCamera;	/* NULL: SCT_fn_p_stBuildLevelScenery */
 static struct GLD_tdstViewportAttributes_	*SCT_gs_p_stSceneVpt;
 static MTH3D_tdstVector					SCT_gs_a2_stCameraAxis[2];	/* its x and y in the world */
 static MTH_tdxReal						SCT_gs_xSceneFade = 1.0f;	/* of the actor walked, by its distance */
 
 /* the sector and the actor walked: what lights them */
-static struct
+typedef struct SCT_tdstSceneWalk_
 {
 	long							lSector;
 	long							lNbMoving;		/* the dynamic lights, the first in d_lObjectLight */
@@ -80,7 +81,9 @@ static struct
 	long							lFirstLight, lNbLights;	/* what is left for its parts */
 	unsigned char					ucNbRLI, ucIndex1, ucIndex2;	/* HIE_vSetCharactereRLI */
 	MTH_tdxReal						xPercent;
-} SCT_gs_stWalk;
+} SCT_tdstSceneWalk;
+
+static SCT_tdstSceneWalk				SCT_gs_stWalk;
 
 static void SCT_fn_vReportScene(unsigned long long ullTime);
 
@@ -473,7 +476,7 @@ static GEO_tdstGeometricObject *SCT_fn_p_stSceneGeometry(HIE_tdstSuperObject *_h
 	if (hVS == NULL || hVS->xNbLodDefinitions <= 0)
 		return NULL;
 	hSphere = PO_fn_hGetBoundingVolume(hPO);
-	if (hVS->xNbLodDefinitions == 1 || hSphere == NULL)
+	if (hVS->xNbLodDefinitions == 1 || hSphere == NULL || SCT_gs_p_stSceneCamera == NULL)
 		return hVS->d_p_stLodDefinitions[0];
 	POS_fn_vMulMatrixVertex(&stCenter, (POS_tdstCompletePosition *)_p_stMatrix, GEO_fn_pGetCenterPointOfBoundingSphere(hSphere));
 	POS_fn_vMulMatrixVertex(&stCenter, (POS_tdstCompletePosition *)SCT_gs_p_stSceneCamera, &stCenter);
@@ -616,9 +619,12 @@ static void SCT_fn_vAddSceneObject(HIE_tdstSuperObject *_hSprObj, HIE_tdstSuperO
 			GEO_vGetMaterialOfIndexedTriangles(p_stGeo, wIndex, &hMaterial);
 			GLI_fn_vGetSceneMaterial(&p_stElement->stMaterial, hMaterial, _lDrawMask, xAlpha);
 		}
-		else if (p_stGeo->d_xListOfElementsTypes[wIndex] == GEO_C_xElementSprites)
+		else if (p_stGeo->d_xListOfElementsTypes[wIndex] == GEO_C_xElementSprites && SCT_gs_p_stSceneCamera != NULL)
 			SCT_fn_vAddSceneSprites((GEO_tdstElementSprite *)p_stGeo->d_stListOfElements[wIndex], _p_stMatrix, _lDrawMask, xAlpha);
-		p_stElement->hHwElement = GLI_fn_hHwElementOfObject(p_stGeo, wIndex, TRUE, &p_stElement->hHwEnd, &p_stElement->xRatio);
+		p_stElement->hHwElement = p_stElement->hHwEnd = NULL;
+		p_stElement->xRatio = 0.0f;
+		if (SCT_gs_p_stSceneCamera != NULL)
+			p_stElement->hHwElement = GLI_fn_hHwElementOfObject(p_stGeo, wIndex, TRUE, &p_stElement->hHwEnd, &p_stElement->xRatio);
 		p_stElement->hPreviousElement = p_stElement->hHwElement;
 		p_stElement->hPreviousEnd = p_stElement->hHwEnd;
 		p_stElement->xPreviousRatio = p_stElement->xRatio;
@@ -777,6 +783,44 @@ static void SCT_fn_vWalkSceneSector(HIE_tdstSuperObject *_hSprObjSector, long _l
 	}
 }
 
+const SCT_tdstScene *SCT_fn_p_stBuildLevelScenery(void)
+{
+	static SCT_tdstScene			s_stLevel;
+	SCT_tdstScene					*p_stScene = SCT_gs_p_stScene;
+	const POS_tdstCompletePosition	*p_stCamera = SCT_gs_p_stSceneCamera;
+	SCT_tdstSceneWalk				stWalk = SCT_gs_stWalk;
+	POS_tdstCompletePosition		stIdentity;
+	HIE_tdstSuperObject				*hSector;
+	ACP_tdxIndex					i;
+
+	if (SECT_hFatherSector == NULL)
+		return NULL;
+	s_stLevel.lNbObjects = s_stLevel.lNbElements = s_stLevel.lNbSectors = 0;
+	s_stLevel.lNbLights = s_stLevel.lNbObjectLights = s_stLevel.lNbSprites = 0;
+	SCT_gs_p_stScene = &s_stLevel;
+	SCT_gs_p_stSceneCamera = NULL;
+	memset(&SCT_gs_stWalk, 0, sizeof(SCT_gs_stWalk));
+	SCT_gs_stWalk.lOwn = -1;
+	POS_fn_vSetIdentityMatrix(&stIdentity);
+	HIE_M_ForEachChildOf(SECT_hFatherSector, hSector, i)
+	{
+		SCT_tdstSceneSector	*p_stSector;
+
+		if (HIE_fn_ulGetSuperObjectType(hSector) != HIE_C_ulSector
+		 || !SCT_fn_bSceneRoom((void **)&s_stLevel.d_stSector, &s_stLevel.lMaxSectors, s_stLevel.lNbSectors, sizeof(SCT_tdstSceneSector)))
+			continue;
+		SCT_gs_stWalk.lSector = s_stLevel.lNbSectors++;
+		p_stSector = &s_stLevel.d_stSector[SCT_gs_stWalk.lSector];
+		memset(p_stSector, 0, sizeof(*p_stSector));
+		p_stSector->hSprObj = hSector;
+		SCT_fn_vWalkSceneObjects(hSector, NULL, &stIdentity, g_stEngineStructure.ulDisplayMode);
+	}
+	SCT_gs_p_stScene = p_stScene;
+	SCT_gs_p_stSceneCamera = p_stCamera;
+	SCT_gs_stWalk = stWalk;
+	return &s_stLevel;
+}
+
 void SCT_fn_vForgetScene(void)
 {
 	SCT_gs_bForget = TRUE;
@@ -801,6 +845,24 @@ static void SCT_fn_vSetSceneCamera(POS_tdstCompletePosition *_p_stCamera)
 	SCT_gs_p_stSceneCamera = &SCT_gs_p_stScene->stCamera;
 	POS_fn_vInvertIsoMatrix(&stWorld, &SCT_gs_p_stScene->stCamera);
 	POS_fn_vGetRotationMatrix(&stWorld, &SCT_gs_a2_stCameraAxis[0], &SCT_gs_a2_stCameraAxis[1], &stForward);
+}
+
+/* No flag says it. Who goes about has capabilities, or zones that the scenery stops (ZDM); what has neither but zones that stop others
+   (ZDR) is an obstacle. Moving platforms and barrels that carry have the first as well, so a platform is asked for before */
+long SCT_fn_lActorWalks(HIE_tdstSuperObject *_hActor)
+{
+	MS_tdxHandleToStandardGame	hStdGame;
+	MS_tdxHandleToCollSet		hCollSet;
+
+	if (_hActor == NULL || HIE_fn_ulGetSuperObjectType(_hActor) != HIE_C_ulActor || HIE_fn_hGetSuperObjectObject(_hActor) == NULL)
+		return -1;
+	hStdGame = M_GetMSHandle(_hActor, StandardGame);
+	hCollSet = M_GetMSHandle(_hActor, CollSet);
+	if (hStdGame != NULL && fn_ucStandardGameGetPlatFormType(hStdGame) != C_ucPlatFormType_None)
+		return 0;
+	if ((hStdGame != NULL && hStdGame->ubf32Capabilities != 0) || (hCollSet != NULL && hCollSet->hZdmList != NULL))
+		return 1;
+	return hCollSet != NULL && hCollSet->hZdrList != NULL ? 0 : -1;
 }
 
 void SCT_fn_vBuildScene(struct GLD_tdstViewportAttributes_ *_p_stVpt, HIE_tdstSuperObject *_hSprObjSector, long _lDrawMask)
@@ -829,6 +891,7 @@ void SCT_fn_vBuildScene(struct GLD_tdstViewportAttributes_ *_p_stVpt, HIE_tdstSu
 	p_stScene->lNbSprites = 0;
 	p_stScene->stSky.bSky = FALSE;
 	p_stScene->hMainActor = g_stEngineStructure.g_hMainActor;
+	p_stScene->ulTime = g_stEngineStructure.stEngineTimer.ulCurrentTimerCount;
 	SCT_gs_p_stSceneVpt = _p_stVpt;
 	SCT_fn_vIndexPreviousScene();
 	SCT_fn_vSetSceneCamera(&((GLI_tdstSpecificAttributesFor3D *)_p_stVpt->p_vSpecificToXD)->p_stCam->stMatrix);
@@ -836,7 +899,7 @@ void SCT_fn_vBuildScene(struct GLD_tdstViewportAttributes_ *_p_stVpt, HIE_tdstSu
 	SCT_fn_vAddMovingLights(_hSprObjSector);
 	SECT_M_ForEachGraphicNodeInGraphicInteractionList(_hSprObjSector, hGraphicList, i)
 		SCT_fn_vAddMovingLights(SECT_GetSectorInGraphicList(hGraphicList));
-	SCT_gs_stWalk.lNbMoving = p_stScene->lNbObjectLights;
+	SCT_gs_stWalk.lNbMoving = p_stScene->lNbMovingLights = p_stScene->lNbObjectLights;
 	SCT_fn_vWalkSceneSector(_hSprObjSector, _lDrawMask);
 	SECT_M_ForEachGraphicNodeInGraphicInteractionList(_hSprObjSector, hGraphicList, i)
 	{

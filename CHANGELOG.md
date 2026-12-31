@@ -21,6 +21,9 @@ not listed here.
 - **New: HD textures** (Port Options, Graphics; off by default): put a texture pack beside the original as `Data/TexturesHD.cnt` and
   switch between the two while the game runs. Without that file the entry is greyed out. The game comes with no pack
   (unbelievableflavour, #17).
+- **New: Grass** (Port Options, Graphics; needs Modern graphics; off by default, moderate or lush): blades that move in the wind and give way to
+  Rayman, on the grass and moss of the forests and glades and the brown leaves of The Canopy. It can be switched during play
+  (unbelievableflavour, #19).
 
 ## v0.9.0 (2026-12-31)
 

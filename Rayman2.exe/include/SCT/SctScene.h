@@ -138,6 +138,7 @@ typedef struct SCT_tdstScene_
 	long					lMaxLights;
 	long					*d_lObjectLight;	/* indices in d_stLight; a light two sectors send is there twice */
 	long					lNbObjectLights;
+	long					lNbMovingLights;	/* the first of them: those that light scenery too, before each object picks its own */
 	long					lMaxObjectLights;
 	SCT_tdstSceneSprite		*d_stSprite;		/* the objects', then the particles */
 	long					lNbSprites;
@@ -147,10 +148,18 @@ typedef struct SCT_tdstScene_
 	POS_tdstCompletePosition	stPreviousCamera;
 	ACP_tdxBool				bCameraCut;			/* no previous camera: the first draw, or a cut */
 	HIE_tdstSuperObject		*hMainActor;		/* the one played */
+	unsigned long			ulTime;				/* the game's clock in ms: it stands still in a pause */
 } SCT_tdstScene;
 
 /* The scene of the current draw */
 const SCT_tdstScene *SCT_fn_p_stGetScene(void);
+
+/* The scenery of all sectors of the level, seen from nowhere: the finest level of detail, no actors, sprites, driver's
+   elements, lights or fog. Good until the next call; NULL: no level */
+const SCT_tdstScene *SCT_fn_p_stBuildLevelScenery(void);
+
+/* Whether an actor is one that goes about: 1; or stands there, for others to stand on or walk into: 0; -1: the engine does not say */
+long SCT_fn_lActorWalks(HIE_tdstSuperObject *_hActor);
 
 /* The start colour of each point of an object into _d_stColor (2500 at most); 0: it has none */
 long SCT_fn_bGetSceneStartColors(const SCT_tdstSceneObject *_p_stObject, ISI_tdstColor *_d_stColor);

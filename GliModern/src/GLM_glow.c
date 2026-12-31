@@ -654,9 +654,9 @@ void GLM_fn_vWriteGlows(GLM_tdstGlows *_p_stOut)
     memcpy(_p_stOut, &stGlows, sizeof(stGlows));
 }
 
-/* whether one reaches the sphere, in camera space (radius 0: not known) */
-long GLM_fn_bGlowsOn(const float *_a4_xSphere)
+uint32_t GLM_fn_ulGlowsOn(const float *_a4_xSphere)
 {
+    uint32_t ulOut = 0;
     long i, k;
 
     for ( i = 0 ; i < GLM_gs_lNbGlows ; i++ )
@@ -671,10 +671,10 @@ long GLM_fn_bGlowsOn(const float *_a4_xSphere)
         }
         if ( !(_a4_xSphere[3] > 0.0f) || xDistance <= xReach * xReach )
         {
-            return 1;
+            ulOut |= 1u << i;
         }
     }
-    return 0;
+    return ulOut;
 }
 
 /*----------------------------------------------------------------------------------------*/
