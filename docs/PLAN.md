@@ -250,6 +250,9 @@ comes first and clears the target itself: ending a pass and going on with it cos
   colours around the pixel (its share 0.9, down to 0.6 where the pixel moves 8 or more a frame), textures one level finer. Scrolled textures (water, lava) have no vectors and
   were smeared: they are marked, the share is halved there. Mean difference from a picture with 4 samples at 200 %, camera still: none 0.46, MSAA 4x 0.44, TAA 0.32; in motion it is
   up to a third above MSAA's, mostly in water, lava and changing light. Thin lines stay whole where MSAA 4x breaks them up.
+  Its step costs what it reads, whatever the images' formats (31.12.2026, Full HD, Boat01): 19 reads 3.5 ms on the MX130, 11.5 on the Intel UHD, 0.70 on an Iris Xe; 13 reads 2.0, 7.7
+  and 0.47, and nearer to the fine picture in all 8 pictures: four neighbours limit the colours instead of eight, two corners in turns are looked at for an edge. Tried and left: a
+  smaller format for the result, gathered reads, the depth image for the edges (no gain); no look for edges (0.2 ms less on the MX130, but moving figures get steps); one read of the last picture (blurs).
 - Water mirrors nothing (built and measured 30.12.2026: the scene's picture at half size, 12 steps along the reflection's way through the depth, a weak share that grows towards
   the horizon): it looked right in Whale_05, was hardly to be seen in Learn_30, and cost 0.5 to 2.3 ms a frame on the MX130 and about 6 on the Intel UHD in Whale_05. Fewer steps or
   only the flattest angles did not bring it near 0.5. An option for strong cards, if at all.

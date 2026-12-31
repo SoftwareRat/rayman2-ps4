@@ -6,6 +6,9 @@
   The last picture is taken from where the pixel was (GLM_motion.c), at an edge from where the
   nearer of its sides was, and limited to the colours around the pixel now: what moved without
   a motion of its own (sparks, scrolled textures) or came into sight leaves nothing behind.
+
+  The reads are what it costs: the four pixels beside it give the colours' limits (sharper than
+  eight, too), and of the corners two are looked at for an edge, the other two in the next picture.
  ----------------------------------------------------------------------------------------
  */
 #version 450
@@ -18,7 +21,7 @@ layout(push_constant) uniform GLM_tdstOver
 {
     vec2  v_Pixel;          /* 1 / the size drawn into */
     float xLast;            /* the last picture's share; 0: there is none */
-    float xLastMoving;      /* its share where the pixel moves fast */
+    float xLastMoving;      /* its share where the pixel moves fast; negative in every other picture */
 } p;
 layout(location = 0) out vec4 o_Color;
 
@@ -68,29 +71,25 @@ void main()
     vec4  stMotion = texelFetch(u_Motion, stHere, 0);
     float xRestless = stMotion.z;
 
-    for ( int i = 0 ; i < 9 ; i++ )
+    int   lSide = p.xLastMoving < 0.0 ? -1 : 1;
+
+    for ( int i = -1 ; i <= 1 ; i += 2 )
     {
-        ivec2 stAt = clamp(stHere + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), stEnd);
+        vec3 a = GLM_fn_vToLuma(texelFetch(u_Scene, clamp(stHere + ivec2(i, 0), ivec2(0), stEnd), 0).rgb);
+        vec3 b = GLM_fn_vToLuma(texelFetch(u_Scene, clamp(stHere + ivec2(0, i), ivec2(0), stEnd), 0).rgb);
+        vec4 stCorner = texelFetch(u_Motion, clamp(stHere + ivec2(i, i * lSide), ivec2(0), stEnd), 0);
 
-        if ( i == 4 )
-            continue;
-        vec3 c = GLM_fn_vToLuma(texelFetch(u_Scene, stAt, 0).rgb);
-        stSum += c;
-        stSum2 += c * c;
-        if ( (i & 1) == 0 )     /* the corners */
-        {
-            vec4 stCorner = texelFetch(u_Motion, stAt, 0);
-
-            if ( stCorner.w > stMotion.w )
-                stMotion = stCorner;
-        }
+        stSum += a + b;
+        stSum2 += a * a + b * b;
+        if ( stCorner.w > stMotion.w )
+            stMotion = stCorner;
     }
 
     vec2 stFrom = gl_FragCoord.xy - stMotion.xy;
 
     if ( any(lessThan(stFrom, vec2(0.0))) || any(greaterThan(stFrom * p.v_Pixel, vec2(1.0))) )
         return;
-    vec3  stMean = stSum / 9.0, stSpread = sqrt(max(stSum2 / 9.0 - stMean * stMean, 0.0)) * C_xSpread + 1.0 / 512.0;
+    vec3  stMean = stSum / 5.0, stSpread = sqrt(max(stSum2 / 5.0 - stMean * stMean, 0.0)) * C_xSpread + 1.0 / 512.0;
     vec3  stLast = GLM_fn_vToLuma(GLM_fn_vReadLast(stFrom));
     vec3  stAway = abs((stLast - stMean) / stSpread);
     float xAway = max(stAway.x, max(stAway.y, stAway.z));
@@ -98,7 +97,7 @@ void main()
     if ( xAway > 1.0 )
         stLast = stMean + (stLast - stMean) / xAway;
     /* read between its pixels, a moving picture loses a little each time: less of it, and it loses less */
-    float xShare = mix(p.xLast, p.xLastMoving, clamp(length(gl_FragCoord.xy - stFrom) / 8.0, 0.0, 1.0));
+    float xShare = mix(p.xLast, abs(p.xLastMoving), clamp(length(gl_FragCoord.xy - stFrom) / 8.0, 0.0, 1.0));
 
     xShare *= 1.0 - (1.0 - C_xRestless) * xRestless;
     /* a very bright pixel counts less, or it would flicker at its edge */

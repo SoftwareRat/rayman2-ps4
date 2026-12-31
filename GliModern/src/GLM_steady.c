@@ -138,7 +138,7 @@ void GLM_fn_vRecordSteady(const GLI_tdstVKHandOver *_p_stFrame)
     M_VK(CmdBeginRendering)(hCommands, &stInfo);
     M_VK(CmdSetScissor)(hCommands, 0, 1, &stInfo.renderArea);
     GLM_fn_vDrawOverThird(hCommands, GLM_C_lTargetSteady, GLM_C_lImageScene, GLM_C_lImageMotion, lLast, _p_stFrame->stExtent,
-                         GLM_gs_bSteadyLast ? C_xLastShare : 0.0f, C_xLastMoving);
+                         GLM_gs_bSteadyLast ? C_xLastShare : 0.0f, (GLM_gs_ulPlace & 1) ? C_xLastMoving : -C_xLastMoving);
     M_VK(CmdEndRendering)(hCommands);
     GLM_gs_bSteadyLast = 1;
 }
