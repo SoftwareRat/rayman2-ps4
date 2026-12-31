@@ -1168,6 +1168,14 @@ static void fn_vCloseDraw(void)
     }
 }
 
+/* FIX(BUGS.md#64) at another render scale than 1x the viewport and the screen the shaders divide by
+   are larger by this factor, one pixel of the target: the same picture, but its last column and row
+   do not lie on the viewport's edge, where some cards (Intel) no longer draw */
+static float fn_xViewportRoom(uint32_t ulRender, uint32_t ulWindow)
+{
+    return (ulRender == ulWindow) ? 1.0f : (float)(ulRender + 1) / (float)ulRender;
+}
+
 /* the driver's viewport */
 static void fn_vGetTargetViewport(VkViewport *p_stViewport)
 {
@@ -1177,8 +1185,8 @@ static void fn_vGetTargetViewport(VkViewport *p_stViewport)
        covered as at the window's size (nothing moves at 1x) */
     p_stViewport->x = 0.5f - 0.5f * (float)gs_stRenderExtent.width / (float)gs_stExtent.width;
     p_stViewport->y = 0.5f - 0.5f * (float)gs_stRenderExtent.height / (float)gs_stExtent.height;
-    p_stViewport->width = (float)gs_stRenderExtent.width;
-    p_stViewport->height = (float)gs_stRenderExtent.height;
+    p_stViewport->width = (float)gs_stRenderExtent.width * fn_xViewportRoom(gs_stRenderExtent.width, gs_stExtent.width);
+    p_stViewport->height = (float)gs_stRenderExtent.height * fn_xViewportRoom(gs_stRenderExtent.height, gs_stExtent.height);
     p_stViewport->minDepth = 0.0f;
     p_stViewport->maxDepth = 1.0f;
 }
@@ -2325,8 +2333,8 @@ static void fn_vApplyStates(DWORD ulType, unsigned long ulKey)
     stPush.a_xFogColor[1] = (float)((ulFog >> 8) & 0xff) / 255.0f;
     stPush.a_xFogColor[2] = (float)(ulFog & 0xff) / 255.0f;
     stPush.a_xFogColor[3] = 1.0f;
-    stPush.xScreenWidth = gs_xScreenWidth;
-    stPush.xScreenHeight = gs_xScreenHeight;
+    stPush.xScreenWidth = gs_xScreenWidth * fn_xViewportRoom(gs_stRenderExtent.width, gs_stExtent.width);
+    stPush.xScreenHeight = gs_xScreenHeight * fn_xViewportRoom(gs_stRenderExtent.height, gs_stExtent.height);
     stPush.xAlphaRef = (float)(gs_a_ulRenderState[GLI_D3DRS_ALPHAREF] & 0xff) / 255.0f;
     stPush.iAlphaTest = gs_a_ulRenderState[GLI_D3DRS_ALPHATESTENABLE] != 0 &&
                         gs_a_ulRenderState[GLI_D3DRS_ALPHAFUNC] == GLI_D3DCMP_GREATEREQUAL;
@@ -2485,20 +2493,23 @@ unsigned char *__cdecl GLI_fn_p_ucAllocHwData(VkDeviceSize ulBytes, uint32_t *p_
     return p_stFrame->p_ucHwData + ulOffset;
 }
 
-/* the clip window: the PC branch clips the triangles to its edges, which the vertex shaders
-   put at (edge + 0.5) * scale on the target; the pixels drawn of the clipped triangle are those
-   whose centre lies on or right of (below) the first edge and left of (above) the second */
+/* the clip window: the PC branch clips the triangles to its edges, which the vertex shaders and the
+   viewport put at (edge + 0.5) * scale + the viewport's shift on the target (FIX(BUGS.md#64): the
+   shift); the pixels drawn of the clipped triangle are those whose centre lies on or right of (below)
+   the first edge and left of (above) the second */
 static long fn_bGetClipRect(const float *a4_xClipWindow, VkRect2D *p_stRect)
 {
     long lLeft, lRight, lTop, lBottom;
     float xScaleX, xScaleY;
+    VkViewport stViewport;
 
     xScaleX = (float)gs_stRenderExtent.width / gs_xScreenWidth;
     xScaleY = (float)gs_stRenderExtent.height / gs_xScreenHeight;
-    lLeft = (long)SDL_ceilf((a4_xClipWindow[0] + 0.5f) * xScaleX - 0.5f);
-    lRight = (long)SDL_ceilf((a4_xClipWindow[1] + 0.5f) * xScaleX - 0.5f);
-    lTop = (long)SDL_ceilf((a4_xClipWindow[2] + 0.5f) * xScaleY - 0.5f);
-    lBottom = (long)SDL_ceilf((a4_xClipWindow[3] + 0.5f) * xScaleY - 0.5f);
+    fn_vGetTargetViewport(&stViewport);
+    lLeft = (long)SDL_ceilf((a4_xClipWindow[0] + 0.5f) * xScaleX + stViewport.x - 0.5f);
+    lRight = (long)SDL_ceilf((a4_xClipWindow[1] + 0.5f) * xScaleX + stViewport.x - 0.5f);
+    lTop = (long)SDL_ceilf((a4_xClipWindow[2] + 0.5f) * xScaleY + stViewport.y - 0.5f);
+    lBottom = (long)SDL_ceilf((a4_xClipWindow[3] + 0.5f) * xScaleY + stViewport.y - 0.5f);
     if ( lLeft < 0 ) lLeft = 0;
     if ( lTop < 0 ) lTop = 0;
     if ( lRight > (long)gs_stRenderExtent.width ) lRight = (long)gs_stRenderExtent.width;
@@ -2606,8 +2617,8 @@ void __cdecl GLI_VK_fn_vHandOver(const float *a4_xClipWindow, long (*p_fn_bDraw)
     stFrame.eDepthFormat = C_eDepthFormat;
     stFrame.eSamples = (VkSampleCountFlagBits)gs_lSamples;
     fn_vGetTargetViewport(&stFrame.stViewport);
-    stFrame.xScreenWidth = gs_xScreenWidth;
-    stFrame.xScreenHeight = gs_xScreenHeight;
+    stFrame.xScreenWidth = gs_xScreenWidth * fn_xViewportRoom(gs_stRenderExtent.width, gs_stExtent.width);
+    stFrame.xScreenHeight = gs_xScreenHeight * fn_xViewportRoom(gs_stRenderExtent.height, gs_stExtent.height);
     stFrame.hTargetImage = gs_hTargetImage;
     stFrame.hColorView = gs_hMultiView != VK_NULL_HANDLE ? gs_hMultiView : gs_hTargetView;
     stFrame.lFrame = gs_lFrame;
@@ -2747,8 +2758,8 @@ static void fn_vDrawBitmapQuad(long lLeft, long lTop, long lRight, long lBottom)
     p_stQuad[5].sx = xL; p_stQuad[5].sy = xB; p_stQuad[5].tu = 0.0f; p_stQuad[5].tv = 1.0f;
 
     memset(&stPush, 0, sizeof(stPush));
-    stPush.xScreenWidth = gs_xScreenWidth;
-    stPush.xScreenHeight = gs_xScreenHeight;
+    stPush.xScreenWidth = gs_xScreenWidth * fn_xViewportRoom(gs_stRenderExtent.width, gs_stExtent.width);
+    stPush.xScreenHeight = gs_xScreenHeight * fn_xViewportRoom(gs_stRenderExtent.height, gs_stExtent.height);
     stPush.iHasTexture = 1;
     stPush.iColorOp = GLI_D3DTOP_SELECTARG1;
     stPush.iAlphaOp = GLI_D3DTOP_SELECTARG1;

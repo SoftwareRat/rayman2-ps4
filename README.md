@@ -40,6 +40,10 @@ You need your own copy of the game. This repository contains no game data and no
 - Original and modern apart: the lighting extras leave the original renderer
 - Modern renderer beside the original one: lights per pixel, shadows, materials, probes, effects, released in v0.9.0
 
+**New since v0.9.0** (in the next release):
+
+- Vulkan: clean edges with a render scale over 100 %
+
 **In progress:**
 
 - Windows (32- and 64-bit) and Linux: builds released; all play identically (2026-12-25)

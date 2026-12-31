@@ -6,6 +6,9 @@ not listed here.
 
 ## Unreleased
 
+- **Vulkan: clean edges with a render scale over 100 %**: the picture no longer has a line of the background's colour along its
+  left and top edge, on Intel graphics also along the right and bottom one (BUGS 64).
+
 ## v0.9.0 (2026-12-31)
 
 A second look for the game: Modern graphics, beside the original one. The original look stays the default.

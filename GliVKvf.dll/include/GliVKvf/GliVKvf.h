@@ -235,7 +235,7 @@ typedef struct GLI_tdstVKHandOver_
     long                  lWorldScale;    /* % of it the world is to be drawn at, and enlarged (GLI_g_bVKModernEnlarges) */
     VkRect2D              stClipWindow;   /* the world's part of it */
     VkViewport            stViewport;     /* the driver's (half a pixel, the render scale) */
-    float                 xScreenWidth, xScreenHeight;    /* the pixels the engine projects to */
+    float                 xScreenWidth, xScreenHeight;    /* the pixels the engine projects to; both larger than the target by the same factor at a render scale */
     VkImage               hTargetImage;   /* the target without samples, a colour attachment, copied from; drawn so far where bClear is 0 */
     VkImageView           hColorView;     /* the target, multisampled where eSamples says so; a colour attachment */
     long                  lFrame;         /* the frame in flight, below C_lVKNbFrames */
