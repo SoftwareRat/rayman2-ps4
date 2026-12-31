@@ -1,4 +1,5 @@
 #include "GliDX6vf/GliDX6vf.h"
+#include "GLI/Specif/GLI_Drivers.h"
 
 #include <SDL3/SDL.h>
 
@@ -10,6 +11,10 @@ long __cdecl GLI_fn_bSetFullscreenMode(SDL_Window *p_stWindow, long lWidth, long
 {
     SDL_DisplayMode stMode;
 
+    if ( GLI_g_bModeInWindow )
+    {
+        return SDL_SetWindowFullscreen(p_stWindow, false) && SDL_SetWindowSize(p_stWindow, (int)lWidth, (int)lHeight);
+    }
     if ( SDL_GetClosestFullscreenDisplayMode(SDL_GetDisplayForWindow(p_stWindow), (int)lWidth,
                                              (int)lHeight, 0.0f, false, &stMode)
          && SDL_SetWindowFullscreenMode(p_stWindow, &stMode)

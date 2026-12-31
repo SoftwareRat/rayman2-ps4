@@ -527,6 +527,10 @@ static void fn_vDispatchEvent(const SDL_Event *p_stEvent)
         case SDL_EVENT_WINDOW_FOCUS_LOST:
         /* SC_MINIMIZE */
         case SDL_EVENT_WINDOW_MINIMIZED:
+#if defined(RAYMAN2_REGRESS)
+            if ( REGRESS_fn_bActive() )     /* runs side by side on one desktop take the focus from each other */
+                break;
+#endif /* RAYMAN2_REGRESS */
             GAM_PC_fn_vEnterPauseOnDeactivate(1);
             break;
 

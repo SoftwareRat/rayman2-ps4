@@ -23,6 +23,7 @@ static const GLI_tdstDriver *const GLI_gs_a_p_stDriver[] =
 #endif /* USE_GLI_VK */
 };
 
+long GLI_g_bModeInWindow = 0;
 long (__cdecl *GLI_g_p_fn_bPictureWanted)(void) = NULL;
 void (__cdecl *GLI_g_p_fn_vTakePicture)(const unsigned char *p_ucTopRow, long lPitch, long lWidth, long lHeight) = NULL;
 

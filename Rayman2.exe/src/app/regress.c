@@ -31,7 +31,9 @@
  *     GLI_DllFile: GliGL3, GliVK) at that frame of every level (GLI_fn_lRequestNewDriver);
  *   - R2_REGRESS_SHOT=DIR writes the picture of the frames R2_REGRESS_SHOT_FRAMES="A,B,C-D,..." of
  *     every level (the menu's without a level) as DIR/LEVEL_FRAME.bmp, with several draws per step
- *     DIR/LEVEL_FRAME_DRAW.bmp (fn_vTakePicture). It needs R2_REGRESS_PRESENT=1.
+ *     DIR/LEVEL_FRAME_DRAW.bmp (fn_vTakePicture). It needs R2_REGRESS_PRESENT=1;
+ *   - a size of ubi.ini's GLI_Mode the display does not have is played in a window of that size
+ *     (GLI_g_bModeInWindow): the same state on a display of another shape.
  *
  * Output (R2_REGRESS_OUT): one line per frame, "frame hash field=value ...", the state the previous
  * frame left: engine structure fields (no pointers, handles or real-time counts), main actor

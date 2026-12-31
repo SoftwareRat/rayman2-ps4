@@ -113,6 +113,10 @@ long GLI_fn_lIsNewDriverRequested(void);
 extern long (__cdecl *GLI_g_p_fn_bPictureWanted)(void);
 extern void (__cdecl *GLI_g_p_fn_vTakePicture)(const unsigned char *p_ucTopRow, long lPitch, long lWidth, long lHeight);
 
+/* 1: the display mode is a size the display does not have, asked for by the regression harness: the
+   window takes that size, without fullscreen (GLI_fn_bSetFullscreenMode) */
+extern long GLI_g_bModeInWindow;
+
 /* the device layer the shared driver files use */
 void __cdecl GLI_DRV_vSetDevice(const struct GLI_tdstDriverDevice_ *p_stDevice);
 

@@ -25,6 +25,10 @@
 #include <SDL3/SDL.h>
 
 #include "SND/SND.h"
+#include "GLI/Specif/GLI_Drivers.h"
+#if defined(RAYMAN2_REGRESS)
+#include "app/regress.h"
+#endif /* RAYMAN2_REGRESS */
 
 #define GLI_K_xRefreshRateMin  (40.0f)
 #define GLI_K_xRefreshRateMax  (210.0f)
@@ -324,6 +328,15 @@ long __cdecl GLI_fn_lChooseDisplayMode(void)
         GLI_gs_lCurrentDisplayMode = pfnFindMode(GLI_PC_g_ulRequestedWidth,
                                            GLI_PC_g_ulRequestedHeight, 0x10);
     }
+#if defined(RAYMAN2_REGRESS)
+    /* a run plays in the size it asks for on every display: the world's matrices depend on it */
+    if (GLI_gs_lCurrentDisplayMode == -1 && REGRESS_fn_bActive()
+        && GLI_fn_lAddDisplayMode(1, (long)GLI_PC_g_ulRequestedWidth, (long)GLI_PC_g_ulRequestedHeight, 0x10)) {
+        GLI_gs_lCurrentDisplayMode = pfnFindMode(GLI_PC_g_ulRequestedWidth,
+                                           GLI_PC_g_ulRequestedHeight, 0x10);
+        GLI_g_bModeInWindow = 1;
+    }
+#endif /* RAYMAN2_REGRESS */
     if (GLI_gs_lCurrentDisplayMode == -1) {
         const SDL_DisplayMode *p_stDesktop = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
 
