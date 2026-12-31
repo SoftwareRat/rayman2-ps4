@@ -30,11 +30,11 @@
 #define C_lMaxBeams     64          /* elements whose lumps are kept */
 #define C_xMaxStretch   1.5f        /* a beam that flickers is as wide again and again: its lumps stay up to so much wider or thinner */
 #define C_xMaxDistance  170.0f      /* from the camera; the shaders' grid ends at 150 */
-#define C_xMaxReach     10.0f       /* of endless power; the power of one unit wide and high, all white, reaches 7 */
-#define C_xHalfPower    1.0f        /* (C_xMaxReach / 7)^2 - 1 */
+#define C_xMaxReach     13.0f       /* of endless power; the power of one unit wide and high, all white, reaches 9 */
+#define C_xHalfPower    1.0f        /* (C_xMaxReach / 9.2)^2 - 1 */
 #define C_xMinReach     0.5f        /* less lights nothing but itself */
-#define C_xStrength     0.55f       /* at its place, of a small one; half is white */
-#define C_xMoreStrength 0.4f        /* and of endless power so much more */
+#define C_xStrength     0.7f        /* at its place, of a small one; half is white */
+#define C_xMoreStrength 0.45f       /* and of endless power so much more */
 #define C_xWeakPower    0.03f       /* half as strong */
 #define C_xMinColor     0.01f       /* a weaker part is not seen; up to twice this it fades in */
 

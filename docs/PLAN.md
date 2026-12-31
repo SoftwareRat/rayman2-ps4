@@ -165,10 +165,10 @@ comes first and clears the target itself: ending a pass and going on with it cos
 - Shadows (`GLM_shadow.c`; in the environment `R2_SHADOW_MAP` 0: none, 1: shows the map; `R2_SHADOW_MAX`: fewer): 32 tiles of 256 pixels in one
   2048 x 1024 depth image, given to the played actor and then to the largest on the screen. An actor has a tile for each of the four strongest lamps
   that shine down on it steeply enough (its sector's map, moving ones), filled by its bounding sphere as the lamp sees it, and one from above
-  for what they are short of half the light. Most map lights are painting ones (lit by distance alone); their place gives the direction. The scenery and
+  for what they are short of 0.62 of the light. A lamp's shadow is 1.3 times as dark as its share, at most 0.8: with the true share it was hardly seen (31.12.2026). Most map lights are painting ones (lit by distance alone); their place gives the direction. The scenery and
   other actors lose the lamp's share AT THE ACTOR, one number a shadow: a share per point brought hard edges (the trial with the lamps per pixel).
   Every share goes to 0 before its lamp or actor is left out, so nothing jumps and no frame needs the one before (a light turned from lamp to lamp
-  over time went infinitely far on its way to "above", and the tile's floats lost the actor). A shadow fades out over five radii, for no
+  over time went infinitely far on its way to "above", and the tile's floats lost the actor). A shadow fades out over six radii, for no
   scenery stops it yet, and falls only on sides that face the light. It is drawn over the finished opaque triangles: those it may reach once more, at
   the same depth, inside its rectangle of the screen, the picture times what is left. Asked in the scene's own shader instead, every pixel paid
   for it: 3.5 ms more on an MX130 with the shadows in a storage buffer, 1.0 in a uniform buffer; now 0.2 to 0.8 (Intel UHD 0.4 to 1.0), with
@@ -180,6 +180,9 @@ comes first and clears the target itself: ending a pass and going on with it cos
   most of the light the original gives it, for half of the played ones 84 % or more. It shines through them on purpose; with real shade they would be nearly black.
   Of the levels where the played actor has a shadow lamp (27), the lamp is mostly behind a wall in 5; it lights the floor there all the same, so
   the shadow's direction is right.
+- A light that glows blue is thrown back by wood, earth and leaves too (`C_xBlue` in `GLM_Scene.frag`, 31.12.2026): their textures have next to no blue, so the blue
+  sparks of a teleporter, though strong, lit nothing. What a texture lacks to its strongest channel is added by how much the light is blue; other colours
+  stay as they are. White mixed into the light instead made the ground orange.
 - Glows (`GLM_glow.c`; `R2_GLOW` 0: none, 2: the sprites only): each sprite whose picture is added to what is behind it gives light, its texture's mean colour (taken at
   the upload) times its area. Sparks come in hundreds, so their power is gathered on a grid of 5 units fixed in the world, by shares that
   change evenly as they move. Joining near sprites into one light instead jumped by up to 37 % from frame to frame, now 5. At most 32 are left,

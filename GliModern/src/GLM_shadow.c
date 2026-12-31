@@ -28,11 +28,12 @@
 #define C_lNbEdges          64          /* GLM_fn_vFindPart */
 #define C_lMaxShadowDraws   2048
 #define C_xMaxSlope         0.5f        /* a flatter light than this throws no shadow: it would be endless */
-#define C_xReach            5.0f        /* the shadow is gone this many radii behind the actor: no scenery stops it */
+#define C_xReach            6.0f        /* the shadow is gone this many radii behind the actor: no scenery stops it */
 #define C_lMaxLamps         4           /* an actor throws a shadow from so many lamps at most, and one from above */
 #define C_xMinShare         0.08f       /* of all the light at the actor: a lamp giving less throws no shadow; it grows from there */
-#define C_xMaxShare         0.7f
-#define C_xShareAbove       0.5f        /* what the lamps' shadows are short of this comes from above: no actor is without one */
+#define C_xShareMore        1.3f        /* a lamp's shadow is so much darker than its share: a true one is hardly seen */
+#define C_xMaxShare         0.8f
+#define C_xShareAbove       0.62f       /* what the lamps' shadows are short of this comes from above: no actor is without one */
 #define C_xMaxSize          150.0f      /* so many of its radii away an actor's shadow is a few pixels: none */
 #define C_xEdge             1.08f       /* room in the tile for the soft edge */
 #define C_xNearLamp         1.25f       /* radii: from a nearer lamp the tile would be too wide; full from twice as far */
@@ -351,7 +352,7 @@ static long GLM_fn_lChooseLamps(const SCT_tdstScene *_p_stScene, const GLM_tdstC
     for ( i = 0 ; i < lNb && a_stBest[i].xShare / xSum > xLeftOut ; i++ )
     {
         _a_stLamp[i] = a_stBest[i];
-        _a_stLamp[i].xShare = SDL_min((a_stBest[i].xShare / xSum - xLeftOut) / (1.0f - xLeftOut), C_xMaxShare);
+        _a_stLamp[i].xShare = SDL_min(C_xShareMore * (a_stBest[i].xShare / xSum - xLeftOut) / (1.0f - xLeftOut), C_xMaxShare);
         xTotal += _a_stLamp[i].xShare;
     }
     if ( xTotal < C_xShareAbove )
