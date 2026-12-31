@@ -153,8 +153,7 @@ void GLM_fn_vCloseMotion(void)
 
     for ( i = 0 ; i < 3 ; i++ )
     {
-        M_VK(DestroyPipeline)(GLI_g_hVKDevice, GLM_gs_a3_hMotionPipeline[i], NULL);
-        GLM_gs_a3_hMotionPipeline[i] = VK_NULL_HANDLE;
+        GLM_fn_vDropPipeline(&GLM_gs_a3_hMotionPipeline[i]);
     }
     GLM_gs_bMotion = GLM_gs_bLast = 0;
 }
@@ -259,32 +258,16 @@ void GLM_fn_vRecordMotion(const GLI_tdstVKHandOver *_p_stFrame, VkPipelineLayout
 {
     VkCommandBuffer hCommands = _p_stFrame->hCommands;
     const VkShaderStageFlags ulStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-    VkRenderingAttachmentInfo stColor, stDepth;
-    VkRenderingInfo stInfo;
+    GLM_tdstRendering stRendering;
     GLM_tdstMotion stMotion;
     long i;
 
-    memset(&stColor, 0, sizeof(stColor));
-    stColor.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-    stColor.imageView = GLM_fn_hGetView(GLM_C_lImageMotion);
-    stColor.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    stColor.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;       /* outside the clip window: none */
-    stColor.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    memset(&stDepth, 0, sizeof(stDepth));
-    stDepth.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-    stDepth.imageView = GLM_fn_hGetView(GLM_C_lImageDepth);
-    stDepth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL;      /* read by the shader too */
-    stDepth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-    stDepth.storeOp = VK_ATTACHMENT_STORE_OP_NONE;
-    memset(&stInfo, 0, sizeof(stInfo));
-    stInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
-    stInfo.renderArea.extent = _p_stFrame->stExtent;
-    stInfo.layerCount = 1;
-    stInfo.colorAttachmentCount = 1;
-    stInfo.pColorAttachments = &stColor;
-    stInfo.pDepthAttachment = &stDepth;
-    M_VK(CmdBeginRendering)(hCommands, &stInfo);
-    M_VK(CmdSetScissor)(hCommands, 0, 1, &_p_stFrame->stClipWindow);
+    GLM_fn_vInitRendering(&stRendering, GLM_C_lImageMotion, _p_stFrame->stExtent);
+    stRendering.lLoad = GLM_C_lLoadClear;       /* outside the clip window: none */
+    stRendering.lDepth = GLM_C_lImageDepth;
+    stRendering.bDepthRead = 1;                 /* by the shader too */
+    stRendering.p_stClip = &_p_stFrame->stClipWindow;
+    GLM_fn_vBeginRendering(hCommands, &stRendering);
     M_VK(CmdSetViewport)(hCommands, 0, 1, &_p_stFrame->stViewport);
     M_VK(CmdBindDescriptorSets)(hCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, _hLayout, 0, 1, &_hSet, 0, NULL);
     memset(&stMotion, 0, sizeof(stMotion));
@@ -328,29 +311,16 @@ void GLM_fn_vRecordMotion(const GLI_tdstVKHandOver *_p_stFrame, VkPipelineLayout
         M_VK(CmdBindVertexBuffers)(hCommands, 0, 1, &_hCorners, &_ulCorners);
         M_VK(CmdDraw)(hCommands, _ulNbCorners, 1, 0, 0);
     }
-    M_VK(CmdEndRendering)(hCommands);
+    GLM_fn_vEndRendering(hCommands);
 }
 
 /* the finished scene is the next picture's last one */
 void GLM_fn_vRecordLast(const GLI_tdstVKHandOver *_p_stFrame)
 {
-    VkRenderingAttachmentInfo stColor;
-    VkRenderingInfo stInfo;
+    GLM_tdstRendering stRendering;
 
-    memset(&stColor, 0, sizeof(stColor));
-    stColor.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-    stColor.imageView = GLM_fn_hGetView(GLM_C_lImageLast);
-    stColor.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    stColor.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    stColor.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    memset(&stInfo, 0, sizeof(stInfo));
-    stInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
-    stInfo.renderArea.extent = _p_stFrame->stExtent;
-    stInfo.layerCount = 1;
-    stInfo.colorAttachmentCount = 1;
-    stInfo.pColorAttachments = &stColor;
-    M_VK(CmdBeginRendering)(_p_stFrame->hCommands, &stInfo);
-    M_VK(CmdSetScissor)(_p_stFrame->hCommands, 0, 1, &stInfo.renderArea);
+    GLM_fn_vInitRendering(&stRendering, GLM_C_lImageLast, _p_stFrame->stExtent);
+    GLM_fn_vBeginRendering(_p_stFrame->hCommands, &stRendering);
     GLM_fn_vDrawImage(_p_stFrame->hCommands, GLM_C_lTargetScene, GLM_C_lImageScene);
-    M_VK(CmdEndRendering)(_p_stFrame->hCommands);
+    GLM_fn_vEndRendering(_p_stFrame->hCommands);
 }

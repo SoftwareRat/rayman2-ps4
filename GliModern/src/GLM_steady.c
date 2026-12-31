@@ -118,28 +118,15 @@ void GLM_fn_vRecordSteady(const GLI_tdstVKHandOver *_p_stFrame)
 {
     VkCommandBuffer hCommands = _p_stFrame->hCommands;
     long lLast = GLM_C_lImageSteady + 1 - GLM_gs_lSteady;
-    VkRenderingAttachmentInfo stColor;
-    VkRenderingInfo stInfo;
+    GLM_tdstRendering stRendering;
 
     GLM_fn_vUseImage(hCommands, lLast, 0, 0, 0);
     GLM_fn_vUseImage(hCommands, GLM_fn_lGetPicture(), 1, 0, 0);
-    memset(&stColor, 0, sizeof(stColor));
-    stColor.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-    stColor.imageView = GLM_fn_hGetView(GLM_fn_lGetPicture());
-    stColor.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    stColor.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    stColor.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    memset(&stInfo, 0, sizeof(stInfo));
-    stInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
-    stInfo.renderArea.extent = _p_stFrame->stExtent;
-    stInfo.layerCount = 1;
-    stInfo.colorAttachmentCount = 1;
-    stInfo.pColorAttachments = &stColor;
-    M_VK(CmdBeginRendering)(hCommands, &stInfo);
-    M_VK(CmdSetScissor)(hCommands, 0, 1, &stInfo.renderArea);
+    GLM_fn_vInitRendering(&stRendering, GLM_fn_lGetPicture(), _p_stFrame->stExtent);
+    GLM_fn_vBeginRendering(hCommands, &stRendering);
     GLM_fn_vDrawOverThird(hCommands, GLM_C_lTargetSteady, GLM_C_lImageScene, GLM_C_lImageMotion, lLast, _p_stFrame->stExtent,
                          GLM_gs_bSteadyLast ? C_xLastShare : 0.0f, (GLM_gs_ulPlace & 1) ? C_xLastMoving : -C_xLastMoving);
-    M_VK(CmdEndRendering)(hCommands);
+    GLM_fn_vEndRendering(hCommands);
     GLM_gs_bSteadyLast = 1;
 }
 

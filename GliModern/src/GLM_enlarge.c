@@ -41,7 +41,7 @@ void GLM_fn_vShrinkFrame(GLI_tdstVKHandOver *_p_stSmall, const GLI_tdstVKHandOve
     if ( GLM_gs_lScale != _p_stFrame->lWorldScale )
     {
         GLM_gs_lScale = _p_stFrame->lWorldScale;
-        M_VK(DeviceWaitIdle)(GLI_g_hVKDevice);      /* the images are made again, and the driver has no reason to wait */
+        GLM_fn_vWaitForDevice();      /* the images are made again, and the driver has no reason to wait */
     }
     GLM_gs_stWhole = *_p_stFrame;
     *_p_stSmall = *_p_stFrame;
@@ -106,25 +106,15 @@ float GLM_fn_xEnlargeDetail(void)
 void GLM_fn_vRecordEnlarge(const GLI_tdstVKHandOver *_p_stFrame)
 {
     VkCommandBuffer hCommands = GLM_gs_stWhole.hCommands;
-    VkRenderingAttachmentInfo stColor;
-    VkRenderingInfo stInfo;
+    GLM_tdstRendering stRendering;
 
     (void)_p_stFrame;
-    memset(&stColor, 0, sizeof(stColor));
-    stColor.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-    stColor.imageView = GLM_gs_stWhole.hColorView;
-    stColor.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    stColor.loadOp = GLM_gs_stWhole.bClear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
-    stColor.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    memcpy(stColor.clearValue.color.float32, GLM_gs_stWhole.a4_xClearColor, sizeof(GLM_gs_stWhole.a4_xClearColor));
-    memset(&stInfo, 0, sizeof(stInfo));
-    stInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
-    stInfo.renderArea.extent = GLM_gs_stWhole.stExtent;     /* the clear goes beyond the clip window (the scissor) */
-    stInfo.layerCount = 1;
-    stInfo.colorAttachmentCount = 1;
-    stInfo.pColorAttachments = &stColor;
-    M_VK(CmdBeginRendering)(hCommands, &stInfo);
-    M_VK(CmdSetScissor)(hCommands, 0, 1, &GLM_gs_stWhole.stClipWindow);
+    GLM_fn_vInitRendering(&stRendering, GLM_C_lNoImage, GLM_gs_stWhole.stExtent);       /* the clear goes beyond the clip window */
+    stRendering.p_stDriver = &GLM_gs_stWhole;
+    stRendering.lLoad = GLM_gs_stWhole.bClear ? GLM_C_lLoadClear : GLM_C_lLoadKeep;
+    memcpy(stRendering.a4_xClear, GLM_gs_stWhole.a4_xClearColor, sizeof(stRendering.a4_xClear));
+    stRendering.p_stClip = &GLM_gs_stWhole.stClipWindow;
+    GLM_fn_vBeginRendering(hCommands, &stRendering);
     GLM_fn_vDrawOver(hCommands, GLM_C_lTargetEnlarge, GLM_C_lImageSmall, -1, GLM_gs_stWhole.stExtent, 0.0f, 0.0f);
-    M_VK(CmdEndRendering)(hCommands);
+    GLM_fn_vEndRendering(hCommands);
 }

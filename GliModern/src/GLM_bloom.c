@@ -85,28 +85,16 @@ long GLM_fn_bMakeBloom(VkExtent2D _stExtent)
 /* image _lFrom over the whole of the bloom's image _lInto */
 static void GLM_fn_vStep(VkCommandBuffer _hCommands, long _lTarget, long _lFrom, long _lInto, float _xShare)
 {
-    VkRenderingAttachmentInfo stColor;
-    VkRenderingInfo stInfo;
+    GLM_tdstRendering stRendering;
     long bKeep = _lTarget == GLM_C_lTargetWider;
 
     GLM_fn_vUseImage(_hCommands, _lFrom, 0, 0, 0);
     GLM_fn_vUseImage(_hCommands, GLM_C_lImageBloom + _lInto, 1, bKeep, 0);
-    memset(&stColor, 0, sizeof(stColor));
-    stColor.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-    stColor.imageView = GLM_fn_hGetView(GLM_C_lImageBloom + _lInto);
-    stColor.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    stColor.loadOp = bKeep ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    stColor.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    memset(&stInfo, 0, sizeof(stInfo));
-    stInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
-    stInfo.renderArea.extent = GLM_gs_a_stBloomExtent[_lInto];
-    stInfo.layerCount = 1;
-    stInfo.colorAttachmentCount = 1;
-    stInfo.pColorAttachments = &stColor;
-    M_VK(CmdBeginRendering)(_hCommands, &stInfo);
-    M_VK(CmdSetScissor)(_hCommands, 0, 1, &stInfo.renderArea);
+    GLM_fn_vInitRendering(&stRendering, GLM_C_lImageBloom + _lInto, GLM_gs_a_stBloomExtent[_lInto]);
+    stRendering.lLoad = bKeep ? GLM_C_lLoadKeep : GLM_C_lLoadNothing;
+    GLM_fn_vBeginRendering(_hCommands, &stRendering);
     GLM_fn_vDrawOver(_hCommands, _lTarget, _lFrom, -1, GLM_gs_a_stBloomExtent[_lInto], _xShare, 0.0f);
-    M_VK(CmdEndRendering)(_hCommands);
+    GLM_fn_vEndRendering(_hCommands);
 }
 
 void GLM_fn_vRecordBloom(VkCommandBuffer _hCommands)

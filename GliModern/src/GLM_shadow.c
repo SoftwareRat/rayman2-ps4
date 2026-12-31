@@ -709,24 +709,14 @@ long GLM_fn_bMakeShadows(VkDescriptorSetLayout _hSetLayout)
 
 void GLM_fn_vRecordShadows(VkCommandBuffer _hCommands, VkDescriptorSet _hSet)
 {
-    VkRenderingAttachmentInfo stDepth;
-    VkRenderingInfo stInfo;
+    static const VkExtent2D stExtent = { C_lTileSize * C_lNbTileColumns, C_lTileSize * (C_lMaxShadows / C_lNbTileColumns) };
+    GLM_tdstRendering stRendering;
     long lDraw, lShadow, lPipeline = -1;
 
-    memset(&stDepth, 0, sizeof(stDepth));
-    stDepth.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-    stDepth.imageView = GLM_fn_hGetView(GLM_C_lImageShadow);
-    stDepth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
-    stDepth.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    stDepth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    stDepth.clearValue.depthStencil.depth = 1.0f;
-    memset(&stInfo, 0, sizeof(stInfo));
-    stInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
-    stInfo.renderArea.extent.width = C_lTileSize * C_lNbTileColumns;
-    stInfo.renderArea.extent.height = C_lTileSize * (C_lMaxShadows / C_lNbTileColumns);
-    stInfo.layerCount = 1;
-    stInfo.pDepthAttachment = &stDepth;
-    M_VK(CmdBeginRendering)(_hCommands, &stInfo);
+    GLM_fn_vInitRendering(&stRendering, GLM_C_lNoImage, stExtent);
+    stRendering.lDepth = GLM_C_lImageShadow;
+    stRendering.xClearDepth = 1.0f;
+    GLM_fn_vBeginRendering(_hCommands, &stRendering);
     M_VK(CmdBindDescriptorSets)(_hCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, GLM_gs_hShadowLayout, 0, 1, &_hSet, 0, NULL);
     for ( lShadow = 0 ; lShadow < GLM_gs_lNbShadows ; lShadow++ )
     {
@@ -769,16 +759,15 @@ void GLM_fn_vRecordShadows(VkCommandBuffer _hCommands, VkDescriptorSet _hSet)
             M_VK(CmdDrawIndexed)(_hCommands, p_stDraw->stElement.ulNbIndices, 1, 0, 0, p_stDraw->ulIndex);
         }
     }
-    M_VK(CmdEndRendering)(_hCommands);
+    GLM_fn_vEndRendering(_hCommands);
 }
 
 void GLM_fn_vCloseShadows(void)
 {
-    M_VK(DestroyPipeline)(GLI_g_hVKDevice, GLM_gs_a2_hShadowPipeline[0], NULL);
-    M_VK(DestroyPipeline)(GLI_g_hVKDevice, GLM_gs_a2_hShadowPipeline[1], NULL);
+    GLM_fn_vDropPipeline(&GLM_gs_a2_hShadowPipeline[0]);
+    GLM_fn_vDropPipeline(&GLM_gs_a2_hShadowPipeline[1]);
     M_VK(DestroyPipelineLayout)(GLI_g_hVKDevice, GLM_gs_hShadowLayout, NULL);
     M_VK(DestroySampler)(GLI_g_hVKDevice, GLM_gs_hShadowSampler, NULL);
-    GLM_gs_a2_hShadowPipeline[0] = GLM_gs_a2_hShadowPipeline[1] = VK_NULL_HANDLE;
     GLM_gs_hShadowLayout = VK_NULL_HANDLE;
     GLM_gs_hShadowSampler = VK_NULL_HANDLE;
 }

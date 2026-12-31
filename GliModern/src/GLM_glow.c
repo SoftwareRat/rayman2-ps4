@@ -724,38 +724,23 @@ long GLM_fn_bIsGlowWanted(const GLI_tdstVKHandOver *_p_stFrame)
 void GLM_fn_vRecordGlows(VkCommandBuffer _hCommands, VkPipelineLayout _hLayout, VkDescriptorSet _hSet)
 {
     static const VkViewport stViewport = { 0.0f, 0.0f, (float)C_ulGlowWidth, (float)C_ulGlowHeight, 0.0f, 1.0f };
-    VkRenderingAttachmentInfo a2_stColor[2];
-    VkRenderingInfo stInfo;
+    static const VkExtent2D stExtent = { C_ulGlowWidth, C_ulGlowHeight };
+    GLM_tdstRendering stRendering;
 
-    memset(a2_stColor, 0, sizeof(a2_stColor));
-    a2_stColor[0].sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-    a2_stColor[0].imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    a2_stColor[0].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    a2_stColor[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    a2_stColor[1] = a2_stColor[0];
-    a2_stColor[0].imageView = GLM_fn_hGetView(GLM_C_lImageGlow);
-    a2_stColor[1].imageView = GLM_fn_hGetView(GLM_C_lImageGlowWay);
-    memset(&stInfo, 0, sizeof(stInfo));
-    stInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
-    stInfo.renderArea.extent.width = C_ulGlowWidth;
-    stInfo.renderArea.extent.height = C_ulGlowHeight;
-    stInfo.layerCount = 1;
-    stInfo.colorAttachmentCount = 2;
-    stInfo.pColorAttachments = a2_stColor;
-    M_VK(CmdBeginRendering)(_hCommands, &stInfo);
+    GLM_fn_vInitRendering(&stRendering, GLM_C_lImageGlow, stExtent);
+    stRendering.a2_lColor[1] = GLM_C_lImageGlowWay;
+    GLM_fn_vBeginRendering(_hCommands, &stRendering);
     M_VK(CmdSetViewport)(_hCommands, 0, 1, &stViewport);
-    M_VK(CmdSetScissor)(_hCommands, 0, 1, &stInfo.renderArea);
     M_VK(CmdBindPipeline)(_hCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, GLM_gs_hGlowPipeline);
     M_VK(CmdBindDescriptorSets)(_hCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, _hLayout, 0, 1, &_hSet, 0, NULL);
     M_VK(CmdDraw)(_hCommands, 3, 1, 0, 0);
-    M_VK(CmdEndRendering)(_hCommands);
+    GLM_fn_vEndRendering(_hCommands);
 }
 
 /* the images go with the passes */
 void GLM_fn_vCloseGlows(void)
 {
-    M_VK(DestroyPipeline)(GLI_g_hVKDevice, GLM_gs_hGlowPipeline, NULL);
+    GLM_fn_vDropPipeline(&GLM_gs_hGlowPipeline);
     M_VK(DestroySampler)(GLI_g_hVKDevice, GLM_gs_hGlowSampler, NULL);
-    GLM_gs_hGlowPipeline = VK_NULL_HANDLE;
     GLM_gs_hGlowSampler = VK_NULL_HANDLE;
 }

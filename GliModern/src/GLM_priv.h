@@ -19,7 +19,7 @@ long GLM_fn_bDrawScene(const GLI_tdstVKHandOver *_p_stFrame, struct GLD_tdstView
 /* the device closes, idle */
 void GLM_fn_vCloseScene(void);
 
-/* ---- The images and the passes (GLM_pass.c) ---------------------------------------- */
+/* ---- The images (GLM_dev.h) and the passes (GLM_pass.c) ------------------------------ */
 #define GLM_C_lImageBehind      0       /* what the driver drew before the world, a copy: the pause menu's background */
 #define GLM_C_lImageSceneMulti  1       /* the scene with its samples; not made without anti-aliasing */
 #define GLM_C_lImageScene       2
@@ -63,13 +63,7 @@ typedef struct GLM_tdstPass_
     void      (*p_fn_vRecord)(const GLI_tdstVKHandOver *_p_stFrame);
 } GLM_tdstPass;
 
-long GLM_fn_bMakePasses(void);
-long GLM_fn_bMakeImage(long _lImage, VkFormat _eFormat, VkImageUsageFlags _ulUsage, VkExtent2D _stExtent, VkSampleCountFlagBits _eSamples);
-void GLM_fn_vDropImageOf(long _lImage);
-VkImage GLM_fn_hGetImage(long _lImage);
-VkImageView GLM_fn_hGetView(long _lImage);
 long GLM_fn_bMakeImagePipeline(long _lTarget, VkFormat _eFormat, VkFormat _eDepthFormat, VkSampleCountFlagBits _eSamples);
-void GLM_fn_vUseImage(VkCommandBuffer _hCommands, long _lImage, long _bWrite, long _bKeep, long _bCopy);
 void GLM_fn_vDrawImage(VkCommandBuffer _hCommands, long _lTarget, long _lImage);
 void GLM_fn_vDrawOver(VkCommandBuffer _hCommands, long _lTarget, long _lImage, long _lSecond, VkExtent2D _stExtent, float _xFirst, float _xSecond);
 void GLM_fn_vDrawOverThird(VkCommandBuffer _hCommands, long _lTarget, long _lImage, long _lSecond, long _lThird, VkExtent2D _stExtent, float _xFirst, float _xSecond);

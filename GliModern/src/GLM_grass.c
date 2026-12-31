@@ -1508,7 +1508,7 @@ void GLM_fn_vForgetGrass(void)
 {
     if ( GLM_gs_hGrassBuffer != VK_NULL_HANDLE )
     {
-        M_VK(DeviceWaitIdle)(GLI_g_hVKDevice);      /* a frame in flight may draw it */
+        GLM_fn_vWaitForDevice();      /* a frame in flight may draw it */
         GLM_fn_vDropGrassBuffer();
     }
     free(GLM_gs_d_stClump);
@@ -1521,8 +1521,7 @@ void GLM_fn_vForgetGrass(void)
 void GLM_fn_vCloseGrass(void)
 {
     GLM_fn_vDropGrassBuffer();
-    M_VK(DestroyPipeline)(GLI_g_hVKDevice, GLM_gs_hGrassPipeline, NULL);
-    GLM_gs_hGrassPipeline = VK_NULL_HANDLE;
+    GLM_fn_vDropPipeline(&GLM_gs_hGrassPipeline);
     GLM_gs_lNbGrassDraws = 0;
 }
 
@@ -1539,7 +1538,7 @@ static long GLM_fn_bMakeGrassPipeline(VkPipelineLayout _hLayout, VkFormat _eColo
     {
         return 1;
     }
-    M_VK(DestroyPipeline)(GLI_g_hVKDevice, GLM_gs_hGrassPipeline, NULL);
+    GLM_fn_vDropPipeline(&GLM_gs_hGrassPipeline);
     GLM_gs_eGrassSamples = _eSamples;
     GLM_fn_vInitPipeline(&stDesc, GLM_C_lShaderGrassVertex, GLM_C_lShaderGrassFragment, _hLayout);
     stDesc.d_stAttribute = a5_stAttribute;
@@ -1626,7 +1625,7 @@ void GLM_fn_vMakeGrass(VkPipelineLayout _hLayout, VkFormat _eColorFormat, VkForm
     {
         SDL_LogError(SDL_LOG_CATEGORY_RENDER, "GliModern: the grass could not be made");
         GLI_fn_vFlushTextureUploads();
-        M_VK(DeviceWaitIdle)(GLI_g_hVKDevice);      /* a part of it may be on its way */
+        GLM_fn_vWaitForDevice();      /* a part of it may be on its way */
         GLM_fn_vCloseGrass();
     }
 }
