@@ -41,8 +41,9 @@ typedef struct tdstReliefKind_
     float       xWide;      /* of the texture's width: so far around a texel are its surroundings */
     float       xStart;     /* this much darker than them (0 to 1) it starts to go down */
     float       xFull;      /* and here it is at the bottom */
-    long        bEnds;      /* it does not go on below its last row: it is seen mirrored there */
+    long        bEnds;      /* it does not go on past its first and last row, another texture may: it is seen mirrored there */
     const tdstReliefBolt *a4_stBolt;    /* or NULL; with them the surface is at half the height */
+    long        lSmooth;    /* more than the usual one: so many times as wide are its slopes */
 } tdstReliefKind;
 
 static const tdstReliefKind gs_a_stKind[] =
@@ -51,10 +52,10 @@ static const tdstReliefKind gs_a_stKind[] =
     { "temple_terre_frisebas", 0.11f, 0.09f, 0.03f, 0.22f, 1, NULL },    /* the plank bridges of the first level: two halves, mirrored in the middle */
     { "pirates_pon",           0.08f, 0.09f, 0.03f, 0.20f, 0, NULL },    /* the hanging bridges */
     { "pirates_planchbout",    0.08f, 0.09f, 0.03f, 0.20f, 0, NULL },    /* their broken ends */
-    { "pirates_hublot01",      0.15f, 0.09f, 0.03f, 0.20f, 0, NULL },    /* the ships' walls: whole, with a window, */
-    { "pirates_hublot02",      0.15f, 0.09f, 0.03f, 0.20f, 0, NULL },    /* a hole, */
-    { "pirates_hublot04",      0.10f, 0.09f, 0.03f, 0.20f, 0, NULL },    /* a porthole */
-    { "pirates_porte01",       0.10f, 0.09f, 0.03f, 0.20f, 0, NULL },    /* and a door */
+    { "pirates_hublot01",      0.35f, 0.09f, 0.02f, 0.12f, 1, NULL, 2 },    /* the ships' walls: whole, with a window, */
+    { "pirates_hublot02",      0.35f, 0.09f, 0.02f, 0.12f, 1, NULL, 2 },    /* a hole, */
+    { "pirates_hublot04",      0.35f, 0.09f, 0.02f, 0.12f, 1, NULL, 2 },    /* a porthole */
+    { "pirates_porte01",       0.35f, 0.09f, 0.02f, 0.12f, 1, NULL, 2 },    /* and a door */
     { "pirates_trappe",        0.08f, 0.09f, 0.03f, 0.20f, 0, NULL },
     { "amiral_brul_planch",    0.10f, 0.09f, 0.03f, 0.20f, 0, NULL },
     { "pirates_plafondt01",    0.20f, 0.12f, 0.03f, 0.20f, 0, NULL },    /* the ceiling and the cells of the prison ship */
@@ -225,7 +226,7 @@ float * __cdecl GLI_fn_d_xMakeVKRelief(const struct GLI_tdstTexture_ *p_stTextur
         fn_vRaiseBolts(d_xLight, lWidth, lHeight, p_stKind->a4_stBolt);
     }
     /* no steps from one texel to the next: they would show as stairs */
-    fn_vBlur(d_xLight, d_xWeight, d_xRelief, d_xRoom, lWidth, lHeight, SDL_max(1, lWidth / 128), p_stKind->bEnds);
+    fn_vBlur(d_xLight, d_xWeight, d_xRelief, d_xRoom, lWidth, lHeight, SDL_max(1, lWidth / 128) * SDL_max(1, p_stKind->lSmooth), p_stKind->bEnds);
     p_stRelief->bEnds = p_stKind->bEnds;
     p_stRelief->bOut = p_stKind->a4_stBolt != NULL;
     p_stRelief->xDepth = p_stKind->xDepth * GLI_fn_xGetVKReliefScale();
