@@ -221,6 +221,7 @@ tdstNodeInterpret *__cdecl fn_p_stEvalAlpha( HIE_tdxHandleToSuperObject p_SuperO
 #include "GAM/GamSave.h"
 
 #include "GAM/GamOpt.h"
+#include "GAM/GAM_start.h"
 
 #include "SAI/SAI_Enum.h"
 #include "SAI/SAI_Pub.h"
@@ -6466,6 +6467,11 @@ tdstNodeInterpret *__cdecl fn_p_stSaveGameFunction(
 
             lSlotId = M_GetSetParam_lValue(&stParam);
 
+            if (GAM_fn_bIsLevelStarted() && (eFuncId == eFunc_SaveGame || eFuncId == eFunc_EraseGame))
+            {
+                bReturn = TRUE;     /* it has no save (GAM/GAM_start.c) */
+                break;
+            }
             switch (eFuncId)
             {
             case eFunc_SaveGame:

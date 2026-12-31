@@ -52,6 +52,7 @@ unsigned char fn_bLevelSaveGameAll(void)
     /* 0x00410400 */
     return fn_bLevelSaveGameItSelf(szPath);
 }
+#include "GAM/GAM_start.h"
 #include "SAI/SAI.h"
 
 /* 0x004103f0 */
@@ -522,6 +523,7 @@ ACP_tdxBool __cdecl fn_bLoadGameFromSlot(unsigned long ulSlotId)
         }
     }
     GAM_g_ucSaveGameBeforeChangeLevel = 0;
+    GAM_fn_vForgetStartedLevel();
     return ucResult;
 }
 
@@ -562,6 +564,7 @@ unsigned long __cdecl GAM_PC_fn_ulEraseSaveSlotDir(long lSlotIndex)
     unsigned long        ulResult;
     unsigned char        ucResult;
 
+    GAM_fn_vForgetStartedLevel();
     p_stNode = GAM_PC_g_p_stSaveSlotHead;
     /* 0x4110FF */
     for (lWalk = 1; lWalk != lSlotIndex; lWalk++)

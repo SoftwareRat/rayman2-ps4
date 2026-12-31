@@ -31,6 +31,7 @@ tdstGameOptions g_stGameOptions;   /* 0x00500020 */
 static char GAM_SS_szOptionsVersion[] = "V1";
 
 #include "GAM/GamSave.h"
+#include "GAM/GAM_start.h"
 
 void __cdecl fn_vSetDefaultGameOptionsFileName(char *pszSrc)
 {
@@ -312,6 +313,9 @@ int __cdecl GAM_PC_fn_lEnsureDefaultSaveSlot(void)
     GAM_tdstSaveSlot *p_stNode;
     char              szPath[260];
     int               bResult = 0;
+
+    if (GAM_fn_bIsLevelStarted() && GAM_PC_g_lNbSaveSlots >= 1)
+        return 1;       /* the first save is not this game's: it stays (GAM/GAM_start.c) */
 
     strcpy(GAM_g_szSlotNameWork, "007");
 

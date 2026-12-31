@@ -13,6 +13,8 @@ not listed here.
   left and top edge, on Intel graphics also along the right and bottom one (BUGS 64).
 - **Fixed: a possible crash with very many see-through triangles** on the screen in the original renderer (BUGS 65; found and fixed by
   unbelievableflavour, #22).
+- **New: start straight in a level** (for developers): with `R2_START_LEVEL=Learn_10` in the environment the game goes there from the
+  menu by itself. Such a game is not saved, and your saves stay as they are (unbelievableflavour, #18).
 
 ## v0.9.0 (2026-12-31)
 

@@ -156,6 +156,7 @@ extern void fn_vAskToDisplayVignette(char *szName);
 #include "AGO/AGO_pub.h"
 
 #include "GAM/GamOpt.h"
+#include "GAM/GAM_start.h"
 
 #include "SND/sound3D.h"
 
@@ -5827,6 +5828,8 @@ tdstNodeInterpret *__cdecl fn_p_stCode4ValideNomDuSlot(
         lScore = 1000;
     }
 
+    if (GAM_fn_bIsLevelStarted())
+        return p_stTree;    /* it has no save to name (GAM/GAM_start.c) */
     if (pName == NULL)
     {
         g_stGameOptions.a_szSlotNames[lSlot - 1][C_ucSaveGameSlotNameLength] = 0;
@@ -5883,6 +5886,8 @@ tdstNodeInterpret *__cdecl fn_p_stCode4RestoreNomDuSlot(
   M_EvalNextParameter(&stParam);
   lSlotId = M_GetSetParam_lValue(&stParam);
 
+  if (GAM_fn_bIsLevelStarted())
+    return p_stTree;    /* it has no save to name (GAM/GAM_start.c) */
   switch ( eProcedureId )
   {
     case eProc_RestoreNomDuSlot:
