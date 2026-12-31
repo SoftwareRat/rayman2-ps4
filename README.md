@@ -44,6 +44,7 @@ You need your own copy of the game. This repository contains no game data and no
 
 - macOS, built from source
 - Vulkan: clean edges with a render scale over 100 %
+- Fixed: a possible crash with very many see-through triangles
 
 **In progress:**
 
@@ -194,6 +195,7 @@ CMake options (default in brackets):
 |---|---|
 | `python tools/run.py EXE --level Morb_00 --shot 10` | run in a sandbox (the install is never written), load a level, take screenshots |
 | `python tools/regress.py run EXE OUT` / `diff A B` | regression run and comparison |
+| `python3 tools/list_check.py` | check the list see-through triangles are sorted in (`GliShared/src/clip`) without the game: long rows, their order, a full list; builds `tools/list_check/check.c`; macOS or Linux, needs cc and SDL3 |
 
 ## Documentation
 
