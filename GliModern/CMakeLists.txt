@@ -9,13 +9,13 @@ set(R2_GLM_SOURCES
   src/GLM_pass.c
   src/GLM_scene.c
   src/GLM_shadow.c
-  src/GLM_steady.c)
+  src/GLM_steady.c src/GLM_enlarge.c)
 
 set(R2_GLM_GEN ${CMAKE_CURRENT_BINARY_DIR}/gen/GliModern)
 set(R2_GLM_SPV)
 foreach(szShader GLM_Scene.vert GLM_Scene.frag GLM_Image.vert GLM_Image.frag GLM_Shadow.vert GLM_Shadow.frag GLM_Shade.vert GLM_Shade.frag GLM_Glow.frag GLM_Tone.frag GLM_Bloom.frag GLM_Show.frag
     GLM_Still.frag GLM_Moved.vert GLM_Moved.frag GLM_Steady.frag
-    GLM_Restless.vert GLM_Restless.frag)
+    GLM_Restless.vert GLM_Restless.frag GLM_Enlarge.frag)
   set(szSpv ${R2_GLM_GEN}/${szShader}.spv)
   add_custom_command(OUTPUT ${szSpv}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${R2_GLM_GEN}
@@ -27,7 +27,7 @@ foreach(szShader GLM_Scene.vert GLM_Scene.frag GLM_Image.vert GLM_Image.frag GLM
 endforeach()
 set(R2_GLM_EMBED ${CMAKE_SOURCE_DIR}/GliVKvf.dll/shaders/embed_spv.cmake)
 list(GET R2_GLM_SPV 0 1 szSceneSpv)
-list(GET R2_GLM_SPV 2 3 9 10 11 15 szImageSpv)
+list(GET R2_GLM_SPV 2 3 9 10 11 15 18 szImageSpv)
 list(GET R2_GLM_SPV 4 5 6 7 szShadowSpv)
 list(GET R2_GLM_SPV 2 8 szGlowSpv)
 list(GET R2_GLM_SPV 2 12 13 14 16 17 szMotionSpv)
@@ -39,7 +39,7 @@ add_custom_command(OUTPUT ${R2_GLM_SHADER_H}
           "-DFILES=$<JOIN:${szSceneSpv},$<SEMICOLON>>"
           -P ${R2_GLM_EMBED}
   COMMAND ${CMAKE_COMMAND} "-DOUT=${R2_GLM_GEN}/GLM_PassShaders.h"
-          "-DNAMES=GLM_gs_a_ulImageVertex$<SEMICOLON>GLM_gs_a_ulImageFragment$<SEMICOLON>GLM_gs_a_ulToneFragment$<SEMICOLON>GLM_gs_a_ulBloomFragment$<SEMICOLON>GLM_gs_a_ulShowFragment$<SEMICOLON>GLM_gs_a_ulSteadyFragment"
+          "-DNAMES=GLM_gs_a_ulImageVertex$<SEMICOLON>GLM_gs_a_ulImageFragment$<SEMICOLON>GLM_gs_a_ulToneFragment$<SEMICOLON>GLM_gs_a_ulBloomFragment$<SEMICOLON>GLM_gs_a_ulShowFragment$<SEMICOLON>GLM_gs_a_ulSteadyFragment$<SEMICOLON>GLM_gs_a_ulEnlargeFragment"
           "-DFILES=$<JOIN:${szImageSpv},$<SEMICOLON>>"
           -P ${R2_GLM_EMBED}
   COMMAND ${CMAKE_COMMAND} "-DOUT=${R2_GLM_GEN}/GLM_ShadowShader.h" "-DNAMES=GLM_gs_a_ulShadowVertex;GLM_gs_a_ulShadowFragment;GLM_gs_a_ulShadeVertex;GLM_gs_a_ulShadeFragment"

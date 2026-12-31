@@ -121,6 +121,7 @@ typedef struct GLI_tdstVKPipeline_
 static DWORD gs_a_ulRenderState[C_lNbRenderStates];
 static DWORD gs_a_ulStageState[C_lNbStageStates];
 static GLI_tdstVKTexture *gs_p_stTexture = NULL;
+long GLI_g_bVKModernEnlarges = 0;       /* a render scale below 100 % is the modern renderer's work (fn_lGetRenderScale) */
 long GLI_g_bVKWithheld = 0;             /* the engine's draws are left out (GLI_VK_fn_vWithholdDraws) */
 void (*GLI_g_p_fn_vVKModernClose)(void) = NULL;
 static long gs_bStatesChanged = 1;      /* a device state changed since the last draw started */
@@ -1509,7 +1510,20 @@ static long fn_lGetRenderScale(void)
     {
         return 100;
     }
+    if ( lScale < 100 && GLI_g_bVKModernEnlarges )
+    {
+        return 100;
+    }
     return (lScale > gs_lRenderScaleLimit) ? gs_lRenderScaleLimit : lScale;
+}
+
+/* what the modern renderer is to make of a target that kept the window's size */
+static long fn_lGetWorldScale(void)
+{
+    long lScale;
+
+    lScale = (long)GLD_PC_lGetQuality(GLD_PC_C_lQualityRenderScale);
+    return (GLI_g_bVKModernEnlarges && gs_lRenderScale == 100 && gs_lRenderScaleLimit > 100 && lScale >= 50 && lScale < 100) ? lScale : 100;
 }
 
 /* The samples the engine asks for, within what the device takes (1, 2, 4, 8) */
@@ -2568,6 +2582,7 @@ long __cdecl GLI_VK_fn_bGetTarget(GLI_tdstVKHandOver *p_stFrame)
     }
     memset(p_stFrame, 0, sizeof(*p_stFrame));
     p_stFrame->stExtent = gs_stRenderExtent;
+    p_stFrame->lWorldScale = fn_lGetWorldScale();
     p_stFrame->eColorFormat = gs_eColorFormat;
     p_stFrame->eDepthFormat = C_eDepthFormat;
     p_stFrame->eSamples = (VkSampleCountFlagBits)gs_lSamples;
@@ -2586,6 +2601,7 @@ void __cdecl GLI_VK_fn_vHandOver(const float *a4_xClipWindow, long (*p_fn_bDraw)
     fn_vEndRendering();
     stFrame.hCommands = gs_a_stFrame[gs_lFrame].hCommands;
     stFrame.stExtent = gs_stRenderExtent;
+    stFrame.lWorldScale = fn_lGetWorldScale();
     stFrame.eColorFormat = gs_eColorFormat;
     stFrame.eDepthFormat = C_eDepthFormat;
     stFrame.eSamples = (VkSampleCountFlagBits)gs_lSamples;

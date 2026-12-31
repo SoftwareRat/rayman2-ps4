@@ -253,6 +253,12 @@ comes first and clears the target itself: ending a pass and going on with it cos
   Its step costs what it reads, whatever the images' formats (31.12.2026, Full HD, Boat01): 19 reads 3.5 ms on the MX130, 11.5 on the Intel UHD, 0.70 on an Iris Xe; 13 reads 2.0, 7.7
   and 0.47, and nearer to the fine picture in all 8 pictures: four neighbours limit the colours instead of eight, two corners in turns are looked at for an edge. Tried and left: a
   smaller format for the result, gathered reads, the depth image for the edges (no gain); no look for edges (0.2 ms less on the MX130, but moving figures get steps); one read of the last picture (blurs).
+- Below 100 % render scale (31.12.2026, `GLM_enlarge.c`): the driver keeps its target at the window's size, so text and displays stay sharp; Modern draws the world smaller, textures
+  as finely as at full size, and enlarges the finished picture in one step: FidelityFX Super Resolution 1's first step where the four pixels around differ by 32 of 255 or more,
+  Catmull and Rom's curve elsewhere. Full HD, Boat01 with TAA, GPU ms a frame on the MX130: 100 % 7.6, 75 % 6.1, 50 % 3.8, of which the enlarging 1.5 (Intel UHD 4.0). Mean
+  difference from a picture with 4 samples at 200 %, eight pictures in motion: at 50 % 0.5 to 1.6 where plain stretching has 0.9 to 2.2, at 75 % 0.4 to 1.3 (0.6 to 1.5), at
+  100 % 0.3 to 1.0. FSR 1 as published took 3.4 ms (its sharpening 0.8 of it) for 1 % less difference; the curve alone 0.86, but slanted outlines get small steps.
+  `R2_FSR=0` in the environment: the driver's plain stretching, for comparisons.
 - Water mirrors nothing (built and measured 30.12.2026: the scene's picture at half size, 12 steps along the reflection's way through the depth, a weak share that grows towards
   the horizon): it looked right in Whale_05, was hardly to be seen in Learn_30, and cost 0.5 to 2.3 ms a frame on the MX130 and about 6 on the Intel UHD in Whale_05. Fewer steps or
   only the flattest angles did not bring it near 0.5. An option for strong cards, if at all.

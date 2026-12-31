@@ -232,6 +232,7 @@ typedef struct GLI_tdstVKHandOver_
 {
     VkCommandBuffer       hCommands;
     VkExtent2D            stExtent;       /* of the target, at the render scale */
+    long                  lWorldScale;    /* % of it the world is to be drawn at, and enlarged (GLI_g_bVKModernEnlarges) */
     VkRect2D              stClipWindow;   /* the world's part of it */
     VkViewport            stViewport;     /* the driver's (half a pixel, the render scale) */
     float                 xScreenWidth, xScreenHeight;    /* the pixels the engine projects to */
@@ -245,6 +246,7 @@ typedef struct GLI_tdstVKHandOver_
     float                 a4_xClearColor[4];
 } GLI_tdstVKHandOver;
 extern long GLI_g_bVKModern;                        /* the device has what the modern renderer needs (vk_dev.c) */
+extern long GLI_g_bVKModernEnlarges;                /* below 100 % the render scale is the modern renderer's: the target keeps the window's size (vk_draw.c) */
 extern void (*GLI_g_p_fn_vVKModernClose)(void);     /* called before the device closes, idle; NULL: nothing to drop */
 extern long GLI_g_bVKWithheld;
 /* the engine's draws taken and left out, until 0 or the next present */

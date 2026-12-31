@@ -33,7 +33,8 @@ void GLM_fn_vCloseScene(void);
 #define GLM_C_lImageMotion      (GLM_C_lImageBloom + GLM_C_lNbBlooms)   /* the pixels each one moved since the last picture, a mark, the depth (GLM_motion.c) */
 #define GLM_C_lImageLast        (GLM_C_lImageMotion + 1)    /* that picture, for tests */
 #define GLM_C_lImageSteady      (GLM_C_lImageLast + 1)      /* two: the scene mixed with those before it, the last and this one (GLM_steady.c) */
-#define GLM_C_lNbImages         (GLM_C_lImageSteady + 2)
+#define GLM_C_lImageSmall       (GLM_C_lImageSteady + 2)    /* the output below 100 % (GLM_enlarge.c) */
+#define GLM_C_lNbImages         (GLM_C_lImageSmall + 1)
 
 /* what an image is drawn over, and how (GLM_fn_vDrawOver) */
 #define GLM_C_lTargetScene      0
@@ -45,7 +46,8 @@ void GLM_fn_vCloseScene(void);
 #define GLM_C_lTargetWidest     6
 #define GLM_C_lTargetShow       7       /* the driver's: the motion, for tests */
 #define GLM_C_lTargetSteady     8
-#define GLM_C_lNbTargets        9
+#define GLM_C_lTargetEnlarge    9       /* the driver's */
+#define GLM_C_lNbTargets        10
 
 #define GLM_C_lMaxPasses        16
 
@@ -172,5 +174,14 @@ long GLM_fn_bMakeSteady(const GLI_tdstVKHandOver *_p_stFrame);
 void GLM_fn_vStartSteady(const GLI_tdstVKHandOver *_p_stFrame, const struct SCT_tdstScene_ *_p_stScene, float *_a2_xAside);
 void GLM_fn_vRecordSteady(const GLI_tdstVKHandOver *_p_stFrame);
 void GLM_fn_vCloseSteady(void);
+
+/* ---- The world smaller than the window (GLM_enlarge.c) ------------------------------- */
+void GLM_fn_vAskEnlarge(long _bOn);
+void GLM_fn_vShrinkFrame(GLI_tdstVKHandOver *_p_stSmall, const GLI_tdstVKHandOver *_p_stFrame);
+const GLI_tdstVKHandOver *GLM_fn_p_stGetWholeFrame(void);
+long GLM_fn_bIsEnlargeWanted(const GLI_tdstVKHandOver *_p_stFrame);
+long GLM_fn_bMakeEnlarge(const GLI_tdstVKHandOver *_p_stFrame);
+float GLM_fn_xEnlargeDetail(void);
+void GLM_fn_vRecordEnlarge(const GLI_tdstVKHandOver *_p_stFrame);
 
 #endif /* GLM_PRIV_H */

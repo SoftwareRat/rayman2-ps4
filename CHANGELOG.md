@@ -19,7 +19,8 @@ not listed here.
   the straight cut, and water gets clear towards its shore. Fog lies evenly on large
   surfaces such as sky and water. Beams, sparks, fire and polished metal have a soft halo. Anti-aliasing smooths the edges of leaves and nets too. Shadows, glow light and bloom can be switched off, and Quality (low, medium,
   high, ultra) sets them together with anisotropy, render scale and anti-aliasing. TAA (off by default) smooths and calms all edges with the pictures before,
-  where anti-aliasing is off. All of it can be switched during play. Levels with many beams of
+  where anti-aliasing is off. With a render scale of 0.5X or 0.75X only the world is drawn smaller and then enlarged along its edges
+  (after AMD FidelityFX Super Resolution 1), so it stays clearer than before, and text and displays stay sharp. All of it can be switched during play. Levels with many beams of
   light, such as the Whale Bay, no longer cost it several times what others do.
 - **Vulkan is faster**: at 100 % render scale the picture is drawn straight into the window's image instead of being
   copied there at the end. A frame costs the graphics card up to a quarter less (GeForce MX130, Full HD).

@@ -188,6 +188,9 @@ measurements · [docs/DEVIATIONS.md](docs/DEVIATIONS.md) departures from the ori
   started from.
 - [Ray2Fix](https://github.com/spitfirex86/Ray2Fix) by Spitfire_x86 (MIT): the Hor+ formula and the
   full-width sprite rule of the widescreen support.
+- [FidelityFX Super Resolution 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR) (MIT, copyright (c) 2021
+  Advanced Micro Devices, Inc.): the enlarging along edges in Modern graphics; its licence is in
+  [GLM_Enlarge.frag](GliModern/shaders/GLM_Enlarge.frag).
 
 ## Legal
 

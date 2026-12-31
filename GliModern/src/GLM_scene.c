@@ -448,7 +448,7 @@ static void GLM_fn_vWriteDepth(const GLI_tdstVKHandOver *_p_stFrame)
     M_VK(UpdateDescriptorSets)(GLI_g_hVKDevice, 1, &stWrite, 0, NULL);
 }
 
-/* the images, as large as the driver's target, with its samples */
+/* the images, as large as the frame, with its samples */
 static long GLM_fn_bMakeImages(const GLI_tdstVKHandOver *_p_stFrame)
 {
     if ( !_p_stFrame->bClear
@@ -475,8 +475,7 @@ static long GLM_fn_bMakeImages(const GLI_tdstVKHandOver *_p_stFrame)
                                 | (_p_stFrame->eSamples == VK_SAMPLE_COUNT_1_BIT ? VK_IMAGE_USAGE_SAMPLED_BIT : 0),
                                 _p_stFrame->stExtent, _p_stFrame->eSamples)
            && GLM_fn_bMakeImagePipeline(GLM_C_lTargetScene, C_eSceneColorFormat, VK_FORMAT_UNDEFINED, _p_stFrame->eSamples)
-           && GLM_fn_bMakeImagePipeline(GLM_C_lTargetDriver, _p_stFrame->eColorFormat, VK_FORMAT_UNDEFINED, _p_stFrame->eSamples)
-           && GLM_fn_bMakeImagePipeline(GLM_C_lTargetTone, _p_stFrame->eColorFormat, VK_FORMAT_UNDEFINED, _p_stFrame->eSamples)
+           && GLM_fn_bMakeEnlarge(_p_stFrame)
            && GLM_fn_bMakeBloom(_p_stFrame->stExtent);
 }
 
@@ -1728,6 +1727,7 @@ static long GLM_fn_bIsBehindWanted(const GLI_tdstVKHandOver *_p_stFrame)
 
 static void GLM_fn_vRecordBehindPass(const GLI_tdstVKHandOver *_p_stFrame)
 {
+    const VkExtent2D *p_stWhole = &GLM_fn_p_stGetWholeFrame()->stExtent;
     VkImageCopy stCopy;
 
     GLI_fn_vVKImageBarrier(_p_stFrame->hCommands, _p_stFrame->hTargetImage, VK_IMAGE_ASPECT_COLOR_BIT,
@@ -1741,8 +1741,25 @@ static void GLM_fn_vRecordBehindPass(const GLI_tdstVKHandOver *_p_stFrame)
     stCopy.extent.width = _p_stFrame->stExtent.width;
     stCopy.extent.height = _p_stFrame->stExtent.height;
     stCopy.extent.depth = 1;
-    M_VK(CmdCopyImage)(_p_stFrame->hCommands, _p_stFrame->hTargetImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                       GLM_fn_hGetImage(GLM_C_lImageBehind), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &stCopy);
+    if ( GLM_fn_bIsEnlargeWanted(_p_stFrame) )
+    {
+        VkImageBlit stBlit;
+
+        memset(&stBlit, 0, sizeof(stBlit));
+        stBlit.srcSubresource = stBlit.dstSubresource = stCopy.srcSubresource;
+        stBlit.srcOffsets[1].x = (int32_t)p_stWhole->width;
+        stBlit.srcOffsets[1].y = (int32_t)p_stWhole->height;
+        stBlit.dstOffsets[1].x = (int32_t)_p_stFrame->stExtent.width;
+        stBlit.dstOffsets[1].y = (int32_t)_p_stFrame->stExtent.height;
+        stBlit.srcOffsets[1].z = stBlit.dstOffsets[1].z = 1;
+        M_VK(CmdBlitImage)(_p_stFrame->hCommands, _p_stFrame->hTargetImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                           GLM_fn_hGetImage(GLM_C_lImageBehind), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &stBlit, VK_FILTER_LINEAR);
+    }
+    else
+    {
+        M_VK(CmdCopyImage)(_p_stFrame->hCommands, _p_stFrame->hTargetImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                           GLM_fn_hGetImage(GLM_C_lImageBehind), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &stCopy);
+    }
     GLI_fn_vVKImageBarrier(_p_stFrame->hCommands, _p_stFrame->hTargetImage, VK_IMAGE_ASPECT_COLOR_BIT,
                            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                            VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
@@ -1876,19 +1893,24 @@ static long GLM_fn_bIsBloomWanted(const GLI_tdstVKHandOver *_p_stFrame)
     return GLM_fn_bBlooms() && GLM_gs_bAboveWhite && !GLM_fn_bShowsMap();
 }
 
-/* the finished picture into the driver's target, where the driver goes on */
+/* the finished picture into the driver's target, where the driver goes on, or into an image that is enlarged first (GLM_enlarge.c) */
 static void GLM_fn_vRecordOutputPass(const GLI_tdstVKHandOver *_p_stFrame)
 {
     VkRenderingAttachmentInfo stColor;
     VkRenderingInfo stInfo;
     long bBloom = GLM_fn_bIsBloomWanted(_p_stFrame);
+    long bEnlarge = GLM_fn_bIsEnlargeWanted(_p_stFrame);
 
     GLM_fn_vUseImage(_p_stFrame->hCommands, GLM_fn_lGetPicture(), 0, 0, 0);
+    if ( bEnlarge )
+    {
+        GLM_fn_vUseImage(_p_stFrame->hCommands, GLM_C_lImageSmall, 1, 0, 0);
+    }
     memset(&stColor, 0, sizeof(stColor));
     stColor.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-    stColor.imageView = _p_stFrame->hColorView;
+    stColor.imageView = bEnlarge ? GLM_fn_hGetView(GLM_C_lImageSmall) : _p_stFrame->hColorView;
     stColor.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    stColor.loadOp = _p_stFrame->bClear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
+    stColor.loadOp = _p_stFrame->bClear || bEnlarge ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
     stColor.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     memcpy(stColor.clearValue.color.float32, _p_stFrame->a4_xClearColor, sizeof(_p_stFrame->a4_xClearColor));
     memset(&stInfo, 0, sizeof(stInfo));
@@ -1961,6 +1983,7 @@ static const GLM_tdstPass GLM_gs_a_stPass[] =
     { "bloom", C_ulBit(GLM_C_lImageScene), 0, 0, 0, GLM_fn_bIsBloomWanted, GLM_fn_vRecordBloomPass },    /* its own images: between its steps */
     { "output", C_ulBit(GLM_C_lImageScene) | C_ulBit(GLM_C_lImageShadow) | C_ulBit(GLM_C_lImageBloom) | C_ulMotions, 0, 0, 0, NULL, GLM_fn_vRecordOutputPass },
     { "last", C_ulBit(GLM_C_lImageScene), C_ulBit(GLM_C_lImageLast), 0, 0, GLM_fn_bIsLastWanted, GLM_fn_vRecordLast },
+    { "enlarge", C_ulBit(GLM_C_lImageSmall), 0, 0, 0, GLM_fn_bIsEnlargeWanted, GLM_fn_vRecordEnlarge },
 };
 
 /* everything a frame like this needs, made once; nothing to do in the frames after it */
@@ -2004,7 +2027,7 @@ long GLM_fn_bDrawScene(const GLI_tdstVKHandOver *_p_stFrame, struct GLD_tdstView
     GLM_fn_vMakeView(&stView, _p_stFrame, ((GLI_tdstSpecificAttributesFor3D *)_p_stVpt->p_vSpecificToXD)->p_stCam);
     GLM_fn_vStartSteady(_p_stFrame, p_stScene, a2_xAside);
     GLM_fn_vStartMotion(_p_stFrame, p_stScene, stView.a4_xProjection, a2_xAside);
-    stView.a4_xScreen[3] = GLM_fn_xSteadyDetail();
+    stView.a4_xScreen[3] = GLM_fn_xSteadyDetail() + GLM_fn_xEnlargeDetail();
     stView.a4_xProjection[2] += a2_xAside[0] * _p_stFrame->xScreenWidth / _p_stFrame->stViewport.width;
     stView.a4_xProjection[3] += a2_xAside[1] * _p_stFrame->xScreenHeight / _p_stFrame->stViewport.height;
     memset(stView.a4_xUp, 0, sizeof(stView.a4_xUp));

@@ -19,6 +19,8 @@ static struct GLD_tdstViewportAttributes_ *GLM_gs_p_stVpt = NULL;    /* during t
 
 long GLM_fn_bIsOn(void)
 {
+    long bOn;
+
     if ( GLM_gs_lAsked == -2 )
     {
         const char *szValue = SDL_getenv("R2_MODERN");
@@ -26,8 +28,10 @@ long GLM_fn_bIsOn(void)
         GLM_gs_lAsked = szValue == NULL ? -1 : szValue[0] == '1' ? 1 : szValue[0] == '2' ? 2 : 0;
     }
     /* the limit is 0 without the Vulkan driver, on a device that lacks something and after a failure: the original's draws */
-    return GLD_PC_lGetQualityLimit(GLD_PC_C_lQualityModern) > 0
-           && (GLM_gs_lAsked == -1 ? GLD_PC_lGetQuality(GLD_PC_C_lQualityModern) : GLM_gs_lAsked) != 0;
+    bOn = GLD_PC_lGetQualityLimit(GLD_PC_C_lQualityModern) > 0
+          && (GLM_gs_lAsked == -1 ? GLD_PC_lGetQuality(GLD_PC_C_lQualityModern) : GLM_gs_lAsked) != 0;
+    GLM_fn_vAskEnlarge(bOn);
+    return bOn;
 }
 
 /* the device closes, idle: everything made on it goes */
@@ -39,17 +43,21 @@ static void GLM_fn_vClose(void)
 
 static long GLM_fn_bDrawWorld(const GLI_tdstVKHandOver *p_stFrame)
 {
-    return GLM_fn_bDrawScene(p_stFrame, GLM_gs_p_stVpt);
+    GLI_tdstVKHandOver stSmall;
+
+    GLM_fn_vShrinkFrame(&stSmall, p_stFrame);
+    return GLM_fn_bDrawScene(&stSmall, GLM_gs_p_stVpt);
 }
 
 void GLM_fn_vLevelLoaded(void)
 {
-    GLI_tdstVKHandOver stFrame;
+    GLI_tdstVKHandOver stFrame, stSmall;
 
     if ( GLM_fn_bIsOn() && GLI_VK_fn_bGetTarget(&stFrame) )
     {
         GLI_g_p_fn_vVKModernClose = GLM_fn_vClose;
-        GLM_fn_bMakeScene(&stFrame);
+        GLM_fn_vShrinkFrame(&stSmall, &stFrame);
+        GLM_fn_bMakeScene(&stSmall);
     }
 }
 
