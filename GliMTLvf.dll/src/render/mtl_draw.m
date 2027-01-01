@@ -97,6 +97,9 @@ static DWORD gs_a_ulRenderState[C_lNbRenderStates];
 static DWORD gs_a_ulStageState[C_lNbStageStates];
 static GLI_tdstMTLTexture *gs_p_stTexture = NULL;
 static long gs_bStatesChanged = 1;      /* a device state changed since the last draw started */
+long GLI_g_bMTLModernEnlarges = 0;      /* a render scale below 100 % is the modern renderer's work (fn_lGetRenderScale) */
+long GLI_g_bMTLWithheld = 0;            /* the engine's draws are left out (GLI_MTL_fn_vWithholdDraws) */
+void (*GLI_g_p_fn_vMTLModernClose)(void) = NULL;
 
 /* the engine's screen, in pixels of its own */
 static float gs_xScreenWidth = 640.0f;
@@ -144,6 +147,7 @@ static id<MTLRenderCommandEncoder>  gs_hEncoder = nil;         /* nil: outside a
 #define C_lClearDepth   2
 static long          gs_lClearWaiting = 0;
 static MTLClearColor gs_stClearColor;
+static long          gs_bSamplesWaiting = 0;    /* the modern renderer drew samples that no render pass has resolved yet */
 
 /* what the encoder has bound (bValid 0: nothing known). None of these is kept alive by it: they
    are compared only, within one encoder, which keeps them */
@@ -265,7 +269,19 @@ static long fn_lGetRenderScale(void)
     {
         return 100;
     }
+    if ( lScale < 100 && GLI_g_bMTLModernEnlarges )
+    {
+        return 100;
+    }
     return (lScale > C_lRenderScaleMax) ? C_lRenderScaleMax : lScale;
+}
+
+/* what the modern renderer is to make of a target that kept the window's size */
+static long fn_lGetWorldScale(void)
+{
+    long lScale = GLD_PC_lGetQuality(GLD_PC_C_lQualityRenderScale);
+
+    return (GLI_g_bMTLModernEnlarges && gs_lScaleAsked == 100 && gs_hScalePipeline != nil && lScale >= 50 && lScale < 100) ? lScale : 100;
 }
 
 /* The samples the engine asks for; a count the card lacks (some have 4 and 8, not 2): the next it has */
@@ -422,6 +438,12 @@ void __cdecl GLI_MTL_fn_vCloseRenderer(void)
         {
             dispatch_semaphore_signal(gs_hFreeFrames);
         }
+        GLI_g_bMTLWithheld = 0;
+        gs_bSamplesWaiting = 0;
+        if ( GLI_g_p_fn_vMTLModernClose != NULL )
+        {
+            GLI_g_p_fn_vMTLModernClose();
+        }
         dispatch_release(gs_hFreeFrames);
         gs_hFreeFrames = NULL;
         fn_vDestroyTarget();
@@ -522,20 +544,11 @@ static long fn_bCreateTargets(long lScale, long lSamples)
     return 1;
 }
 
-/*
- ----------------------------------------------------------------------------------------
-  Description : a frame open to be recorded, its target as the window's size and the options
-                ask; 0 while the window has no size
- ----------------------------------------------------------------------------------------
- */
-long __cdecl GLI_MTL_fn_bBeginFrame(void)
+/* the target as the window's size and the options ask, while no frame is open; 0 while the window has no size */
+static long fn_bFollowWindow(void)
 {
     int iWidth = 0, iHeight = 0;
 
-    if ( gs_hCommands != nil )
-    {
-        return 1;
-    }
     if ( gs_hFreeFrames == NULL
          || !SDL_GetWindowSizeInPixels((SDL_Window *)GLI_MTL_g_p_stSDLWindow, &iWidth, &iHeight)
          || iWidth <= 0 || iHeight <= 0 )
@@ -556,6 +569,25 @@ long __cdecl GLI_MTL_fn_bBeginFrame(void)
         }
         GLI_g_hMTLLayer.drawableSize = CGSizeMake(iWidth, iHeight);
     }
+    return 1;
+}
+
+/*
+ ----------------------------------------------------------------------------------------
+  Description : a frame open to be recorded, its target as the window's size and the options
+                ask; 0 while the window has no size
+ ----------------------------------------------------------------------------------------
+ */
+long __cdecl GLI_MTL_fn_bBeginFrame(void)
+{
+    if ( gs_hCommands != nil )
+    {
+        return 1;
+    }
+    if ( !fn_bFollowWindow() )
+    {
+        return 0;
+    }
     gs_lFirstSampler = fn_lGetFirstSampler();
     GLI_MTL_fn_vReportHwElements();
     dispatch_semaphore_wait(gs_hFreeFrames, DISPATCH_TIME_FOREVER);
@@ -574,6 +606,7 @@ long __cdecl GLI_MTL_fn_bBeginFrame(void)
     /* a frame starts black, as a new back buffer */
     gs_lClearWaiting = C_lClearColor | C_lClearDepth;
     gs_stClearColor = MTLClearColorMake(0.0, 0.0, 0.0, 1.0);
+    gs_bSamplesWaiting = 0;
     return 1;
 }
 
@@ -591,6 +624,15 @@ static float fn_xViewportShift(NSUInteger ulRender, NSUInteger ulWindow)
 static float fn_xViewportRoom(NSUInteger ulRender, NSUInteger ulWindow)
 {
     return (ulRender == ulWindow) ? 1.0f : (float)(ulRender + 1) / (float)ulRender;
+}
+
+static MTLViewport fn_stTargetViewport(void)
+{
+    MTLViewport stViewport = { fn_xViewportShift(gs_ulWidth, gs_ulWindowWidth), fn_xViewportShift(gs_ulHeight, gs_ulWindowHeight),
+                               (float)gs_ulWidth * fn_xViewportRoom(gs_ulWidth, gs_ulWindowWidth),
+                               (float)gs_ulHeight * fn_xViewportRoom(gs_ulHeight, gs_ulWindowHeight), 0.0, 1.0 };
+
+    return stViewport;
 }
 
 static MTLScissorRect fn_stWholeTarget(void)
@@ -623,6 +665,7 @@ static void fn_vOpenRendering(void)
         gs_hEncoder = [[gs_hCommands renderCommandEncoderWithDescriptor:p_stPass] retain];
     }
     gs_lClearWaiting = 0;
+    gs_bSamplesWaiting = 0;     /* resolved at its end */
     /* an encoder starts with no culling and the whole target as its scissor */
     gs_stBound.bValid = 0;
     gs_stBound.hElementBuffer = nil;
@@ -633,11 +676,7 @@ static void fn_vOpenRendering(void)
     [gs_hEncoder setFrontFacingWinding:MTLWindingCounterClockwise];
     if ( gs_ulWidth != gs_ulWindowWidth || gs_ulHeight != gs_ulWindowHeight )
     {
-        MTLViewport stViewport = { fn_xViewportShift(gs_ulWidth, gs_ulWindowWidth), fn_xViewportShift(gs_ulHeight, gs_ulWindowHeight),
-                                   (float)gs_ulWidth * fn_xViewportRoom(gs_ulWidth, gs_ulWindowWidth),
-                                   (float)gs_ulHeight * fn_xViewportRoom(gs_ulHeight, gs_ulWindowHeight), 0.0, 1.0 };
-
-        [gs_hEncoder setViewport:stViewport];
+        [gs_hEncoder setViewport:fn_stTargetViewport()];
     }
 }
 
@@ -721,13 +760,14 @@ void __cdecl GLI_MTL_fn_vPresentFrame(long bSynchro, long bLowLatency)
         id<MTLTexture> hShown;
         id<MTLBuffer> hPicture;
 
+        GLI_g_bMTLWithheld = 0;
         if ( !GLI_MTL_fn_bBeginFrame() )
         {
             return;
         }
-        if ( gs_lClearWaiting & C_lClearColor )
+        if ( (gs_lClearWaiting & C_lClearColor) || gs_bSamplesWaiting )
         {
-            fn_vOpenRendering();        /* nothing drawn: the clear alone (of the depth: not seen any more) */
+            fn_vOpenRendering();        /* nothing drawn: the clear alone (of the depth: not seen any more), or the samples to be resolved */
         }
         fn_vEndRendering(1);
 
@@ -1143,7 +1183,7 @@ void __cdecl GLI_MTL_fn_vDrawPrimitive(DWORD ulType, DWORD ulVertexType, void *p
     (void)ulVertexType;     /* always D3DFVF_TLVERTEX */
     (void)ulFlags;          /* clip / light flags: the vertices are transformed and lit */
 
-    if ( ulCount == 0 || !GLI_MTL_fn_bBeginFrame() )
+    if ( ulCount == 0 || GLI_g_bMTLWithheld || !GLI_MTL_fn_bBeginFrame() )
     {
         return;
     }
@@ -1245,6 +1285,70 @@ long __cdecl GLI_MTL_fn_bDrawHwElement(const GLI_tdstMTLElement *p_stElement, co
     gs_lNbVertices += (long)p_stElement->ulNbIndices;
 #endif /* USE_PROFILER */
     return 1;
+}
+
+/* the modern renderer (GliModern/) draws the world instead of the engine's draws */
+void __cdecl GLI_MTL_fn_vWithholdDraws(long bWithhold)
+{
+    GLI_g_bMTLWithheld = bWithhold;
+}
+
+id<MTLSamplerState> __cdecl GLI_fn_hGetMTLSampler(long lSampler)
+{
+    return gs_a_hSampler[lSampler];
+}
+
+static void fn_vFillHandOver(GLI_tdstMTLHandOver *p_stFrame)
+{
+    p_stFrame->ulWidth = gs_ulWidth;
+    p_stFrame->ulHeight = gs_ulHeight;
+    p_stFrame->lWorldScale = fn_lGetWorldScale();
+    p_stFrame->eColorFormat = MTLPixelFormatBGRA8Unorm;
+    p_stFrame->lSamples = gs_lSamples;
+}
+
+/* the frame that comes, before a level's first: 0, not known yet (the window has no size, or a frame is open) */
+long __cdecl GLI_MTL_fn_bGetTarget(GLI_tdstMTLHandOver *p_stFrame)
+{
+    if ( gs_hCommands != nil || !fn_bFollowWindow() )
+    {
+        return 0;
+    }
+    memset(p_stFrame, 0, sizeof(*p_stFrame));
+    fn_vFillHandOver(p_stFrame);
+    p_stFrame->bClear = 1;
+    return 1;
+}
+
+void __cdecl GLI_MTL_fn_vHandOver(const float *a4_xClipWindow, long (*p_fn_bDraw)(const GLI_tdstMTLHandOver *p_stFrame))
+{
+    GLI_tdstMTLHandOver stFrame;
+
+    if ( !GLI_MTL_fn_bBeginFrame() || !fn_bGetClipRect(a4_xClipWindow, &stFrame.stClipWindow) )
+    {
+        return;
+    }
+    fn_vEndRendering(0);
+    fn_vFillHandOver(&stFrame);
+    stFrame.hCommands = gs_hCommands;
+    stFrame.stViewport = fn_stTargetViewport();
+    stFrame.xScreenWidth = gs_xScreenWidth * fn_xViewportRoom(gs_ulWidth, gs_ulWindowWidth);
+    stFrame.xScreenHeight = gs_xScreenHeight * fn_xViewportRoom(gs_ulHeight, gs_ulWindowHeight);
+    stFrame.hTarget = gs_hTarget;
+    stFrame.hColor = (gs_hMulti != nil) ? gs_hMulti : gs_hTarget;
+    stFrame.lFrame = gs_lFrame;
+    stFrame.lFirstSampler = gs_lFirstSampler;
+    stFrame.bClear = (gs_lClearWaiting & C_lClearColor) != 0;
+    stFrame.stClearColor = gs_stClearColor;
+    @autoreleasepool
+    {
+        if ( p_fn_bDraw(&stFrame) )
+        {
+            gs_lClearWaiting &= ~C_lClearColor;
+            gs_bSamplesWaiting = gs_hMulti != nil;
+        }
+    }
+    gs_bStatesChanged = 1;
 }
 
 /* everything recorded so far, to the card and drawn; an open frame stays open */

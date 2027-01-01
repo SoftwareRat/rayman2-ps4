@@ -37,7 +37,6 @@ struct GLI_tdstHwElement_
     uint64_t            ulOffset;
     uint64_t            ulSize;
     GLI_tdstMTLElement  stPlace;
-    long                lNbVertices;
 };
 
 static GLI_tdstHwChunk gs_a_stChunk[C_lHwMaxChunks];
@@ -130,7 +129,7 @@ static long fn_bLoadElement(struct GLI_tdstHwElement_ *p_stHw, const GLI_tdstHwE
     p_stHw->stPlace.ulVertexOffset = p_stHw->ulOffset;
     p_stHw->stPlace.ulIndexOffset = p_stHw->ulOffset + ulVertexBytes;
     p_stHw->stPlace.ulNbIndices = 3 * (NSUInteger)p_stElement->lNbTriangles;
-    p_stHw->lNbVertices = p_stElement->lNbVertices;
+    p_stHw->stPlace.ulNbVertices = (NSUInteger)p_stElement->lNbVertices;
 
     p_ucData = (unsigned char *)p_stHw->stPlace.hBuffer.contents + p_stHw->ulOffset;
     GLI_fn_vHwBuildVertices(p_stElement, (float *)(void *)p_ucData);
@@ -152,7 +151,7 @@ GLI_tdxHandleToHwElement __cdecl GLI_MTL_DRV_xLoadElementIndexedTriangles(const 
         return NULL;
     }
     gs_lNbElements++;
-    gs_lNbVertices += p_stHw->lNbVertices;
+    gs_lNbVertices += p_stElement->lNbVertices;
     gs_lNbTriangles += p_stElement->lNbTriangles;
     gs_lNewElements++;
     if ( p_stElement->d_xNormal == NULL )
@@ -176,10 +175,20 @@ void __cdecl GLI_MTL_DRV_vFreeElement(GLI_tdxHandleToHwElement hElement)
         GLI_fn_vHwGiveRange(&gs_a_stChunk[hElement->lChunk].stFree, hElement->ulOffset, hElement->ulSize);
         gs_bFreedSinceIdle = 1;
         gs_lNbElements--;
-        gs_lNbVertices -= hElement->lNbVertices;
+        gs_lNbVertices -= (long)hElement->stPlace.ulNbVertices;
         gs_lNbTriangles -= (long)(hElement->stPlace.ulNbIndices / 3);
     }
     free(hElement);
+}
+
+long __cdecl GLI_MTL_fn_bGetElement(GLI_tdxHandleToHwElement hElement, GLI_tdstMTLElement *p_stPlace)
+{
+    if ( !fn_bIsResident(hElement) )
+    {
+        return 0;
+    }
+    *p_stPlace = hElement->stPlace;
+    return 1;
 }
 
 void __cdecl GLI_MTL_fn_vReportHwElements(void)
@@ -278,10 +287,14 @@ static long fn_bSendElement(GLI_tdxHandleToHwElement hElement, GLI_tdxHandleToHw
     /* the PC branch draws what this cannot (GLI_fn_bHwDrawable); the end element's vertices are in the
        start's order (the engine checked their faces) */
     if ( !fn_bIsResident(hElement) || !GLI_fn_bHwDrawable(lMaterial, p_stDraw)
-         || (hEnd != NULL && (!fn_bIsResident(hEnd) || hEnd->lNbVertices != hElement->lNbVertices))
+         || (hEnd != NULL && (!fn_bIsResident(hEnd) || hEnd->stPlace.ulNbVertices != hElement->stPlace.ulNbVertices))
          || !GLI_MTL_fn_bBeginFrame() )
     {
         return 0;
+    }
+    if ( GLI_g_bMTLWithheld )
+    {
+        return 1;       /* the modern renderer draws it */
     }
     p_stData = (GLI_tdstHwDrawData *)(void *)GLI_MTL_fn_p_ucAllocFrameBytes(GLI_fn_ulHwDrawDataBytes(p_stDraw, gs_lNbObjectLights), &hData, &ulDataOffset);
     if ( p_stData == NULL )

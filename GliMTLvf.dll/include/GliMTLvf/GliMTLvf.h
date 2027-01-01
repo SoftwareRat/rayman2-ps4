@@ -82,14 +82,47 @@ long __cdecl GLI_MTL_fn_bBeginFrame(void);
 unsigned char *__cdecl GLI_MTL_fn_p_ucAllocFrameBytes(NSUInteger ulBytes, id<MTLBuffer> *p_hBuffer, NSUInteger *p_ulOffset);
 void __cdecl GLI_MTL_fn_vFinishRecordedWork(void);
 
+/* ---- The modern renderer (GliModern/) in the driver's frame (mtl_draw.m), as the Vulkan driver has it ---- */
+/* what it is given to draw the world into */
+typedef struct GLI_tdstMTLHandOver_
+{
+    id<MTLCommandBuffer>  hCommands;    /* no encoder is open on it, and none is left open */
+    NSUInteger            ulWidth, ulHeight;    /* of the target, at the render scale */
+    long                  lWorldScale;  /* % of it the world is to be drawn at, and enlarged (GLI_g_bMTLModernEnlarges) */
+    MTLScissorRect        stClipWindow; /* the world's part of it */
+    MTLViewport           stViewport;   /* the driver's (half a pixel, the render scale) */
+    float                 xScreenWidth, xScreenHeight;  /* the pixels the engine projects to; both larger than the target by the same factor at a render scale */
+    id<MTLTexture>        hTarget;      /* the target without samples, to be copied from or read; drawn so far where bClear is 0 */
+    id<MTLTexture>        hColor;       /* what is drawn into: with lSamples samples, which the driver resolves later, else the target itself */
+    long                  lFrame;       /* the frame in flight, below C_lMTLNbFrames */
+    long                  lFirstSampler;    /* this frame's samplers: C_lMTLNbAddressModes from here (GLI_fn_hGetMTLSampler) */
+    MTLPixelFormat        eColorFormat;
+    long                  lSamples;
+    long                  bClear;       /* nothing drawn yet: the whole target is to be cleared to stClearColor */
+    MTLClearColor         stClearColor;
+} GLI_tdstMTLHandOver;
+extern long GLI_g_bMTLModernEnlarges;               /* below 100 % the render scale is the modern renderer's: the target keeps the window's size */
+extern void (*GLI_g_p_fn_vMTLModernClose)(void);    /* called before the device closes, every frame drawn; NULL: nothing to drop */
+extern long GLI_g_bMTLWithheld;
+/* the engine's draws taken and left out, until 0 or the next present */
+void __cdecl GLI_MTL_fn_vWithholdDraws(long bWithhold);
+/* p_fn_bDraw draws the world into the frame's target inside the clip window (left, right, top, bottom in the screen's pixels),
+   outside the driver's render pass, which goes on after it. Returns 0 when it left the target as it was */
+void __cdecl GLI_MTL_fn_vHandOver(const float *a4_xClipWindow, long (*p_fn_bDraw)(const GLI_tdstMTLHandOver *p_stFrame));
+/* what is known of the frame before it opens (size, format, samples), to make things for it early; 0: nothing yet */
+long __cdecl GLI_MTL_fn_bGetTarget(GLI_tdstMTLHandOver *p_stFrame);
+id<MTLSamplerState> __cdecl GLI_fn_hGetMTLSampler(long lSampler);
+
 /* ---- Hardware branch (mtl_hw.m) ---------------------------------------------------- */
 /* where a resident element's vertices (GliDX6vf/GLI_HwShared.h) and indices (16 bits) are */
 typedef struct GLI_tdstMTLElement_
 {
     id<MTLBuffer>   hBuffer;
     NSUInteger      ulVertexOffset, ulIndexOffset;
-    NSUInteger      ulNbIndices;
+    NSUInteger      ulNbVertices, ulNbIndices;
 } GLI_tdstMTLElement;
+/* 0: it is none */
+long __cdecl GLI_MTL_fn_bGetElement(GLI_tdxHandleToHwElement hElement, GLI_tdstMTLElement *p_stPlace);
 /* p_stEnd: a morph's end element, for any other draw the element itself; hData: the draw's data */
 long __cdecl GLI_MTL_fn_bDrawHwElement(const GLI_tdstMTLElement *p_stElement, const GLI_tdstMTLElement *p_stEnd,
                                        id<MTLBuffer> hData, NSUInteger ulDataOffset, long lCull, const float *a4_xClipWindow);
