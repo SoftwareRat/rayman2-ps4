@@ -535,7 +535,8 @@ long GLM_fn_bMakeImage(long _lImage, long _lFormat, uint32_t _ulUsage, GLM_tdstE
             p_stInfo.textureType = MTLTextureType2DMultisample;
             p_stInfo.sampleCount = (NSUInteger)_lSamples;
         }
-        p_stInfo.usage = ((_ulUsage & (GLM_C_ulUseColor | GLM_C_ulUseDepth)) ? MTLTextureUsageRenderTarget : MTLTextureUsageUnknown)
+        /* a copy into another size is drawn (GLM_fn_vCopyTarget) */
+        p_stInfo.usage = ((_ulUsage & (GLM_C_ulUseColor | GLM_C_ulUseDepth | GLM_C_ulUseCopy)) ? MTLTextureUsageRenderTarget : MTLTextureUsageUnknown)
                          | ((_ulUsage & GLM_C_ulUseRead) ? MTLTextureUsageShaderRead : MTLTextureUsageUnknown);
         p_stInfo.storageMode = MTLStorageModePrivate;
         p_stImage->hTexture = [GLI_g_hMTLDevice newTextureWithDescriptor:p_stInfo];
@@ -568,17 +569,12 @@ void GLM_fn_vUseImage(long _lImage, long _bWrite, long _bKeep, long _bCopy)
 /* what the driver drew so far into an image of the world's size */
 void GLM_fn_vCopyTarget(long _lImage)
 {
-    static long s_bSaid = 0;
     GLM_tdstExtent stTo = GLM_gs_a_stImage[_lImage].stExtent;
     id<MTLBlitCommandEncoder> hCopy;
 
     if ( stTo.ulWidth != GLM_gs_p_stDriver->ulWidth || stTo.ulHeight != GLM_gs_p_stDriver->ulHeight )
     {
-        if ( !s_bSaid )
-        {
-            SDL_Log("GliModern: Metal: no copy of the target into another size yet");
-        }
-        s_bSaid = 1;
+        GLI_MTL_fn_vFitPicture(GLM_gs_p_stDriver->hTarget, GLM_gs_a_stImage[_lImage].hTexture);
         return;
     }
     hCopy = [GLM_gs_p_stDriver->hCommands blitCommandEncoder];
@@ -1142,7 +1138,7 @@ void GLM_fn_vDrawElement(const GLM_tdstElement *_p_stElement, uint32_t _ulIndex)
 /*----------------------------------------------------------------------------------------*/
 /* The passes' times                                                                       */
 /*----------------------------------------------------------------------------------------*/
-/* not measured on Metal */
+/* not on Metal: the one card it was tried on (Intel Iris Pro) has no counter of time for programs (MTLDevice's counterSets is empty) */
 long GLM_fn_bStartTimes(double *_d_dTime, long _lNbPasses)
 {
     (void)_d_dTime;

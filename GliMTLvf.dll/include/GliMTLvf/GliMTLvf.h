@@ -113,6 +113,8 @@ void __cdecl GLI_MTL_fn_vHandOver(const float *a4_xClipWindow, long (*p_fn_bDraw
 /* what is known of the frame before it opens (size, format, samples), to make things for it early; 0: nothing yet */
 long __cdecl GLI_MTL_fn_bGetTarget(GLI_tdstMTLHandOver *p_stFrame);
 id<MTLSamplerState> __cdecl GLI_fn_hGetMTLSampler(long lSampler);
+/* hPicture into all of hInto (BGRA8), larger or smaller, with the linear filter */
+void __cdecl GLI_MTL_fn_vFitPicture(id<MTLTexture> hPicture, id<MTLTexture> hInto);
 
 /* ---- Hardware branch (mtl_hw.m) ---------------------------------------------------- */
 /* where a resident element's vertices (GliDX6vf/GLI_HwShared.h) and indices (16 bits) are */

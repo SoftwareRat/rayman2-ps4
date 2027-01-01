@@ -713,18 +713,18 @@ void __cdecl GLI_MTL_fn_vClearBuffers(long bZBuffer, long bColor, unsigned long 
     }
 }
 
-/* the target fitted to the drawable: another size than its own, with the linear filter */
-static void fn_vScaleToDrawable(id<MTLTexture> hShown)
+/* a picture fitted to another image's size, with the linear filter: the target to the drawable; no encoder is open */
+void __cdecl GLI_MTL_fn_vFitPicture(id<MTLTexture> hPicture, id<MTLTexture> hInto)
 {
     MTLRenderPassDescriptor *p_stPass = [MTLRenderPassDescriptor renderPassDescriptor];
     id<MTLRenderCommandEncoder> hEncoder;
 
-    p_stPass.colorAttachments[0].texture = hShown;
+    p_stPass.colorAttachments[0].texture = hInto;
     p_stPass.colorAttachments[0].loadAction = MTLLoadActionDontCare;
     p_stPass.colorAttachments[0].storeAction = MTLStoreActionStore;
     hEncoder = [gs_hCommands renderCommandEncoderWithDescriptor:p_stPass];
     [hEncoder setRenderPipelineState:gs_hScalePipeline];
-    [hEncoder setFragmentTexture:gs_hTarget atIndex:0];
+    [hEncoder setFragmentTexture:hPicture atIndex:0];
     [hEncoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
     [hEncoder endEncoding];
 }
@@ -781,7 +781,7 @@ void __cdecl GLI_MTL_fn_vPresentFrame(long bSynchro, long bLowLatency)
         hDrawable = [GLI_g_hMTLLayer nextDrawable];
         if ( hDrawable != nil && (gs_ulWidth != gs_ulWindowWidth || gs_ulHeight != gs_ulWindowHeight) )
         {
-            fn_vScaleToDrawable(hDrawable.texture);
+            GLI_MTL_fn_vFitPicture(gs_hTarget, hDrawable.texture);
             hShown = hDrawable.texture;
         }
         else if ( hDrawable != nil && hDrawable.texture.width == gs_ulWidth && hDrawable.texture.height == gs_ulHeight )
