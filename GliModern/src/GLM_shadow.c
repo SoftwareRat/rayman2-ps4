@@ -19,7 +19,7 @@
 
 /* SPIR-V of shaders/ (generated at build time, CMakeLists.txt) */
 
-#define C_eShadowFormat     VK_FORMAT_D16_UNORM
+#define C_lShadowFormat     GLM_C_lFormatDepth16
 #define C_lTileSize         256         /* the edges are soft: more would not be seen */
 #define C_lNbTileColumns    8
 #define C_lMaxShadows       GLM_C_lMaxShadows
@@ -58,18 +58,16 @@ typedef struct GLM_tdstLamp_
 
 typedef struct GLM_tdstShadowDraw_
 {
-    GLI_tdstVKElement stElement;
-    VkBuffer          hEndBuffer;
-    VkDeviceSize      ulEndOffset;
+    GLM_tdstElement   stElement;
     uint32_t          ulIndex;
     uint32_t          ulShadows;            /* a bit for each tile it is drawn into */
     long              bCutOut;
 } GLM_tdstShadowDraw;
 
-static VkPipeline         GLM_gs_a2_hShadowPipeline[2];     /* 1: of textures with holes */
+static GLM_tdxHandleToPipeline GLM_gs_a2_hShadowPipeline[2];    /* 1: of textures with holes */
 static GLM_tdstCaster     GLM_gs_a_stCaster[C_lMaxCasters];
 static GLM_tdstShadow     GLM_gs_a_stShadow[C_lMaxShadows];
-static VkRect2D           GLM_gs_a_stShadowPart[C_lMaxShadows];     /* of the screen, in its pixels */
+static GLM_tdstRect GLM_gs_a_stShadowPart[C_lMaxShadows];    /* of the screen, in its pixels */
 static const void        *GLM_gs_a_hShadowOwner[C_lMaxShadows];
 static float              GLM_gs_a_xShadowRadius[C_lMaxShadows];   /* at its end */
 static long               GLM_gs_lNbShadows = 0;
@@ -114,7 +112,7 @@ long GLM_fn_lGetNbShadows(void)
 }
 
 /* where on the screen it may be */
-const VkRect2D *GLM_fn_p_stGetShadowPart(long _lShadow)
+const GLM_tdstRect *GLM_fn_p_stGetShadowPart(long _lShadow)
 {
     return &GLM_gs_a_stShadowPart[_lShadow];
 }
@@ -456,7 +454,7 @@ static long GLM_fn_bAddShadow(const GLM_tdstCaster *_p_stCaster, const float *_a
                               const float _a4_a3_xPlane[4][3], const float *_a4_xProjection, const float *_a4_xScreen)
 {
     GLM_tdstShadow *p_stShadow = &GLM_gs_a_stShadow[GLM_gs_lNbShadows];
-    VkRect2D *p_stPart = &GLM_gs_a_stShadowPart[GLM_gs_lNbShadows];
+    GLM_tdstRect *p_stPart = &GLM_gs_a_stShadowPart[GLM_gs_lNbShadows];
     float xRadius = _p_stCaster->xRadius, xLength = C_xReach * xRadius, xEndRadius, xDistance = _p_stLamp->xDistance;
     float a3_xWay[3];
     long k;
@@ -474,8 +472,8 @@ static long GLM_fn_bAddShadow(const GLM_tdstCaster *_p_stCaster, const float *_a
     {
         return 0;
     }
-    GLM_fn_vFindPart(&p_stPart->offset.x, &p_stPart->extent.width, 0, _a3_xCenter, a3_xWay, xLength, xRadius, xEndRadius, _a4_xProjection, _a4_xScreen);
-    GLM_fn_vFindPart(&p_stPart->offset.y, &p_stPart->extent.height, 1, _a3_xCenter, a3_xWay, xLength, xRadius, xEndRadius, _a4_xProjection, _a4_xScreen);
+    GLM_fn_vFindPart(&p_stPart->lLeft, &p_stPart->ulWidth, 0, _a3_xCenter, a3_xWay, xLength, xRadius, xEndRadius, _a4_xProjection, _a4_xScreen);
+    GLM_fn_vFindPart(&p_stPart->lTop, &p_stPart->ulHeight, 1, _a3_xCenter, a3_xWay, xLength, xRadius, xEndRadius, _a4_xProjection, _a4_xScreen);
     GLM_gs_a_hShadowOwner[GLM_gs_lNbShadows] = _p_stCaster->hOwner;
     GLM_gs_a_xShadowRadius[GLM_gs_lNbShadows] = xEndRadius;
     GLM_fn_vMakeTile(p_stShadow->a16_xTile, _a3_xCenter, xRadius, a3_xWay, xDistance);
@@ -620,15 +618,13 @@ uint32_t GLM_fn_ulShadowsOf(const SCT_tdstSceneObject *_p_stObject)
 }
 
 /* an element of the actor, with its record's index in the frame's buffer */
-void GLM_fn_vAddShadowDraw(uint32_t _ulShadows, const GLI_tdstVKElement *_p_stElement, VkBuffer _hEndBuffer, VkDeviceSize _ulEndOffset, uint32_t _ulIndex, long _bCutOut)
+void GLM_fn_vAddShadowDraw(uint32_t _ulShadows, const GLM_tdstElement *_p_stElement, uint32_t _ulIndex, long _bCutOut)
 {
     if ( GLM_gs_lNbShadowDraws < C_lMaxShadowDraws )
     {
         GLM_tdstShadowDraw *p_stDraw = &GLM_gs_a_stShadowDraw[GLM_gs_lNbShadowDraws++];
 
         p_stDraw->stElement = *_p_stElement;
-        p_stDraw->hEndBuffer = _hEndBuffer;
-        p_stDraw->ulEndOffset = _ulEndOffset;
         p_stDraw->ulIndex = _ulIndex;
         p_stDraw->ulShadows = _ulShadows;
         p_stDraw->bCutOut = _bCutOut;
@@ -641,16 +637,16 @@ void GLM_fn_vAddShadowDraw(uint32_t _ulShadows, const GLI_tdstVKElement *_p_stEl
 long GLM_fn_bMakeShadows(void)
 {
     static const GLM_tdstAttribute a3_stAttribute[3] = { { 0, 0, GLM_C_lType3Floats, 0 }, { 2, 0, GLM_C_lType2Floats, 24 }, { 4, 1, GLM_C_lType3Floats, 0 } };
-    static const VkExtent2D stExtent = { C_lTileSize * C_lNbTileColumns, C_lTileSize * (C_lMaxShadows / C_lNbTileColumns) };
+    static const GLM_tdstExtent stExtent = { C_lTileSize * C_lNbTileColumns, C_lTileSize * (C_lMaxShadows / C_lNbTileColumns) };
     GLM_tdstPipelineDesc stDesc;
     long i;
 
-    if ( GLM_gs_a2_hShadowPipeline[1] != VK_NULL_HANDLE )
+    if ( GLM_gs_a2_hShadowPipeline[1] != NULL )
     {
         return 1;
     }
-    if ( !GLM_fn_bMakeImage(GLM_C_lImageShadow, C_eShadowFormat, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, stExtent,
-                            VK_SAMPLE_COUNT_1_BIT) )
+    if ( !GLM_fn_bMakeImage(GLM_C_lImageShadow, C_lShadowFormat, GLM_C_ulUseDepth | GLM_C_ulUseRead, stExtent,
+                            1) )
     {
         return 0;
     }
@@ -661,11 +657,11 @@ long GLM_fn_bMakeShadows(void)
         stDesc.lNbAttributes = 3;
         stDesc.a2_ulStride[0] = stDesc.a2_ulStride[1] = GLM_C_ulElementSize;
         stDesc.lNbColors = 0;
-        stDesc.eDepthFormat = C_eShadowFormat;
+        stDesc.lDepthFormat = C_lShadowFormat;
         stDesc.bDepthTest = stDesc.bDepthWrite = 1;
         stDesc.lDepth = GLM_C_lDepthLess;       /* no side is left out: many parts are open */
         GLM_gs_a2_hShadowPipeline[i] = GLM_fn_hMakePipeline(&stDesc);
-        if ( GLM_gs_a2_hShadowPipeline[i] == VK_NULL_HANDLE )
+        if ( GLM_gs_a2_hShadowPipeline[i] == NULL )
         {
             return 0;
         }
@@ -673,25 +669,25 @@ long GLM_fn_bMakeShadows(void)
     return 1;
 }
 
-void GLM_fn_vRecordShadows(const GLI_tdstVKHandOver *_p_stFrame)
+void GLM_fn_vRecordShadows(const GLM_tdstHandOver *_p_stFrame)
 {
-    static const VkExtent2D stExtent = { C_lTileSize * C_lNbTileColumns, C_lTileSize * (C_lMaxShadows / C_lNbTileColumns) };
+    static const GLM_tdstExtent stExtent = { C_lTileSize * C_lNbTileColumns, C_lTileSize * (C_lMaxShadows / C_lNbTileColumns) };
     GLM_tdstRendering stRendering;
     long lDraw, lShadow, lPipeline = -1;
 
     GLM_fn_vInitRendering(&stRendering, GLM_C_lNoImage, stExtent);
     stRendering.lDepth = GLM_C_lImageShadow;
     stRendering.xClearDepth = 1.0f;
-    GLM_fn_vBeginRendering(_p_stFrame->hCommands, &stRendering);
+    GLM_fn_vBeginRendering(&stRendering);
     GLM_fn_vUseSceneData(_p_stFrame->lFrame);
     for ( lShadow = 0 ; lShadow < GLM_gs_lNbShadows ; lShadow++ )
     {
-        VkRect2D stTile;
+        GLM_tdstRect stTile;
 
-        stTile.offset.x = (int32_t)(lShadow % C_lNbTileColumns * C_lTileSize);
-        stTile.offset.y = (int32_t)(lShadow / C_lNbTileColumns * C_lTileSize);
-        stTile.extent.width = stTile.extent.height = C_lTileSize;
-        GLM_fn_vSetViewport((float)stTile.offset.x, (float)stTile.offset.y, (float)C_lTileSize, (float)C_lTileSize);
+        stTile.lLeft = (int32_t)(lShadow % C_lNbTileColumns * C_lTileSize);
+        stTile.lTop = (int32_t)(lShadow / C_lNbTileColumns * C_lTileSize);
+        stTile.ulWidth = stTile.ulHeight = C_lTileSize;
+        GLM_fn_vSetViewport((float)stTile.lLeft, (float)stTile.lTop, (float)C_lTileSize, (float)C_lTileSize);
         GLM_fn_vSetClip(&stTile);
         GLM_fn_vSetConstants(GLM_gs_a_stShadow[lShadow].a16_xTile, sizeof(GLM_gs_a_stShadow[0].a16_xTile));
         for ( lDraw = 0 ; lDraw < GLM_gs_lNbShadowDraws ; lDraw++ )
@@ -707,10 +703,10 @@ void GLM_fn_vRecordShadows(const GLI_tdstVKHandOver *_p_stFrame)
                 lPipeline = p_stDraw->bCutOut;
                 GLM_fn_vSetPipeline(GLM_gs_a2_hShadowPipeline[lPipeline]);
             }
-            GLM_fn_vDrawElement(&p_stDraw->stElement, p_stDraw->hEndBuffer, p_stDraw->ulEndOffset, p_stDraw->ulIndex);
+            GLM_fn_vDrawElement(&p_stDraw->stElement, p_stDraw->ulIndex);
         }
     }
-    GLM_fn_vEndRendering(_p_stFrame->hCommands);
+    GLM_fn_vEndRendering();
 }
 
 void GLM_fn_vCloseShadows(void)

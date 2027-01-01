@@ -39,8 +39,8 @@
 /* shaders/GLM_Scene.glsl: 6 x 4 slices of 48 x 27 points */
 #define C_ulGlowWidth       288u
 #define C_ulGlowHeight      108u
-#define C_eGlowFormat       VK_FORMAT_B10G11R11_UFLOAT_PACK32
-#define C_eGlowWayFormat    VK_FORMAT_R8G8B8A8_UNORM
+#define C_lGlowFormat       GLM_C_lFormat3Floats
+#define C_lGlowWayFormat    GLM_C_lFormat4Bytes
 
 typedef struct GLM_tdstCornerOfGrid_
 {
@@ -80,7 +80,7 @@ static float                GLM_gs_a_xWeight[C_lMaxCorners];
 static long                 GLM_gs_lNbGlows = 0;
 #define C_lFromSetting  3
 static long                 GLM_gs_lGlow = -1;      /* -1: not asked yet, C_lFromSetting: not in the environment */
-static VkPipeline           GLM_gs_hGlowPipeline = VK_NULL_HANDLE;
+static GLM_tdxHandleToPipeline GLM_gs_hGlowPipeline = NULL;
 
 /* Port Options' setting; R2_GLOW in the environment, for tests: 0: none, 2: the sprites only */
 static long GLM_fn_lGlow(void)
@@ -683,45 +683,45 @@ static long GLM_fn_bMakeGlowPipeline(void)
 
     GLM_fn_vInitPipeline(&stDesc, GLM_C_lShaderGlowVertex, GLM_C_lShaderGlowFragment);
     stDesc.lNbColors = 2;
-    stDesc.a2_eColorFormat[0] = C_eGlowFormat;
-    stDesc.a2_eColorFormat[1] = C_eGlowWayFormat;
+    stDesc.a2_lColorFormat[0] = C_lGlowFormat;
+    stDesc.a2_lColorFormat[1] = C_lGlowWayFormat;
     GLM_gs_hGlowPipeline = GLM_fn_hMakePipeline(&stDesc);
-    return GLM_gs_hGlowPipeline != VK_NULL_HANDLE;
+    return GLM_gs_hGlowPipeline != NULL;
 }
 
 /* the grid's two images and the pass's pipeline */
 long GLM_fn_bMakeGlows(void)
 {
-    static const VkExtent2D stExtent = { C_ulGlowWidth, C_ulGlowHeight };
+    static const GLM_tdstExtent stExtent = { C_ulGlowWidth, C_ulGlowHeight };
 
-    if ( GLM_gs_hGlowPipeline != VK_NULL_HANDLE )
+    if ( GLM_gs_hGlowPipeline != NULL )
     {
         return 1;
     }
-    return GLM_fn_bMakeImage(GLM_C_lImageGlow, C_eGlowFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, stExtent, VK_SAMPLE_COUNT_1_BIT)
-           && GLM_fn_bMakeImage(GLM_C_lImageGlowWay, C_eGlowWayFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, stExtent, VK_SAMPLE_COUNT_1_BIT)
+    return GLM_fn_bMakeImage(GLM_C_lImageGlow, C_lGlowFormat, GLM_C_ulUseColor | GLM_C_ulUseRead, stExtent, 1)
+           && GLM_fn_bMakeImage(GLM_C_lImageGlowWay, C_lGlowWayFormat, GLM_C_ulUseColor | GLM_C_ulUseRead, stExtent, 1)
            && GLM_fn_bMakeGlowPipeline();
 }
 
-long GLM_fn_bIsGlowWanted(const GLI_tdstVKHandOver *_p_stFrame)
+long GLM_fn_bIsGlowWanted(const GLM_tdstHandOver *_p_stFrame)
 {
     (void)_p_stFrame;
     return GLM_gs_lNbGlows != 0;        /* else no draw reads them */
 }
 
-void GLM_fn_vRecordGlows(const GLI_tdstVKHandOver *_p_stFrame)
+void GLM_fn_vRecordGlows(const GLM_tdstHandOver *_p_stFrame)
 {
-    static const VkExtent2D stExtent = { C_ulGlowWidth, C_ulGlowHeight };
+    static const GLM_tdstExtent stExtent = { C_ulGlowWidth, C_ulGlowHeight };
     GLM_tdstRendering stRendering;
 
     GLM_fn_vInitRendering(&stRendering, GLM_C_lImageGlow, stExtent);
     stRendering.a2_lColor[1] = GLM_C_lImageGlowWay;
-    GLM_fn_vBeginRendering(_p_stFrame->hCommands, &stRendering);
+    GLM_fn_vBeginRendering(&stRendering);
     GLM_fn_vUseSceneData(_p_stFrame->lFrame);
     GLM_fn_vSetViewport(0.0f, 0.0f, (float)C_ulGlowWidth, (float)C_ulGlowHeight);
     GLM_fn_vSetPipeline(GLM_gs_hGlowPipeline);
     GLM_fn_vDraw(0, 3);
-    GLM_fn_vEndRendering(_p_stFrame->hCommands);
+    GLM_fn_vEndRendering();
 }
 
 /* the images go with the passes */

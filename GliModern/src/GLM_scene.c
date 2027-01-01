@@ -27,8 +27,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define C_eSceneColorFormat     VK_FORMAT_B10G11R11_UFLOAT_PACK32  /* 16-bit float costs an MX130 0.35 ms a frame more, an Intel UHD 0.15 */
-#define C_eSceneDepthFormat     VK_FORMAT_D32_SFLOAT
+#define C_lSceneColorFormat     GLM_C_lFormat3Floats    /* 16-bit float costs an MX130 0.35 ms a frame more, an Intel UHD 0.15 */
+#define C_lSceneDepthFormat     GLM_C_lFormatDepth32
 #define C_lMaxDraws             8192
 #define C_lMaxPoints            2500            /* GLI_xSendObjectToViewportWithLights draws no larger object */
 #define C_ulColorBytes          (4ul << 20)     /* the start colours of a frame: 512 K points */
@@ -133,9 +133,7 @@ typedef struct GLM_tdstDrawCall_
 {
     float             xKey;         /* the object's distance, squared */
     uint32_t          ulIndex;      /* of its GLM_tdstDraw: the feed's order */
-    GLI_tdstVKElement stElement;
-    VkDeviceSize      ulEndOffset;  /* the vertices it morphs towards, else its own */
-    VkBuffer          hEndBuffer;
+    GLM_tdstElement   stElement;
     unsigned char     ucPipeline;   /* C_lOpaque or C_lCutOut, + C_lGlow, + C_lRelief */
     unsigned char     bNoZTest;
     unsigned char     bNoZWrite;
@@ -179,9 +177,9 @@ extern float a64_fSinTable[64];
 extern MTH_tdxReal a3_lSinRLIBase[3];
 extern MTH_tdxReal a3_lSinRLIAmp[3];
 
-static VkPipeline            GLM_gs_a_hPipeline[C_lNbPipelines];
-static VkSampleCountFlagBits GLM_gs_eSamples;               /* what they were made for */
-static GLM_tdstFrame         GLM_gs_a_stFrame[C_lVKNbFrames];
+static GLM_tdxHandleToPipeline GLM_gs_a_hPipeline[C_lNbPipelines];
+static long GLM_gs_lSamples;    /* what they were made for */
+static GLM_tdstFrame         GLM_gs_a_stFrame[GLM_C_lNbFrames];
 static long                  GLM_gs_bFailed = 0;            /* said once, no scene from then on */
 static GLM_tdstDrawCall      GLM_gs_a_stCall[C_lMaxDraws];
 static long                  GLM_gs_lNbDraws = 0;          /* the frame's records */
@@ -244,7 +242,7 @@ static long GLM_fn_bMakeData(void)
     {
         return 0;
     }
-    for ( i = 0 ; i < C_lVKNbFrames ; i++ )
+    for ( i = 0 ; i < GLM_C_lNbFrames ; i++ )
     {
         GLM_gs_a_stFrame[i].p_ucMapped = GLM_fn_p_ucGetSceneData(i);
         GLM_gs_a_stFrame[i].lFrame = i;
@@ -295,61 +293,61 @@ static long GLM_fn_bMirror(void)
 }
 
 /* the depth the soft sprites and the water read and the picture it mirrors, into this frame's set: they are made again with the target */
-static void GLM_fn_vWriteDepth(const GLI_tdstVKHandOver *_p_stFrame)
+static void GLM_fn_vWriteDepth(const GLM_tdstHandOver *_p_stFrame)
 {
-    GLM_fn_vSetSceneDepth(_p_stFrame->lFrame, _p_stFrame->eSamples != VK_SAMPLE_COUNT_1_BIT ? GLM_C_lImageDepthOne : GLM_C_lImageDepth,
+    GLM_fn_vSetSceneDepth(_p_stFrame->lFrame, _p_stFrame->lSamples != 1 ? GLM_C_lImageDepthOne : GLM_C_lImageDepth,
                           GLM_gs_bMirror ? GLM_C_lImageMirror : GLM_C_lNoImage);
 }
 
-static VkExtent2D GLM_fn_stMirrorExtent(const GLI_tdstVKHandOver *_p_stFrame)
+static GLM_tdstExtent GLM_fn_stMirrorExtent(const GLM_tdstHandOver *_p_stFrame)
 {
-    VkExtent2D stHalf;
+    GLM_tdstExtent stHalf;
 
-    stHalf.width = (_p_stFrame->stExtent.width + 1) / 2;
-    stHalf.height = (_p_stFrame->stExtent.height + 1) / 2;
+    stHalf.ulWidth = (_p_stFrame->stExtent.ulWidth + 1) / 2;
+    stHalf.ulHeight = (_p_stFrame->stExtent.ulHeight + 1) / 2;
     return stHalf;
 }
 
 /* the images, as large as the frame, with its samples */
-static long GLM_fn_bMakeImages(const GLI_tdstVKHandOver *_p_stFrame)
+static long GLM_fn_bMakeImages(const GLM_tdstHandOver *_p_stFrame)
 {
     if ( GLM_fn_bMirror()
-         && (!GLM_fn_bMakeImage(GLM_C_lImageMirror, C_eSceneColorFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                                GLM_fn_stMirrorExtent(_p_stFrame), VK_SAMPLE_COUNT_1_BIT)
-             || !GLM_fn_bMakeImagePipeline(GLM_C_lTargetMirror, C_eSceneColorFormat, VK_FORMAT_UNDEFINED, VK_SAMPLE_COUNT_1_BIT)) )
+         && (!GLM_fn_bMakeImage(GLM_C_lImageMirror, C_lSceneColorFormat, GLM_C_ulUseColor | GLM_C_ulUseRead,
+                                GLM_fn_stMirrorExtent(_p_stFrame), 1)
+             || !GLM_fn_bMakeImagePipeline(GLM_C_lTargetMirror, C_lSceneColorFormat, GLM_C_lFormatNone, 1)) )
     {
         return 0;
     }
     if ( !_p_stFrame->bClear
-         && !GLM_fn_bMakeImage(GLM_C_lImageBehind, _p_stFrame->eColorFormat, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                               _p_stFrame->stExtent, VK_SAMPLE_COUNT_1_BIT) )
+         && !GLM_fn_bMakeImage(GLM_C_lImageBehind, _p_stFrame->lColorFormat, GLM_C_ulUseCopy | GLM_C_ulUseRead,
+                               _p_stFrame->stExtent, 1) )
     {
         return 0;
     }
-    if ( _p_stFrame->eSamples == VK_SAMPLE_COUNT_1_BIT )
+    if ( _p_stFrame->lSamples == 1 )
     {
         GLM_fn_vDropImageOf(GLM_C_lImageSceneMulti);
         GLM_fn_vDropImageOf(GLM_C_lImageDepthOne);
     }
-    else if ( !GLM_fn_bMakeImage(GLM_C_lImageSceneMulti, C_eSceneColorFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
-                                 _p_stFrame->stExtent, _p_stFrame->eSamples)
-              || ((GLM_fn_bSoft() || GLM_fn_bWater()) && !GLM_fn_bMakeImage(GLM_C_lImageDepthOne, C_eSceneDepthFormat, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT
-                                                       | VK_IMAGE_USAGE_SAMPLED_BIT, _p_stFrame->stExtent, VK_SAMPLE_COUNT_1_BIT)) )
+    else if ( !GLM_fn_bMakeImage(GLM_C_lImageSceneMulti, C_lSceneColorFormat, GLM_C_ulUseColor,
+                                 _p_stFrame->stExtent, _p_stFrame->lSamples)
+              || ((GLM_fn_bSoft() || GLM_fn_bWater()) && !GLM_fn_bMakeImage(GLM_C_lImageDepthOne, C_lSceneDepthFormat, GLM_C_ulUseDepth
+                                                       | GLM_C_ulUseRead, _p_stFrame->stExtent, 1)) )
     {
         return 0;
     }
-    return GLM_fn_bMakeImage(GLM_C_lImageScene, C_eSceneColorFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                             _p_stFrame->stExtent, VK_SAMPLE_COUNT_1_BIT)
-           && GLM_fn_bMakeImage(GLM_C_lImageDepth, C_eSceneDepthFormat, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT
-                                | (_p_stFrame->eSamples == VK_SAMPLE_COUNT_1_BIT ? VK_IMAGE_USAGE_SAMPLED_BIT : 0),
-                                _p_stFrame->stExtent, _p_stFrame->eSamples)
-           && GLM_fn_bMakeImagePipeline(GLM_C_lTargetScene, C_eSceneColorFormat, VK_FORMAT_UNDEFINED, _p_stFrame->eSamples)
+    return GLM_fn_bMakeImage(GLM_C_lImageScene, C_lSceneColorFormat, GLM_C_ulUseColor | GLM_C_ulUseRead,
+                             _p_stFrame->stExtent, 1)
+           && GLM_fn_bMakeImage(GLM_C_lImageDepth, C_lSceneDepthFormat, GLM_C_ulUseDepth
+                                | (_p_stFrame->lSamples == 1 ? GLM_C_ulUseRead : 0),
+                                _p_stFrame->stExtent, _p_stFrame->lSamples)
+           && GLM_fn_bMakeImagePipeline(GLM_C_lTargetScene, C_lSceneColorFormat, GLM_C_lFormatNone, _p_stFrame->lSamples)
            && GLM_fn_bMakeEnlarge(_p_stFrame)
            && GLM_fn_bMakeBloom(_p_stFrame->stExtent);
 }
 
 /* the pipelines; made again when the target's format or samples change (the driver waited then) */
-static long GLM_fn_bMakePipelines(const GLI_tdstVKHandOver *_p_stFrame)
+static long GLM_fn_bMakePipelines(const GLM_tdstHandOver *_p_stFrame)
 {
     /* a resident element's vertex: position, normal, UV, the point's index; a morph's end */
     static const GLM_tdstAttribute a7_stAttribute[7] = {
@@ -359,19 +357,19 @@ static long GLM_fn_bMakePipelines(const GLI_tdstVKHandOver *_p_stFrame)
     static const GLM_tdstAttribute a7_stCornerAttribute[7] = {
         { 0, 0, GLM_C_lType3Floats, 0 }, { 1, 0, GLM_C_lType3Floats, 12 }, { 2, 0, GLM_C_lType2Floats, 24 }, { 3, 0, GLM_C_lTypeWord, 32 },
         { 4, 0, GLM_C_lType3Floats, 0 }, { 5, 0, GLM_C_lType3Floats, 12 }, { 6, 0, GLM_C_lTypeWord, 36 } };
-    long i, bRelief = GLI_fn_xGetVKReliefScale() > 0.0f;
+    long i, bRelief = GLM_fn_xGetReliefScale() > 0.0f;
 
-    if ( GLM_gs_a_hPipeline[C_lNbPipelines - 1] != VK_NULL_HANDLE && GLM_gs_eSamples == _p_stFrame->eSamples
-         && (!bRelief || GLM_gs_a_hPipeline[C_lRelief] != VK_NULL_HANDLE) )
+    if ( GLM_gs_a_hPipeline[C_lNbPipelines - 1] != NULL && GLM_gs_lSamples == _p_stFrame->lSamples
+         && (!bRelief || GLM_gs_a_hPipeline[C_lRelief] != NULL) )
     {
         return 1;
     }
-    if ( GLM_gs_a_hPipeline[C_lNbPipelines - 1] != VK_NULL_HANDLE )
+    if ( GLM_gs_a_hPipeline[C_lNbPipelines - 1] != NULL )
     {
         GLM_fn_vWaitForDevice();      /* a frame in flight may draw with them: the relief was switched on */
     }
     GLM_fn_vDropPipelines();
-    GLM_gs_eSamples = _p_stFrame->eSamples;
+    GLM_gs_lSamples = _p_stFrame->lSamples;
     for ( i = 0 ; i < C_lNbPipelines ; i++ )
     {
         long bCorners = i >= C_lBlended, bCutOut = i < C_lShade && (i & C_lCutOut) != 0;
@@ -387,7 +385,7 @@ static long GLM_fn_bMakePipelines(const GLI_tdstVKHandOver *_p_stFrame)
         stDesc.a6_ulConstant[0] = bCutOut != 0;
         stDesc.a6_ulConstant[1] = bCorners != 0;
         stDesc.a6_ulConstant[2] = i >= C_lShade || (i & C_lGlow);
-        stDesc.a6_ulConstant[3] = bCutOut && _p_stFrame->eSamples != VK_SAMPLE_COUNT_1_BIT;     /* the cut's edge as samples */
+        stDesc.a6_ulConstant[3] = bCutOut && _p_stFrame->lSamples != 1;     /* the cut's edge as samples */
         stDesc.a6_ulConstant[4] = i == C_lLimit;
         stDesc.a6_ulConstant[5] = i < C_lShade && (i & C_lRelief);
         stDesc.bCoverage = stDesc.a6_ulConstant[3] != 0;        /* nothing reads the scene's alpha */
@@ -395,14 +393,14 @@ static long GLM_fn_bMakePipelines(const GLI_tdstVKHandOver *_p_stFrame)
         stDesc.lNbAttributes = 7;
         stDesc.a2_ulStride[0] = bCorners ? sizeof(GLM_tdstCorner) : GLM_C_ulElementSize;
         stDesc.a2_ulStride[1] = bCorners ? 0 : GLM_C_ulElementSize;
-        stDesc.a2_eColorFormat[0] = C_eSceneColorFormat;
-        stDesc.eDepthFormat = C_eSceneDepthFormat;
-        stDesc.eSamples = _p_stFrame->eSamples;
+        stDesc.a2_lColorFormat[0] = C_lSceneColorFormat;
+        stDesc.lDepthFormat = C_lSceneDepthFormat;
+        stDesc.lSamples = _p_stFrame->lSamples;
         stDesc.lMix = i < C_lShade || i == C_lSky ? GLM_C_lMixNone : i == C_lShade ? GLM_C_lMixTimes : i == C_lLimit ? GLM_C_lMixLeast : GLM_C_lMixOver;
         stDesc.lDepth = i == C_lShade ? GLM_C_lDepthSame : GLM_C_lDepthNearer;
         stDesc.ulSets = GLM_C_ulSetsCull | GLM_C_ulSetsDepth;
         GLM_gs_a_hPipeline[i] = GLM_fn_hMakePipeline(&stDesc);
-        if ( GLM_gs_a_hPipeline[i] == VK_NULL_HANDLE )
+        if ( GLM_gs_a_hPipeline[i] == NULL )
         {
             return 0;
         }
@@ -416,20 +414,19 @@ static long GLM_fn_bMakePipelines(const GLI_tdstVKHandOver *_p_stFrame)
 /* the texture's place in the frame's set, written when another one was there; its flags for the shader */
 static uint32_t GLM_fn_ulTextureFlags(GLM_tdstFrame *_p_stData, const GLI_tdstTexture *_p_stTexture, uint32_t *_p_ulSlot)
 {
-    const GLI_tdstVKTexture *p_stVK = _p_stTexture != NULL ? (const GLI_tdstVKTexture *)_p_stTexture->p_stSpecParam : NULL;
+    long bAlphaFormat = 0, lSlot = _p_stTexture != NULL ? GLM_fn_lSetSceneTexture(_p_stData->lFrame, _p_stTexture, &bAlphaFormat) : -1;
 
     *_p_ulSlot = 0;
-    if ( p_stVK == NULL || p_stVK->lSlot < 0 || p_stVK->hView == VK_NULL_HANDLE )
+    if ( lSlot < 0 )
     {
         return 0;
     }
-    *_p_ulSlot = (uint32_t)p_stVK->lSlot;
-    GLM_fn_vSetSceneTexture(_p_stData->lFrame, p_stVK);
+    *_p_ulSlot = (uint32_t)lSlot;
     /* bit 1 of the cycling mode wraps U, bit 0 V; the driver's samplers count the clamped ones */
-    return C_ulTexture | (p_stVK->bAlphaFormat ? C_ulAlphaFormat : 0) | (3u - (_p_stTexture->ucCyclingMode & 3u)) << C_lSamplerShift;
+    return C_ulTexture | (bAlphaFormat ? C_ulAlphaFormat : 0) | (3u - (_p_stTexture->ucCyclingMode & 3u)) << C_lSamplerShift;
 }
 
-static void GLM_fn_vMakeView(GLM_tdstView *_p_stView, const GLI_tdstVKHandOver *_p_stFrame, const GLI_tdstCamera *_p_stCam)
+static void GLM_fn_vMakeView(GLM_tdstView *_p_stView, const GLM_tdstHandOver *_p_stFrame, const GLI_tdstCamera *_p_stCam)
 {
     memset(_p_stView, 0, sizeof(*_p_stView));
     /* as GLI_hwdrv.c's projection */
@@ -1136,7 +1133,6 @@ static long GLM_fn_lCollect(GLM_tdstFrame *_p_stData, const SCT_tdstScene *_p_st
             const SCT_tdstSceneElement *p_stElement = &d_stElement[lElement];
             const GLI_tdstSceneMaterial *p_stMaterial = &p_stElement->stMaterial;
             GLM_tdstDrawCall *p_stCall = &GLM_gs_a_stCall[lNbCalls];
-            GLI_tdstVKElement stEnd;
             GEO_tdstColor stMul, stAdd;
             long bBlended = (p_stMaterial->ulFlags & GLI_C_ulSceneBlended) != 0;
 
@@ -1145,7 +1141,7 @@ static long GLM_fn_lCollect(GLM_tdstFrame *_p_stData, const SCT_tdstScene *_p_st
                 continue;
             }
             if ( bBlended ? p_stObject->p_stGeo->d_xListOfElementsTypes[p_stElement->wIndex] != GEO_C_xElementIndexedTriangles
-                          : !GLI_VK_fn_bGetElement(p_stElement->hHwElement, &p_stCall->stElement) )
+                          : !GLM_fn_bGetElement(&p_stCall->stElement, p_stElement->hHwElement) )
             {
                 continue;
             }
@@ -1212,7 +1208,7 @@ static long GLM_fn_lCollect(GLM_tdstFrame *_p_stData, const SCT_tdstScene *_p_st
                 stDraw.ulFlags |= C_ulRestless;
                 GLM_gs_bRestless |= bBlended;
             }
-            if ( !bBlended && GLM_gs_a_hPipeline[C_lRelief] != VK_NULL_HANDLE && (stDraw.ulFlags & (C_ulTexture | C_ulChrome)) == C_ulTexture )
+            if ( !bBlended && GLM_gs_a_hPipeline[C_lRelief] != NULL && (stDraw.ulFlags & (C_ulTexture | C_ulChrome)) == C_ulTexture )
             {
                 const GLI_tdstRelief *p_stRelief = &M_p_stLookOfTexture(p_stMaterial->p_stTexture)->stRelief;
                 float xSteps = p_stRelief->xDepth * C_xReliefSteps;
@@ -1264,14 +1260,9 @@ static long GLM_fn_lCollect(GLM_tdstFrame *_p_stData, const SCT_tdstScene *_p_st
                 memcpy(&d_stOut[lNbDraws++], &stDraw, sizeof(stDraw));
                 continue;
             }
-            p_stCall->hEndBuffer = p_stCall->stElement.hBuffer;
-            p_stCall->ulEndOffset = p_stCall->stElement.ulVertexOffset;
             stDraw.xMorphRatio = 0.0f;
-            if ( p_stElement->hHwEnd != NULL && GLI_VK_fn_bGetElement(p_stElement->hHwEnd, &stEnd)
-                 && stEnd.ulNbVertices == p_stCall->stElement.ulNbVertices )
+            if ( p_stElement->hHwEnd != NULL && GLM_fn_bSetEnd(&p_stCall->stElement, p_stElement->hHwEnd) )
             {
-                p_stCall->hEndBuffer = stEnd.hBuffer;
-                p_stCall->ulEndOffset = stEnd.ulVertexOffset;
                 stDraw.xMorphRatio = p_stElement->xRatio;
                 stDraw.ulFlags |= C_ulMorph;
             }
@@ -1287,11 +1278,11 @@ static long GLM_fn_lCollect(GLM_tdstFrame *_p_stData, const SCT_tdstScene *_p_st
             p_stCall->ulShadows = ulShadows;
             if ( ulOwnShadows != 0 && !p_stCall->bLate )
             {
-                GLM_fn_vAddShadowDraw(ulOwnShadows, &p_stCall->stElement, p_stCall->hEndBuffer, p_stCall->ulEndOffset, p_stCall->ulIndex, p_stCall->ucPipeline & C_lCutOut);
+                GLM_fn_vAddShadowDraw(ulOwnShadows, &p_stCall->stElement, p_stCall->ulIndex, p_stCall->ucPipeline & C_lCutOut);
             }
             if ( bSeen && !p_stCall->bLate )
             {
-                GLM_fn_vAddMoved(p_stObject, p_stElement, (stDraw.ulFlags & C_ulRestless) != 0, stDraw.a12_xCamera, &p_stCall->stElement, p_stCall->hEndBuffer, p_stCall->ulEndOffset, p_stCall->ulIndex,
+                GLM_fn_vAddMoved(p_stObject, p_stElement, (stDraw.ulFlags & C_ulRestless) != 0, stDraw.a12_xCamera, &p_stCall->stElement, p_stCall->ulIndex,
                                  p_stCall->ucCull);
             }
             lNbCalls += bSeen;
@@ -1465,30 +1456,30 @@ static void GLM_fn_vRecordSky(const SCT_tdstScene *_p_stScene)
 
 static void GLM_fn_vDrawCall(const GLM_tdstDrawCall *_p_stCall)
 {
-    GLM_fn_vDrawElement(&_p_stCall->stElement, _p_stCall->hEndBuffer, _p_stCall->ulEndOffset, _p_stCall->ulIndex);
+    GLM_fn_vDrawElement(&_p_stCall->stElement, _p_stCall->ulIndex);
 }
 
 /* the shadows over the opaque triangles: those they may reach once more, each in its part of the screen */
-static void GLM_fn_vRecordShade(const GLI_tdstVKHandOver *_p_stFrame)
+static void GLM_fn_vRecordShade(const GLM_tdstHandOver *_p_stFrame)
 {
-    const VkRect2D *p_stClip = &_p_stFrame->stClipWindow;
+    const GLM_tdstRect *p_stClip = &_p_stFrame->stClipWindow;
     long lCall, bBound = 0;
     long lShadow;
 
     for ( lShadow = 0 ; lShadow < GLM_fn_lGetNbShadows() ; lShadow++ )
     {
-        const VkRect2D *p_stPart = GLM_fn_p_stGetShadowPart(lShadow);
-        float xX = _p_stFrame->stViewport.width / _p_stFrame->xScreenWidth, xY = _p_stFrame->stViewport.height / _p_stFrame->xScreenHeight;
-        int32_t lLeft = (int32_t)(_p_stFrame->stViewport.x + (float)p_stPart->offset.x * xX);
-        int32_t lTop = (int32_t)(_p_stFrame->stViewport.y + (float)p_stPart->offset.y * xY);
-        int32_t lRight = (int32_t)(_p_stFrame->stViewport.x + ((float)p_stPart->offset.x + (float)p_stPart->extent.width) * xX + 1.0f);
-        int32_t lBottom = (int32_t)(_p_stFrame->stViewport.y + ((float)p_stPart->offset.y + (float)p_stPart->extent.height) * xY + 1.0f);
-        VkRect2D stScissor;
+        const GLM_tdstRect *p_stPart = GLM_fn_p_stGetShadowPart(lShadow);
+        float xX = _p_stFrame->stViewport.xWidth / _p_stFrame->xScreenWidth, xY = _p_stFrame->stViewport.xHeight / _p_stFrame->xScreenHeight;
+        int32_t lLeft = (int32_t)(_p_stFrame->stViewport.xLeft + (float)p_stPart->lLeft * xX);
+        int32_t lTop = (int32_t)(_p_stFrame->stViewport.xTop + (float)p_stPart->lTop * xY);
+        int32_t lRight = (int32_t)(_p_stFrame->stViewport.xLeft + ((float)p_stPart->lLeft + (float)p_stPart->ulWidth) * xX + 1.0f);
+        int32_t lBottom = (int32_t)(_p_stFrame->stViewport.xTop + ((float)p_stPart->lTop + (float)p_stPart->ulHeight) * xY + 1.0f);
+        GLM_tdstRect stScissor;
 
-        lLeft = SDL_max(lLeft, p_stClip->offset.x);
-        lTop = SDL_max(lTop, p_stClip->offset.y);
-        lRight = SDL_min(lRight, p_stClip->offset.x + (int32_t)p_stClip->extent.width);
-        lBottom = SDL_min(lBottom, p_stClip->offset.y + (int32_t)p_stClip->extent.height);
+        lLeft = SDL_max(lLeft, p_stClip->lLeft);
+        lTop = SDL_max(lTop, p_stClip->lTop);
+        lRight = SDL_min(lRight, p_stClip->lLeft + (int32_t)p_stClip->ulWidth);
+        lBottom = SDL_min(lBottom, p_stClip->lTop + (int32_t)p_stClip->ulHeight);
         if ( lRight <= lLeft || lBottom <= lTop || GLM_fn_p_stGetShadow(lShadow)->xShare <= 0.0f )
         {
             continue;
@@ -1499,10 +1490,10 @@ static void GLM_fn_vRecordShade(const GLI_tdstVKHandOver *_p_stFrame)
             GLM_fn_vSetPipeline(GLM_gs_a_hPipeline[C_lShade]);
             GLM_fn_vSetDepth(1, 0);
         }
-        stScissor.offset.x = lLeft;
-        stScissor.offset.y = lTop;
-        stScissor.extent.width = (uint32_t)(lRight - lLeft);
-        stScissor.extent.height = (uint32_t)(lBottom - lTop);
+        stScissor.lLeft = lLeft;
+        stScissor.lTop = lTop;
+        stScissor.ulWidth = (uint32_t)(lRight - lLeft);
+        stScissor.ulHeight = (uint32_t)(lBottom - lTop);
         GLM_fn_vSetClip(&stScissor);
         GLM_fn_vSetConstants(GLM_fn_p_stGetShadow(lShadow), sizeof(GLM_tdstShadow));
         for ( lCall = 0 ; lCall < GLM_gs_lNbEarly ; lCall++ )
@@ -1549,35 +1540,36 @@ static void GLM_fn_vRecordCalls(long _lFirst, long _lNbCalls)
 }
 
 /* the pause menu's background is under the world: the driver's target as it is */
-static long GLM_fn_bIsBehindWanted(const GLI_tdstVKHandOver *_p_stFrame)
+static long GLM_fn_bIsBehindWanted(const GLM_tdstHandOver *_p_stFrame)
 {
     return !_p_stFrame->bClear;
 }
 
-static void GLM_fn_vRecordBehindPass(const GLI_tdstVKHandOver *_p_stFrame)
+static void GLM_fn_vRecordBehindPass(const GLM_tdstHandOver *_p_stFrame)
 {
-    GLM_fn_vCopyTarget(_p_stFrame, GLM_C_lImageBehind, &GLM_fn_p_stGetWholeFrame()->stExtent);
+    (void)_p_stFrame;
+    GLM_fn_vCopyTarget(GLM_C_lImageBehind);
 }
 
 /* the picture behind the world into the scene's image, as a rendering of its own without the depth: in one rendering with
    blended triangles right after it NVIDIA's driver (MX130) lost the device, where Modern came on in the pause menu */
-static void GLM_fn_vRecordBehind(const GLI_tdstVKHandOver *_p_stFrame, long _lImage)
+static void GLM_fn_vRecordBehind(const GLM_tdstHandOver *_p_stFrame, long _lImage)
 {
     GLM_tdstRendering stRendering;
 
     GLM_fn_vInitRendering(&stRendering, _lImage, _p_stFrame->stExtent);
     stRendering.lLoad = GLM_C_lLoadClear;
     stRendering.p_stClip = &_p_stFrame->stClipWindow;
-    GLM_fn_vBeginRendering(_p_stFrame->hCommands, &stRendering);
-    GLM_fn_vDrawImage(_p_stFrame->hCommands, GLM_C_lTargetScene, GLM_C_lImageBehind);
-    GLM_fn_vEndRendering(_p_stFrame->hCommands);
-    GLM_fn_vUseImage(_p_stFrame->hCommands, _lImage, 1, 1, 0);
+    GLM_fn_vBeginRendering(&stRendering);
+    GLM_fn_vDrawImage(GLM_C_lTargetScene, GLM_C_lImageBehind);
+    GLM_fn_vEndRendering();
+    GLM_fn_vUseImage(_lImage, 1, 1, 0);
 }
 
 /* all but the blended ones, then those: in one rendering, or in two where soft sprites read the depth */
-static void GLM_fn_vRecordPartOfScene(const GLI_tdstVKHandOver *_p_stFrame, long _bFirst, long _bLast)
+static void GLM_fn_vRecordPartOfScene(const GLM_tdstHandOver *_p_stFrame, long _bFirst, long _bLast)
 {
-    long bSamples = _p_stFrame->eSamples != VK_SAMPLE_COUNT_1_BIT;
+    long bSamples = _p_stFrame->lSamples != 1;
     GLM_tdstRendering stRendering;
 
     GLM_fn_vInitRendering(&stRendering, bSamples ? GLM_C_lImageSceneMulti : GLM_C_lImageScene, _p_stFrame->stExtent);
@@ -1601,9 +1593,9 @@ static void GLM_fn_vRecordPartOfScene(const GLI_tdstVKHandOver *_p_stFrame, long
         GLM_fn_vRecordBehind(_p_stFrame, stRendering.a2_lColor[0]);
         stRendering.lLoad = GLM_C_lLoadKeep;
     }
-    GLM_fn_vBeginRendering(_p_stFrame->hCommands, &stRendering);
+    GLM_fn_vBeginRendering(&stRendering);
     GLM_fn_vUseSceneData(_p_stFrame->lFrame);
-    GLM_fn_vSetViewport(_p_stFrame->stViewport.x, _p_stFrame->stViewport.y, _p_stFrame->stViewport.width, _p_stFrame->stViewport.height);
+    GLM_fn_vSetViewport(_p_stFrame->stViewport.xLeft, _p_stFrame->stViewport.xTop, _p_stFrame->stViewport.xWidth, _p_stFrame->stViewport.xHeight);
     if ( _bFirst )
     {
         GLM_fn_vRecordCalls(0, GLM_gs_lNbEarly);
@@ -1616,97 +1608,98 @@ static void GLM_fn_vRecordPartOfScene(const GLI_tdstVKHandOver *_p_stFrame, long
     {
         GLM_fn_vRecordBlended();
     }
-    GLM_fn_vEndRendering(_p_stFrame->hCommands);
+    GLM_fn_vEndRendering();
 }
 
-static long GLM_fn_bIsMirrorWanted(const GLI_tdstVKHandOver *_p_stFrame)
+static long GLM_fn_bIsMirrorWanted(const GLM_tdstHandOver *_p_stFrame)
 {
     (void)_p_stFrame;
     return GLM_gs_bMirror;
 }
 
 /* half as large: each of its pixels from the sixteen around it, so what moves a little does not flicker in it */
-static void GLM_fn_vRecordMirrorPass(const GLI_tdstVKHandOver *_p_stFrame)
+static void GLM_fn_vRecordMirrorPass(const GLM_tdstHandOver *_p_stFrame)
 {
     GLM_tdstRendering stRendering;
 
     GLM_fn_vInitRendering(&stRendering, GLM_C_lImageMirror, GLM_fn_stMirrorExtent(_p_stFrame));
-    GLM_fn_vBeginRendering(_p_stFrame->hCommands, &stRendering);
-    GLM_fn_vDrawOver(_p_stFrame->hCommands, GLM_C_lTargetMirror, GLM_C_lImageScene, -1, stRendering.stExtent, 1.0f, 0.0f);
-    GLM_fn_vEndRendering(_p_stFrame->hCommands);
+    GLM_fn_vBeginRendering(&stRendering);
+    GLM_fn_vDrawOver(GLM_C_lTargetMirror, GLM_C_lImageScene, -1, stRendering.stExtent, 1.0f, 0.0f);
+    GLM_fn_vEndRendering();
 }
 
-static long GLM_fn_bIsBlendedWanted(const GLI_tdstVKHandOver *_p_stFrame)
+static long GLM_fn_bIsBlendedWanted(const GLM_tdstHandOver *_p_stFrame)
 {
     (void)_p_stFrame;
     return GLM_gs_bReadsDepth;
 }
 
-static void GLM_fn_vRecordScenePass(const GLI_tdstVKHandOver *_p_stFrame)
+static void GLM_fn_vRecordScenePass(const GLM_tdstHandOver *_p_stFrame)
 {
     GLM_fn_vRecordPartOfScene(_p_stFrame, 1, !GLM_gs_bReadsDepth);
 }
 
-static void GLM_fn_vRecordBlendedPass(const GLI_tdstVKHandOver *_p_stFrame)
+static void GLM_fn_vRecordBlendedPass(const GLM_tdstHandOver *_p_stFrame)
 {
     GLM_fn_vRecordPartOfScene(_p_stFrame, 0, 1);
 }
 
-static long GLM_fn_bIsBloomWanted(const GLI_tdstVKHandOver *_p_stFrame)
+static long GLM_fn_bIsBloomWanted(const GLM_tdstHandOver *_p_stFrame)
 {
     (void)_p_stFrame;
     return GLM_fn_bBlooms() && GLM_gs_bAboveWhite && !GLM_fn_bShowsMap();
 }
 
 /* the finished picture into the driver's target, where the driver goes on, or into an image that is enlarged first (GLM_enlarge.c) */
-static void GLM_fn_vRecordOutputPass(const GLI_tdstVKHandOver *_p_stFrame)
+static void GLM_fn_vRecordOutputPass(const GLM_tdstHandOver *_p_stFrame)
 {
     GLM_tdstRendering stRendering;
     long bBloom = GLM_fn_bIsBloomWanted(_p_stFrame);
     long bEnlarge = GLM_fn_bIsEnlargeWanted(_p_stFrame);
 
-    GLM_fn_vUseImage(_p_stFrame->hCommands, GLM_fn_lGetPicture(), 0, 0, 0);
+    GLM_fn_vUseImage(GLM_fn_lGetPicture(), 0, 0, 0);
     if ( bEnlarge )
     {
-        GLM_fn_vUseImage(_p_stFrame->hCommands, GLM_C_lImageSmall, 1, 0, 0);
+        GLM_fn_vUseImage(GLM_C_lImageSmall, 1, 0, 0);
     }
     GLM_fn_vInitRendering(&stRendering, bEnlarge ? GLM_C_lImageSmall : GLM_C_lNoImage, _p_stFrame->stExtent);    /* the clear goes beyond the clip window */
-    stRendering.p_stDriver = bEnlarge ? NULL : _p_stFrame;
+    stRendering.bDriver = !bEnlarge;
     stRendering.lLoad = _p_stFrame->bClear || bEnlarge ? GLM_C_lLoadClear : GLM_C_lLoadKeep;
     memcpy(stRendering.a4_xClear, _p_stFrame->a4_xClearColor, sizeof(stRendering.a4_xClear));
     stRendering.p_stClip = &_p_stFrame->stClipWindow;
-    GLM_fn_vBeginRendering(_p_stFrame->hCommands, &stRendering);
+    GLM_fn_vBeginRendering(&stRendering);
     if ( GLM_fn_bIsLastWanted(_p_stFrame) && GLM_fn_lShowsMotion() != 0 )
     {
-        GLM_fn_vDrawOverThird(_p_stFrame->hCommands, GLM_C_lTargetShow, GLM_C_lImageScene, GLM_C_lImageMotion, GLM_C_lImageLast, _p_stFrame->stExtent,
+        GLM_fn_vDrawOverThird(GLM_C_lTargetShow, GLM_C_lImageScene, GLM_C_lImageMotion, GLM_C_lImageLast, _p_stFrame->stExtent,
                               (float)GLM_fn_lShowsMotion(), 0.0f);
     }
     else if ( !GLM_fn_bShowsMap() && (bBloom || GLM_fn_bTones()) )
     {
-        GLM_fn_vDrawOver(_p_stFrame->hCommands, GLM_C_lTargetTone, GLM_fn_lGetPicture(), bBloom ? GLM_C_lImageBloom : -1,
+        GLM_fn_vDrawOver(GLM_C_lTargetTone, GLM_fn_lGetPicture(), bBloom ? GLM_C_lImageBloom : -1,
                          _p_stFrame->stExtent, bBloom ? GLM_C_xBloom : 0.0f, GLM_fn_bTones() ? 1.0f : 0.0f);
     }
     else
     {
-        GLM_fn_vDrawImage(_p_stFrame->hCommands, GLM_C_lTargetDriver, GLM_fn_bShowsMap() ? GLM_C_lImageShadow : GLM_fn_lGetPicture());
+        GLM_fn_vDrawImage(GLM_C_lTargetDriver, GLM_fn_bShowsMap() ? GLM_C_lImageShadow : GLM_fn_lGetPicture());
     }
-    GLM_fn_vEndRendering(_p_stFrame->hCommands);
+    GLM_fn_vEndRendering();
 }
 
-static long GLM_fn_bIsShadowWanted(const GLI_tdstVKHandOver *_p_stFrame)
+static long GLM_fn_bIsShadowWanted(const GLM_tdstHandOver *_p_stFrame)
 {
     (void)_p_stFrame;
     return GLM_fn_bHasShadows() || GLM_fn_bShowsMap();
 }
 
-static void GLM_fn_vRecordMotionPass(const GLI_tdstVKHandOver *_p_stFrame)
+static void GLM_fn_vRecordMotionPass(const GLM_tdstHandOver *_p_stFrame)
 {
     GLM_fn_vRecordMotion(_p_stFrame, C_ulCornerOffset, GLM_gs_bRestless ? (uint32_t)(3 * GLM_gs_lNbBlended) : 0);
 }
 
-static void GLM_fn_vRecordBloomPass(const GLI_tdstVKHandOver *_p_stFrame)
+static void GLM_fn_vRecordBloomPass(const GLM_tdstHandOver *_p_stFrame)
 {
-    GLM_fn_vRecordBloom(_p_stFrame->hCommands);
+    (void)_p_stFrame;
+    GLM_fn_vRecordBloom();
 }
 
 #define C_ulBit(l)      (1u << (l))
@@ -1732,7 +1725,7 @@ static const GLM_tdstPass GLM_gs_a_stPass[] =
 };
 
 /* everything a frame like this needs, made once; nothing to do in the frames after it */
-long GLM_fn_bMakeScene(const GLI_tdstVKHandOver *_p_stFrame)
+long GLM_fn_bMakeScene(const GLM_tdstHandOver *_p_stFrame)
 {
     if ( GLM_gs_bFailed )
     {
@@ -1740,7 +1733,7 @@ long GLM_fn_bMakeScene(const GLI_tdstVKHandOver *_p_stFrame)
     }
     if ( !GLM_fn_bMakeData() || !GLM_fn_bOpenImages() || !GLM_fn_bMakeImages(_p_stFrame) || !GLM_fn_bMakePipelines(_p_stFrame)
          || !GLM_fn_bMakeShadows() || !GLM_fn_bMakeGlows() || !GLM_fn_bSetSceneMaps()
-         || !GLM_fn_bMakeMotion(_p_stFrame, C_eSceneColorFormat, C_eSceneDepthFormat)
+         || !GLM_fn_bMakeMotion(_p_stFrame, C_lSceneColorFormat, C_lSceneDepthFormat)
          || !GLM_fn_bMakeSteady(_p_stFrame) )
     {
         SDL_LogError(SDL_LOG_CATEGORY_RENDER, "GliModern: the scene's passes could not be made");
@@ -1748,12 +1741,12 @@ long GLM_fn_bMakeScene(const GLI_tdstVKHandOver *_p_stFrame)
         GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityModern, 0);     /* the original's draws from the next frame on */
         return 0;
     }
-    GLM_fn_vMakeGrass(C_eSceneColorFormat, C_eSceneDepthFormat, _p_stFrame->eSamples);
+    GLM_fn_vMakeGrass(C_lSceneColorFormat, C_lSceneDepthFormat, _p_stFrame->lSamples);
     GLM_fn_vPipelinesMade();
     return 1;
 }
 
-long GLM_fn_bDrawScene(const GLI_tdstVKHandOver *_p_stFrame, struct GLD_tdstViewportAttributes_ *_p_stVpt)
+long GLM_fn_bDrawScene(const GLM_tdstHandOver *_p_stFrame, struct GLD_tdstViewportAttributes_ *_p_stVpt)
 {
     const SCT_tdstScene *p_stScene = SCT_fn_p_stGetScene();
     GLM_tdstFrame *p_stData = &GLM_gs_a_stFrame[_p_stFrame->lFrame];
@@ -1769,8 +1762,8 @@ long GLM_fn_bDrawScene(const GLI_tdstVKHandOver *_p_stFrame, struct GLD_tdstView
     GLM_fn_vStartSteady(_p_stFrame, p_stScene, a2_xAside);
     GLM_fn_vStartMotion(_p_stFrame, p_stScene, stView.a4_xProjection, a2_xAside);
     stView.a4_xScreen[3] = GLM_fn_xSteadyDetail() + GLM_fn_xEnlargeDetail();
-    stView.a4_xProjection[2] += a2_xAside[0] * _p_stFrame->xScreenWidth / _p_stFrame->stViewport.width;
-    stView.a4_xProjection[3] += a2_xAside[1] * _p_stFrame->xScreenHeight / _p_stFrame->stViewport.height;
+    stView.a4_xProjection[2] += a2_xAside[0] * _p_stFrame->xScreenWidth / _p_stFrame->stViewport.xWidth;
+    stView.a4_xProjection[3] += a2_xAside[1] * _p_stFrame->xScreenHeight / _p_stFrame->stViewport.xHeight;
     memset(stView.a4_xUp, 0, sizeof(stView.a4_xUp));
     if ( p_stScene != NULL )
     {
@@ -1783,10 +1776,10 @@ long GLM_fn_bDrawScene(const GLI_tdstVKHandOver *_p_stFrame, struct GLD_tdstView
         stView.a4_xUp[1] = stTop.xY - stOrigin.xY;
         stView.a4_xUp[2] = stTop.xZ - stOrigin.xZ;
     }
-    stView.a4_xTarget[0] = _p_stFrame->stViewport.width / _p_stFrame->xScreenWidth;
-    stView.a4_xTarget[1] = _p_stFrame->stViewport.height / _p_stFrame->xScreenHeight;
-    stView.a4_xTarget[2] = _p_stFrame->stViewport.x;
-    stView.a4_xTarget[3] = _p_stFrame->stViewport.y;
+    stView.a4_xTarget[0] = _p_stFrame->stViewport.xWidth / _p_stFrame->xScreenWidth;
+    stView.a4_xTarget[1] = _p_stFrame->stViewport.xHeight / _p_stFrame->xScreenHeight;
+    stView.a4_xTarget[2] = _p_stFrame->stViewport.xLeft;
+    stView.a4_xTarget[3] = _p_stFrame->stViewport.xTop;
     memcpy(p_stData->p_ucMapped, &stView, sizeof(stView));
     GLM_gs_bReadsDepth = GLM_gs_bAboveWhite = GLM_gs_bRestless = GLM_gs_bMirror = 0;
     GLM_gs_lNbCalls = p_stScene != NULL ? GLM_fn_lCollect(p_stData, p_stScene, &stView, _p_stVpt) : 0;

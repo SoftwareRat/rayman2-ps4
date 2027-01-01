@@ -12,11 +12,11 @@
 #include <SDL3/SDL.h>
 #include <string.h>
 
-#define C_eBloomFormat  VK_FORMAT_B10G11R11_UFLOAT_PACK32
+#define C_lBloomFormat  GLM_C_lFormat3Floats
 #define C_xWider        0.8f        /* what a wider step gives against the one before */
 
 static long         GLM_gs_bBloomAsked = -1, GLM_gs_bToneAsked = -1;   /* -1: not read yet */
-static VkExtent2D   GLM_gs_a_stBloomExtent[GLM_C_lNbBlooms];
+static GLM_tdstExtent GLM_gs_a_stBloomExtent[GLM_C_lNbBlooms];
 static long         GLM_gs_lNbBlooms = 0;
 
 /* Port Options' setting; R2_BLOOM=0 in the environment: none */
@@ -48,73 +48,73 @@ long GLM_fn_bTones(void)
     return GLM_gs_bToneAsked;
 }
 
-long GLM_fn_bMakeBloom(VkExtent2D _stExtent)
+long GLM_fn_bMakeBloom(GLM_tdstExtent _stExtent)
 {
-    VkExtent2D stExtent;
+    GLM_tdstExtent stExtent;
     long i;
 
     if ( !GLM_fn_bBloomAsked() )
     {
         return 1;
     }
-    stExtent.width = (_stExtent.width + 3) / 4;
-    stExtent.height = (_stExtent.height + 3) / 4;
+    stExtent.ulWidth = (_stExtent.ulWidth + 3) / 4;
+    stExtent.ulHeight = (_stExtent.ulHeight + 3) / 4;
     /* down to about 8 lines: the widest blur is the same part of the picture at every size */
-    for ( i = 0 ; i < GLM_C_lNbBlooms && (i == 0 || stExtent.height >= 6) ; i++ )
+    for ( i = 0 ; i < GLM_C_lNbBlooms && (i == 0 || stExtent.ulHeight >= 6) ; i++ )
     {
-        if ( !GLM_fn_bMakeImage(GLM_C_lImageBloom + i, C_eBloomFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                                stExtent, VK_SAMPLE_COUNT_1_BIT) )
+        if ( !GLM_fn_bMakeImage(GLM_C_lImageBloom + i, C_lBloomFormat, GLM_C_ulUseColor | GLM_C_ulUseRead,
+                                stExtent, 1) )
         {
             return 0;
         }
         GLM_gs_a_stBloomExtent[i] = stExtent;
-        stExtent.width = (stExtent.width + 1) / 2;
-        stExtent.height = (stExtent.height + 1) / 2;
+        stExtent.ulWidth = (stExtent.ulWidth + 1) / 2;
+        stExtent.ulHeight = (stExtent.ulHeight + 1) / 2;
     }
     GLM_gs_lNbBlooms = i;
     for ( ; i < GLM_C_lNbBlooms ; i++ )
     {
         GLM_fn_vDropImageOf(GLM_C_lImageBloom + i);
     }
-    return GLM_fn_bMakeImagePipeline(GLM_C_lTargetBright, C_eBloomFormat, VK_FORMAT_UNDEFINED, VK_SAMPLE_COUNT_1_BIT)
-           && GLM_fn_bMakeImagePipeline(GLM_C_lTargetHalf, C_eBloomFormat, VK_FORMAT_UNDEFINED, VK_SAMPLE_COUNT_1_BIT)
-           && GLM_fn_bMakeImagePipeline(GLM_C_lTargetWider, C_eBloomFormat, VK_FORMAT_UNDEFINED, VK_SAMPLE_COUNT_1_BIT)
-           && GLM_fn_bMakeImagePipeline(GLM_C_lTargetWidest, C_eBloomFormat, VK_FORMAT_UNDEFINED, VK_SAMPLE_COUNT_1_BIT);
+    return GLM_fn_bMakeImagePipeline(GLM_C_lTargetBright, C_lBloomFormat, GLM_C_lFormatNone, 1)
+           && GLM_fn_bMakeImagePipeline(GLM_C_lTargetHalf, C_lBloomFormat, GLM_C_lFormatNone, 1)
+           && GLM_fn_bMakeImagePipeline(GLM_C_lTargetWider, C_lBloomFormat, GLM_C_lFormatNone, 1)
+           && GLM_fn_bMakeImagePipeline(GLM_C_lTargetWidest, C_lBloomFormat, GLM_C_lFormatNone, 1);
 }
 
 /* image _lFrom over the whole of the bloom's image _lInto */
-static void GLM_fn_vStep(VkCommandBuffer _hCommands, long _lTarget, long _lFrom, long _lInto, float _xShare)
+static void GLM_fn_vStep(long _lTarget, long _lFrom, long _lInto, float _xShare)
 {
     GLM_tdstRendering stRendering;
     long bKeep = _lTarget == GLM_C_lTargetWider;
 
-    GLM_fn_vUseImage(_hCommands, _lFrom, 0, 0, 0);
-    GLM_fn_vUseImage(_hCommands, GLM_C_lImageBloom + _lInto, 1, bKeep, 0);
+    GLM_fn_vUseImage(_lFrom, 0, 0, 0);
+    GLM_fn_vUseImage(GLM_C_lImageBloom + _lInto, 1, bKeep, 0);
     GLM_fn_vInitRendering(&stRendering, GLM_C_lImageBloom + _lInto, GLM_gs_a_stBloomExtent[_lInto]);
     stRendering.lLoad = bKeep ? GLM_C_lLoadKeep : GLM_C_lLoadNothing;
-    GLM_fn_vBeginRendering(_hCommands, &stRendering);
-    GLM_fn_vDrawOver(_hCommands, _lTarget, _lFrom, -1, GLM_gs_a_stBloomExtent[_lInto], _xShare, 0.0f);
-    GLM_fn_vEndRendering(_hCommands);
+    GLM_fn_vBeginRendering(&stRendering);
+    GLM_fn_vDrawOver(_lTarget, _lFrom, -1, GLM_gs_a_stBloomExtent[_lInto], _xShare, 0.0f);
+    GLM_fn_vEndRendering();
 }
 
-void GLM_fn_vRecordBloom(VkCommandBuffer _hCommands)
+void GLM_fn_vRecordBloom(void)
 {
     float xSum = 0.0f, xShare = 1.0f;
     long i;
 
-    GLM_fn_vStep(_hCommands, GLM_C_lTargetBright, GLM_fn_lGetPicture(), 0, 1.0f);
+    GLM_fn_vStep(GLM_C_lTargetBright, GLM_fn_lGetPicture(), 0, 1.0f);
     for ( i = 1 ; i < GLM_gs_lNbBlooms ; i++ )
     {
-        GLM_fn_vStep(_hCommands, GLM_C_lTargetHalf, GLM_C_lImageBloom + i - 1, i, 1.0f);
+        GLM_fn_vStep(GLM_C_lTargetHalf, GLM_C_lImageBloom + i - 1, i, 1.0f);
         xSum += xShare;
         xShare *= C_xWider;
     }
     for ( i = GLM_gs_lNbBlooms - 1 ; i > 1 ; i-- )
     {
-        GLM_fn_vStep(_hCommands, GLM_C_lTargetWider, GLM_C_lImageBloom + i, i - 1, C_xWider);
+        GLM_fn_vStep(GLM_C_lTargetWider, GLM_C_lImageBloom + i, i - 1, C_xWider);
     }
     /* the largest gets the others alone: its own pixels would be seen */
-    GLM_fn_vStep(_hCommands, GLM_C_lTargetWidest, GLM_C_lImageBloom + 1, 0, 1.0f / xSum);
+    GLM_fn_vStep(GLM_C_lTargetWidest, GLM_C_lImageBloom + 1, 0, 1.0f / xSum);
 }
 
 void GLM_fn_vCloseBloom(void)

@@ -6,7 +6,80 @@
   card, in its own words. GLM_devVK.c answers with Vulkan.
  ----------------------------------------------------------------------------------------
  */
-#include "GliVKvf/GliVKvf.h"
+#include <stddef.h>
+#include <stdint.h>
+
+#include "GLI/hwdrv_st.h"
+
+struct GLI_tdstTexture_;
+
+#define GLM_C_lNbFrames         2       /* in flight at once */
+
+/* ---- What its words mean ------------------------------------------------------------- */
+typedef struct GLM_tdstExtent_
+{
+    uint32_t    ulWidth, ulHeight;
+} GLM_tdstExtent;
+
+typedef struct GLM_tdstRect_
+{
+    int32_t     lLeft, lTop;
+    uint32_t    ulWidth, ulHeight;
+} GLM_tdstRect;
+
+typedef struct GLM_tdstViewport_
+{
+    float       xLeft, xTop, xWidth, xHeight;
+} GLM_tdstViewport;
+
+/* what an image has for each pixel */
+#define GLM_C_lFormatNone       0
+#define GLM_C_lFormat3Floats    1       /* 11, 11 and 10 bits, not below 0 */
+#define GLM_C_lFormat4Halves    2       /* 16-bit floats */
+#define GLM_C_lFormat4Bytes     3       /* 0 to 1 */
+#define GLM_C_lFormat10Bits     4       /* 0 to 1, 2 for the alpha */
+#define GLM_C_lFormatDepth16    5
+#define GLM_C_lFormatDepth32    6       /* a float */
+#define GLM_C_lNbFormats        7
+#define GLM_C_lFormatDriver     1000    /* from here on: the driver's target, a number for each it may have */
+
+/* what an image is used for */
+#define GLM_C_ulUseColor        1u      /* drawn into */
+#define GLM_C_ulUseDepth        2u
+#define GLM_C_ulUseRead         4u      /* by shaders */
+#define GLM_C_ulUseCopy         8u      /* copied into */
+
+typedef struct GLM_tdstOpaquePipeline_ *GLM_tdxHandleToPipeline;       /* NULL: none */
+
+/* ---- The driver's frame ---------------------------------------------------------------- */
+typedef struct GLM_tdstHandOver_
+{
+    GLM_tdstExtent      stExtent;       /* of the target, at the render scale */
+    long                lWorldScale;    /* % of it the world is to be drawn at, and enlarged (GLM_fn_vSetEnlarges) */
+    GLM_tdstRect        stClipWindow;   /* the world's part of it */
+    GLM_tdstViewport    stViewport;     /* the driver's (half a pixel, the render scale) */
+    float               xScreenWidth, xScreenHeight;    /* the pixels the engine projects to; both larger than the target by the same factor at a render scale */
+    long                lFrame;         /* the frame in flight, below GLM_C_lNbFrames */
+    long                lFirstSampler;  /* this frame's samplers (GLM_fn_vSetSceneSamplers) */
+    long                lColorFormat;
+    long                lSamples;       /* 1: no anti-aliasing */
+    long                bClear;         /* nothing drawn yet: the whole target is to be cleared to a4_xClearColor */
+    float               a4_xClearColor[4];
+} GLM_tdstHandOver;
+
+/* what is known of the frame before it opens (size, format, samples); 0: nothing yet */
+long GLM_fn_bGetTarget(GLM_tdstHandOver *_p_stFrame);
+/* _p_fn_bDraw draws the world into the frame's target inside the clip window (left, right, top, bottom in the screen's pixels).
+   It returns 0 when it left the target as it was. All of the layer's images, renderings, draws and times are for this frame */
+void GLM_fn_vHandOver(const float *_a4_xClipWindow, long (*_p_fn_bDraw)(const GLM_tdstHandOver *_p_stFrame));
+/* the engine's draws left out, until 0 or the next frame */
+void GLM_fn_vWithholdDraws(long _bWithhold);
+/* called before the device closes, idle */
+void GLM_fn_vSetClose(void (*_p_fn_vClose)(void));
+/* below 100 % the render scale is the modern renderer's: the driver's target keeps the window's size */
+void GLM_fn_vSetEnlarges(long _bEnlarges);
+/* how deep the textures' reliefs are, 0: off */
+float GLM_fn_xGetReliefScale(void);
 
 /* the shaders (shaders/), built in */
 #define GLM_C_lShaderSceneVertex        0
@@ -81,10 +154,10 @@ typedef struct GLM_tdstPipelineDesc_
     long        lNbAttributes;
     uint32_t    a2_ulStride[2];                     /* of the buffers read, 0: none */
     long        bPerInstance;
-    VkFormat    a2_eColorFormat[2];
+    long        a2_lColorFormat[2];
     long        lNbColors;
-    VkFormat    eDepthFormat;
-    VkSampleCountFlagBits eSamples;
+    long        lDepthFormat;
+    long        lSamples;
     long        lMix;
     uint32_t    ulChannels;                         /* those written */
     long        bCoverage;                          /* the alpha says how many samples */
@@ -95,12 +168,12 @@ typedef struct GLM_tdstPipelineDesc_
 /* no constants, buffers, mixing or depth, all channels, one sample: the rest is to be filled in. With GLM_C_lShaderImageVertex it is
    for GLM_fn_vDrawWhole, else it reads the scene's data */
 void GLM_fn_vInitPipeline(GLM_tdstPipelineDesc *_p_stDesc, long _lVertex, long _lFragment);
-/* VK_NULL_HANDLE: it could not be made */
-VkPipeline GLM_fn_hMakePipeline(const GLM_tdstPipelineDesc *_p_stDesc);
+/* NULL: it could not be made */
+GLM_tdxHandleToPipeline GLM_fn_hMakePipeline(const GLM_tdstPipelineDesc *_p_stDesc);
 /* none is made for some time: what making them kept is dropped */
 void GLM_fn_vPipelinesMade(void);
 /* none made: nothing happens */
-void GLM_fn_vDropPipeline(VkPipeline *_p_hPipeline);
+void GLM_fn_vDropPipeline(GLM_tdxHandleToPipeline *_p_hPipeline);
 
 /* until no frame in flight uses anything */
 void GLM_fn_vWaitForDevice(void);
@@ -109,15 +182,14 @@ void GLM_fn_vWaitForDevice(void);
 #define GLM_C_lNoImage          (-1)
 
 long GLM_fn_bOpenImages(void);
-long GLM_fn_bMakeImage(long _lImage, VkFormat _eFormat, VkImageUsageFlags _ulUsage, VkExtent2D _stExtent, VkSampleCountFlagBits _eSamples);
+long GLM_fn_bMakeImage(long _lImage, long _lFormat, uint32_t _ulUsage, GLM_tdstExtent _stExtent, long _lSamples);
 void GLM_fn_vDropImageOf(long _lImage);
 long GLM_fn_bHasImage(long _lImage);
-VkExtent2D GLM_fn_stGetExtent(long _lImage);
-VkImageView GLM_fn_hGetView(long _lImage);
+GLM_tdstExtent GLM_fn_stGetExtent(long _lImage);
 /* said before it is read, drawn into (what is in it is kept or not) or copied into, outside a rendering */
-void GLM_fn_vUseImage(VkCommandBuffer _hCommands, long _lImage, long _bWrite, long _bKeep, long _bCopy);
-/* the driver's target, _p_stWhole large, into an image as large as the frame */
-void GLM_fn_vCopyTarget(const GLI_tdstVKHandOver *_p_stFrame, long _lImage, const VkExtent2D *_p_stWhole);
+void GLM_fn_vUseImage(long _lImage, long _bWrite, long _bKeep, long _bCopy);
+/* the driver's target into an image, as large as that one is */
+void GLM_fn_vCopyTarget(long _lImage);
 /* the images, and all that was made for them, the drawing over a target and the times */
 void GLM_fn_vCloseImages(void);
 
@@ -129,7 +201,7 @@ void GLM_fn_vCloseImages(void);
 typedef struct GLM_tdstRendering_
 {
     long        a2_lColor[2];           /* images, GLM_C_lNoImage: none */
-    const GLI_tdstVKHandOver *p_stDriver;   /* not NULL: into this frame's target of the driver in their place */
+    long        bDriver;                /* into the driver's target in their place */
     long        lLoad;                  /* GLM_C_lLoad*, the colours */
     float       a4_xClear[4];
     long        lResolve;               /* the image the first one's samples are mixed into */
@@ -139,17 +211,17 @@ typedef struct GLM_tdstRendering_
     float       xClearDepth;
     long        bDropDepth;
     long        lDepthResolve;          /* the image that gets the depth's first sample */
-    VkExtent2D  stExtent;
-    const VkRect2D *p_stClip;           /* drawn inside it only, NULL: everywhere; the clear is not held by it */
+    GLM_tdstExtent stExtent;
+    const GLM_tdstRect *p_stClip;           /* drawn inside it only, NULL: everywhere; the clear is not held by it */
 } GLM_tdstRendering;
 
 /* one colour, nothing of it kept from before, no depth, drawn everywhere: the rest is to be filled in */
-void GLM_fn_vInitRendering(GLM_tdstRendering *_p_stRendering, long _lColor, VkExtent2D _stExtent);
-void GLM_fn_vBeginRendering(VkCommandBuffer _hCommands, const GLM_tdstRendering *_p_stRendering);
-void GLM_fn_vEndRendering(VkCommandBuffer _hCommands);
+void GLM_fn_vInitRendering(GLM_tdstRendering *_p_stRendering, long _lColor, GLM_tdstExtent _stExtent);
+void GLM_fn_vBeginRendering(const GLM_tdstRendering *_p_stRendering);
+void GLM_fn_vEndRendering(void);
 
 /* over a whole target of _stExtent, in a rendering: three images read, four constants for the fragment shader */
-void GLM_fn_vDrawWhole(VkCommandBuffer _hCommands, VkPipeline _hPipeline, const long *_a3_lImage, VkExtent2D _stExtent, const float *_a4_xConstants);
+void GLM_fn_vDrawWhole(GLM_tdxHandleToPipeline _hPipeline, const long *_a3_lImage, GLM_tdstExtent _stExtent, const float *_a4_xConstants);
 
 /* ---- The scene's data ---------------------------------------------------------------- */
 /* a buffer for each frame in flight, written by the CPU. All its draws read it from the start to ulColors, and the three parts of it here;
@@ -170,9 +242,9 @@ long GLM_fn_bMakeSceneData(const GLM_tdstSceneRoom *_p_stRoom);
 unsigned char *GLM_fn_p_ucGetSceneData(long _lFrame);
 /* the shadow map and the glows, once they are made */
 long GLM_fn_bSetSceneMaps(void);
-/* before the frame's first rendering; the samplers are the driver's, from _lFirst on */
+/* before the frame's first rendering; the samplers are the driver's, from _lFirst on. The texture's slot, -1: none; _p_bAlphaFormat: the engine chose a format with alpha */
 void GLM_fn_vSetSceneSamplers(long _lFrame, long _lFirst);
-void GLM_fn_vSetSceneTexture(long _lFrame, const GLI_tdstVKTexture *_p_stTexture);
+long GLM_fn_lSetSceneTexture(long _lFrame, const struct GLI_tdstTexture_ *_p_stTexture, long *_p_bAlphaFormat);
 /* _lMirror: GLM_C_lNoImage: nothing mirrors */
 void GLM_fn_vSetSceneDepth(long _lFrame, long _lDepth, long _lMirror);
 void GLM_fn_vCloseSceneData(void);
@@ -180,8 +252,8 @@ void GLM_fn_vCloseSceneData(void);
 /* ---- Buffers in the card's memory ---------------------------------------------------- */
 typedef struct GLM_tdstBuffer_
 {
-    VkBuffer        hBuffer;            /* none: VK_NULL_HANDLE */
-    VkDeviceMemory  hMemory;
+    void       *hBuffer;                /* NULL: none */
+    void       *hMemory;
 } GLM_tdstBuffer;
 
 /* vertices, and indices of 16 bits */
@@ -192,13 +264,27 @@ void *GLM_fn_p_vFillBuffer(const GLM_tdstBuffer *_p_stBuffer, size_t _ulOffset, 
 void GLM_fn_vSendBuffers(void);
 void GLM_fn_vDropBuffer(GLM_tdstBuffer *_p_stBuffer);
 
+/* ---- The driver's resident elements --------------------------------------------------- */
+typedef struct GLM_tdstElement_
+{
+    void       *hBuffer, *hEndBuffer;
+    uint64_t    ulVertexOffset, ulIndexOffset;
+    uint64_t    ulEndOffset;            /* in hEndBuffer: the vertices it morphs towards, else its own */
+    uint32_t    ulNbVertices, ulNbIndices;
+} GLM_tdstElement;
+
+/* 0: it is none */
+long GLM_fn_bGetElement(GLM_tdstElement *_p_stElement, GLI_tdxHandleToHwElement _hElement);
+/* it morphs towards this one; 0: it can not */
+long GLM_fn_bSetEnd(GLM_tdstElement *_p_stElement, GLI_tdxHandleToHwElement _hEnd);
+
 /* ---- Draws of the scene, into the rendering that was begun last ----------------------- */
 /* the first one after GLM_fn_vBeginRendering */
 void GLM_fn_vUseSceneData(long _lFrame);
 void GLM_fn_vSetViewport(float _xLeft, float _xTop, float _xWidth, float _xHeight);
 /* drawn inside it only, from here on */
-void GLM_fn_vSetClip(const VkRect2D *_p_stClip);
-void GLM_fn_vSetPipeline(VkPipeline _hPipeline);
+void GLM_fn_vSetClip(const GLM_tdstRect *_p_stClip);
+void GLM_fn_vSetPipeline(GLM_tdxHandleToPipeline _hPipeline);
 /* for pipelines with GLM_C_ulSetsCull and GLM_C_ulSetsDepth */
 void GLM_fn_vSetCull(long _lCull);      /* GLI_C_lHwCull* */
 void GLM_fn_vSetDepth(long _bTest, long _bWrite);
@@ -210,12 +296,12 @@ void GLM_fn_vSetBuffer(const GLM_tdstBuffer *_p_stBuffer, size_t _ulIndices);
 void GLM_fn_vDraw(uint32_t _ulFirst, uint32_t _ulNb);
 void GLM_fn_vDrawMany(uint32_t _ulNbVertices, uint32_t _ulFirst, uint32_t _ulNb);
 void GLM_fn_vDrawManyIndexed(uint32_t _ulNbIndices, uint32_t _ulFirst, uint32_t _ulNb);
-/* an element of the driver's; the second buffer has the vertices it morphs towards. _ulIndex: of its GLM_tdstDraw */
-void GLM_fn_vDrawElement(const GLI_tdstVKElement *_p_stElement, VkBuffer _hEndBuffer, VkDeviceSize _ulEndOffset, uint32_t _ulIndex);
+/* _ulIndex: of its GLM_tdstDraw */
+void GLM_fn_vDrawElement(const GLM_tdstElement *_p_stElement, uint32_t _ulIndex);
 
 /* ---- The passes' times --------------------------------------------------------------- */
 /* those of the frame these commands drew last are added, in ms; then all start again. 0: the device has none */
-long GLM_fn_bStartTimes(const GLI_tdstVKHandOver *_p_stFrame, double *_d_dTime, long _lNbPasses);
-void GLM_fn_vMarkTime(const GLI_tdstVKHandOver *_p_stFrame, long _lPass, long _bEnd);
+long GLM_fn_bStartTimes(double *_d_dTime, long _lNbPasses);
+void GLM_fn_vMarkTime(long _lPass, long _bEnd);
 
 #endif /* GLM_DEV_H */

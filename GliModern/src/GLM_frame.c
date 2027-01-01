@@ -41,9 +41,9 @@ static void GLM_fn_vClose(void)
     GLM_gs_bInWorld = 0;
 }
 
-static long GLM_fn_bDrawWorld(const GLI_tdstVKHandOver *p_stFrame)
+static long GLM_fn_bDrawWorld(const GLM_tdstHandOver *p_stFrame)
 {
-    GLI_tdstVKHandOver stSmall;
+    GLM_tdstHandOver stSmall;
 
     GLM_fn_vShrinkFrame(&stSmall, p_stFrame);
     return GLM_fn_bDrawScene(&stSmall, GLM_gs_p_stVpt);
@@ -51,12 +51,12 @@ static long GLM_fn_bDrawWorld(const GLI_tdstVKHandOver *p_stFrame)
 
 void GLM_fn_vLevelLoaded(void)
 {
-    GLI_tdstVKHandOver stFrame, stSmall;
+    GLM_tdstHandOver stFrame, stSmall;
 
     GLM_fn_vForgetGrass();
-    if ( GLM_fn_bIsOn() && GLI_VK_fn_bGetTarget(&stFrame) )
+    if ( GLM_fn_bIsOn() && GLM_fn_bGetTarget(&stFrame) )
     {
-        GLI_g_p_fn_vVKModernClose = GLM_fn_vClose;
+        GLM_fn_vSetClose(GLM_fn_vClose);
         GLM_fn_vShrinkFrame(&stSmall, &stFrame);
         GLM_fn_bMakeScene(&stSmall);
     }
@@ -72,9 +72,9 @@ void GLM_fn_vBeginWorld(void)
     {
         return;
     }
-    GLI_g_p_fn_vVKModernClose = GLM_fn_vClose;
+    GLM_fn_vSetClose(GLM_fn_vClose);
     GLM_gs_bInWorld = 1;
-    GLI_VK_fn_vWithholdDraws(1);
+    GLM_fn_vWithholdDraws(1);
 }
 
 /* what is behind all of the world and moves with nothing: the driver draws it, before the hand-over */
@@ -82,7 +82,7 @@ void GLM_fn_vSetDriverDraws(long bOn)
 {
     if ( GLM_gs_bInWorld )
     {
-        GLI_VK_fn_vWithholdDraws(!bOn);
+        GLM_fn_vWithholdDraws(!bOn);
     }
 }
 
@@ -95,7 +95,7 @@ void GLM_fn_vEndWorld(struct GLD_tdstViewportAttributes_ *_p_stVpt, long bShown)
         return;
     }
     GLM_gs_bInWorld = 0;
-    GLI_VK_fn_vWithholdDraws(0);
+    GLM_fn_vWithholdDraws(0);
     if ( bShown )
     {
         a4_xClipWindow[0] = (float)_p_stVpt->dwClipLeftInPix;
@@ -103,6 +103,6 @@ void GLM_fn_vEndWorld(struct GLD_tdstViewportAttributes_ *_p_stVpt, long bShown)
         a4_xClipWindow[2] = (float)_p_stVpt->dwClipTopInPix;
         a4_xClipWindow[3] = (float)_p_stVpt->dwClipBottomInPix;
         GLM_gs_p_stVpt = _p_stVpt;
-        GLI_VK_fn_vHandOver(a4_xClipWindow, GLM_fn_bDrawWorld);
+        GLM_fn_vHandOver(a4_xClipWindow, GLM_fn_bDrawWorld);
     }
 }

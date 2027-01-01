@@ -195,8 +195,8 @@ static long               GLM_gs_lNbClumps = 0;
 static long               GLM_gs_bStrewn = 0;          /* done for this level */
 static GLM_tdstBuffer     GLM_gs_stGrassBuffer;
 static size_t             GLM_gs_ulBladeIndices = 0;      /* where in it the blades' indices are, after the clumps */
-static VkPipeline         GLM_gs_hGrassPipeline = VK_NULL_HANDLE;
-static VkSampleCountFlagBits GLM_gs_eGrassSamples;
+static GLM_tdxHandleToPipeline GLM_gs_hGrassPipeline = NULL;
+static long GLM_gs_lGrassSamples;
 
 /* Port Options' setting: 0 none, 1 moderate, 2 lush; R2_GRASS=0, 1 or 2 in the environment goes first */
 static long GLM_fn_lGrass(void)
@@ -1513,7 +1513,7 @@ void GLM_fn_vCloseGrass(void)
     GLM_gs_lNbGrassDraws = 0;
 }
 
-static long GLM_fn_bMakeGrassPipeline(VkFormat _eColorFormat, VkFormat _eDepthFormat, VkSampleCountFlagBits _eSamples)
+static long GLM_fn_bMakeGrassPipeline(long _lColorFormat, long _lDepthFormat, long _lSamples)
 {
     static const GLM_tdstAttribute a5_stAttribute[5] = {
         { 0, 0, GLM_C_lType4Floats, 0 }, { 1, 0, GLM_C_lType4SignedBytes, offsetof(GLM_tdstClump, ulNormal) },
@@ -1521,23 +1521,23 @@ static long GLM_fn_bMakeGrassPipeline(VkFormat _eColorFormat, VkFormat _eDepthFo
         { 4, 0, GLM_C_lType4Bytes, offsetof(GLM_tdstClump, ulLight) } };
     GLM_tdstPipelineDesc stDesc;
 
-    if ( GLM_gs_hGrassPipeline != VK_NULL_HANDLE && GLM_gs_eGrassSamples == _eSamples )
+    if ( GLM_gs_hGrassPipeline != NULL && GLM_gs_lGrassSamples == _lSamples )
     {
         return 1;
     }
     GLM_fn_vDropPipeline(&GLM_gs_hGrassPipeline);
-    GLM_gs_eGrassSamples = _eSamples;
+    GLM_gs_lGrassSamples = _lSamples;
     GLM_fn_vInitPipeline(&stDesc, GLM_C_lShaderGrassVertex, GLM_C_lShaderGrassFragment);
     stDesc.d_stAttribute = a5_stAttribute;
     stDesc.lNbAttributes = 5;
     stDesc.a2_ulStride[0] = sizeof(GLM_tdstClump);
     stDesc.bPerInstance = 1;
-    stDesc.a2_eColorFormat[0] = _eColorFormat;
-    stDesc.eDepthFormat = _eDepthFormat;
-    stDesc.eSamples = _eSamples;
+    stDesc.a2_lColorFormat[0] = _lColorFormat;
+    stDesc.lDepthFormat = _lDepthFormat;
+    stDesc.lSamples = _lSamples;
     stDesc.bDepthTest = stDesc.bDepthWrite = 1;
     GLM_gs_hGrassPipeline = GLM_fn_hMakePipeline(&stDesc);
-    return GLM_gs_hGrassPipeline != VK_NULL_HANDLE;
+    return GLM_gs_hGrassPipeline != NULL;
 }
 
 /* a near blade's three triangles, for each blade of a clump: the corners they share are worked out once */
@@ -1587,7 +1587,7 @@ static long GLM_fn_bSendGrass(void)
 }
 
 /* the level's clumps and what draws them, made once: at its load, or in the frame that finds the setting switched on; without it the scene is drawn without grass */
-void GLM_fn_vMakeGrass(VkFormat _eColorFormat, VkFormat _eDepthFormat, VkSampleCountFlagBits _eSamples)
+void GLM_fn_vMakeGrass(long _lColorFormat, long _lDepthFormat, long _lSamples)
 {
     static long s_bFailed = 0;
 
@@ -1599,7 +1599,7 @@ void GLM_fn_vMakeGrass(VkFormat _eColorFormat, VkFormat _eDepthFormat, VkSampleC
     {
         GLM_fn_vStrew();
     }
-    if ( !GLM_fn_bMakeGrassPipeline(_eColorFormat, _eDepthFormat, _eSamples) )
+    if ( !GLM_fn_bMakeGrassPipeline(_lColorFormat, _lDepthFormat, _lSamples) )
     {
         s_bFailed = 1;
     }
@@ -1806,7 +1806,7 @@ long GLM_fn_bStartGrass(GLM_tdstGrassView *_p_stView, const SCT_tdstScene *_p_st
     const GLM_tdstShadow *p_stShadow = GLM_fn_p_stStrongestShadowOf(_p_stScene->hMainActor);
 
     GLM_gs_lNbGrassDraws = 0;
-    if ( GLM_fn_lGrass() == 0 || !GLM_fn_bHasBuffer(&GLM_gs_stGrassBuffer) || GLM_gs_hGrassPipeline == VK_NULL_HANDLE || !GLM_fn_bHasScenery(_p_stScene) )
+    if ( GLM_fn_lGrass() == 0 || !GLM_fn_bHasBuffer(&GLM_gs_stGrassBuffer) || GLM_gs_hGrassPipeline == NULL || !GLM_fn_bHasScenery(_p_stScene) )
     {
         return 0;
     }

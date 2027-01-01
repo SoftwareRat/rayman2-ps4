@@ -15,7 +15,7 @@
 #include <SDL3/SDL.h>
 #include <string.h>
 
-#define C_eSteadyFormat     VK_FORMAT_R16G16B16A16_SFLOAT   /* a tenth of a colour's step must not be lost */
+#define C_lSteadyFormat     GLM_C_lFormat4Halves    /* a tenth of a colour's step must not be lost */
 #define C_lNbPlaces         8       /* in a pixel, one after the other */
 #define C_xLastShare        0.9f
 #define C_xLastMoving       0.6f    /* where a pixel moves fast: each step between pixels blurs a little */
@@ -25,10 +25,10 @@ static long         GLM_gs_bSteady = 0;         /* this frame */
 static long         GLM_gs_bSteadyLast = 0;     /* there is a result before it */
 static long         GLM_gs_lSteady = 0;         /* which of the two is written */
 static unsigned long GLM_gs_ulPlace = 0;
-static VkExtent2D   GLM_gs_stSteadyExtent;
+static GLM_tdstExtent GLM_gs_stSteadyExtent;
 
 /* Port Options' setting; R2_TAA=0 or 1 in the environment goes first */
-long GLM_fn_bSteadyAsked(const GLI_tdstVKHandOver *_p_stFrame)
+long GLM_fn_bSteadyAsked(const GLM_tdstHandOver *_p_stFrame)
 {
     static long s_lAsked = -2;      /* -1: nothing in the environment */
 
@@ -38,11 +38,11 @@ long GLM_fn_bSteadyAsked(const GLI_tdstVKHandOver *_p_stFrame)
 
         s_lAsked = szValue == NULL ? -1 : szValue[0] != '0';
     }
-    return _p_stFrame->eSamples == VK_SAMPLE_COUNT_1_BIT && !GLM_fn_bShowsMap()
+    return _p_stFrame->lSamples == 1 && !GLM_fn_bShowsMap()
            && (s_lAsked >= 0 ? s_lAsked : GLD_PC_lGetQuality(GLD_PC_C_lQualitySteady) != 0);
 }
 
-long GLM_fn_bIsSteadyWanted(const GLI_tdstVKHandOver *_p_stFrame)
+long GLM_fn_bIsSteadyWanted(const GLM_tdstHandOver *_p_stFrame)
 {
     (void)_p_stFrame;
     return GLM_gs_bSteady;
@@ -54,11 +54,11 @@ long GLM_fn_lGetPicture(void)
     return GLM_gs_bSteady ? GLM_C_lImageSteady + GLM_gs_lSteady : GLM_C_lImageScene;
 }
 
-long GLM_fn_bMakeSteady(const GLI_tdstVKHandOver *_p_stFrame)
+long GLM_fn_bMakeSteady(const GLM_tdstHandOver *_p_stFrame)
 {
     long i;
 
-    if ( _p_stFrame->eSamples != VK_SAMPLE_COUNT_1_BIT )
+    if ( _p_stFrame->lSamples != 1 )
     {
         GLM_gs_bSteadyLast = 0;
         GLM_fn_vDropImageOf(GLM_C_lImageSteady);        /* the driver waited for its new target */
@@ -69,20 +69,20 @@ long GLM_fn_bMakeSteady(const GLI_tdstVKHandOver *_p_stFrame)
     {
         return 1;
     }
-    if ( GLM_gs_stSteadyExtent.width != _p_stFrame->stExtent.width || GLM_gs_stSteadyExtent.height != _p_stFrame->stExtent.height )
+    if ( GLM_gs_stSteadyExtent.ulWidth != _p_stFrame->stExtent.ulWidth || GLM_gs_stSteadyExtent.ulHeight != _p_stFrame->stExtent.ulHeight )
     {
         GLM_gs_bSteadyLast = 0;
         GLM_gs_stSteadyExtent = _p_stFrame->stExtent;
     }
     for ( i = 0 ; i < 2 ; i++ )
     {
-        if ( !GLM_fn_bMakeImage(GLM_C_lImageSteady + i, C_eSteadyFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                                _p_stFrame->stExtent, VK_SAMPLE_COUNT_1_BIT) )
+        if ( !GLM_fn_bMakeImage(GLM_C_lImageSteady + i, C_lSteadyFormat, GLM_C_ulUseColor | GLM_C_ulUseRead,
+                                _p_stFrame->stExtent, 1) )
         {
             return 0;
         }
     }
-    return GLM_fn_bMakeImagePipeline(GLM_C_lTargetSteady, C_eSteadyFormat, VK_FORMAT_UNDEFINED, VK_SAMPLE_COUNT_1_BIT);
+    return GLM_fn_bMakeImagePipeline(GLM_C_lTargetSteady, C_lSteadyFormat, GLM_C_lFormatNone, 1);
 }
 
 /* added to a texture's level of detail in this frame */
@@ -92,7 +92,7 @@ float GLM_fn_xSteadyDetail(void)
 }
 
 /* before the scene is gathered: how far this picture is moved aside, in the target's pixels */
-void GLM_fn_vStartSteady(const GLI_tdstVKHandOver *_p_stFrame, const SCT_tdstScene *_p_stScene, float *_a2_xAside)
+void GLM_fn_vStartSteady(const GLM_tdstHandOver *_p_stFrame, const SCT_tdstScene *_p_stScene, float *_a2_xAside)
 {
     /* Halton's rows for 2 and 3, less the middle */
     static const float a_a2_xPlace[C_lNbPlaces][2] = {
@@ -114,19 +114,18 @@ void GLM_fn_vStartSteady(const GLI_tdstVKHandOver *_p_stFrame, const SCT_tdstSce
     memcpy(_a2_xAside, a_a2_xPlace[GLM_gs_ulPlace++ % C_lNbPlaces], 2 * sizeof(float));
 }
 
-void GLM_fn_vRecordSteady(const GLI_tdstVKHandOver *_p_stFrame)
+void GLM_fn_vRecordSteady(const GLM_tdstHandOver *_p_stFrame)
 {
-    VkCommandBuffer hCommands = _p_stFrame->hCommands;
     long lLast = GLM_C_lImageSteady + 1 - GLM_gs_lSteady;
     GLM_tdstRendering stRendering;
 
-    GLM_fn_vUseImage(hCommands, lLast, 0, 0, 0);
-    GLM_fn_vUseImage(hCommands, GLM_fn_lGetPicture(), 1, 0, 0);
+    GLM_fn_vUseImage(lLast, 0, 0, 0);
+    GLM_fn_vUseImage(GLM_fn_lGetPicture(), 1, 0, 0);
     GLM_fn_vInitRendering(&stRendering, GLM_fn_lGetPicture(), _p_stFrame->stExtent);
-    GLM_fn_vBeginRendering(hCommands, &stRendering);
-    GLM_fn_vDrawOverThird(hCommands, GLM_C_lTargetSteady, GLM_C_lImageScene, GLM_C_lImageMotion, lLast, _p_stFrame->stExtent,
+    GLM_fn_vBeginRendering(&stRendering);
+    GLM_fn_vDrawOverThird(GLM_C_lTargetSteady, GLM_C_lImageScene, GLM_C_lImageMotion, lLast, _p_stFrame->stExtent,
                          GLM_gs_bSteadyLast ? C_xLastShare : 0.0f, (GLM_gs_ulPlace & 1) ? C_xLastMoving : -C_xLastMoving);
-    GLM_fn_vEndRendering(hCommands);
+    GLM_fn_vEndRendering();
     GLM_gs_bSteadyLast = 1;
 }
 

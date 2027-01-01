@@ -12,9 +12,9 @@
 #include <stdio.h>
 #include <string.h>
 
-static VkPipeline            GLM_gs_a_hImagePipeline[GLM_C_lNbTargets];
-static VkFormat              GLM_gs_a_eTargetFormat[GLM_C_lNbTargets];
-static VkSampleCountFlagBits GLM_gs_a_eTargetSamples[GLM_C_lNbTargets];
+static GLM_tdxHandleToPipeline GLM_gs_a_hImagePipeline[GLM_C_lNbTargets];
+static long GLM_gs_a_lTargetFormat[GLM_C_lNbTargets];
+static long GLM_gs_a_lTargetSamples[GLM_C_lNbTargets];
 
 /* how a target is drawn over */
 static const struct
@@ -48,31 +48,31 @@ static long                  GLM_gs_lNbTimed = 0;
 /* An image drawn over a whole target                                                      */
 /*----------------------------------------------------------------------------------------*/
 
-long GLM_fn_bMakeImagePipeline(long _lTarget, VkFormat _eFormat, VkFormat _eDepthFormat, VkSampleCountFlagBits _eSamples)
+long GLM_fn_bMakeImagePipeline(long _lTarget, long _lFormat, long _lDepthFormat, long _lSamples)
 {
     GLM_tdstPipelineDesc stDesc;
 
-    if ( GLM_gs_a_hImagePipeline[_lTarget] != VK_NULL_HANDLE && GLM_gs_a_eTargetFormat[_lTarget] == _eFormat
-         && GLM_gs_a_eTargetSamples[_lTarget] == _eSamples )
+    if ( GLM_gs_a_hImagePipeline[_lTarget] != NULL && GLM_gs_a_lTargetFormat[_lTarget] == _lFormat
+         && GLM_gs_a_lTargetSamples[_lTarget] == _lSamples )
     {
         return 1;
     }
     GLM_fn_vDropPipeline(&GLM_gs_a_hImagePipeline[_lTarget]);
-    GLM_gs_a_eTargetFormat[_lTarget] = _eFormat;
-    GLM_gs_a_eTargetSamples[_lTarget] = _eSamples;
+    GLM_gs_a_lTargetFormat[_lTarget] = _lFormat;
+    GLM_gs_a_lTargetSamples[_lTarget] = _lSamples;
     GLM_fn_vInitPipeline(&stDesc, GLM_C_lShaderImageVertex, GLM_gs_a_stOver[_lTarget].lFragment);
     stDesc.a6_ulConstant[0] = GLM_gs_a_stOver[_lTarget].ulStep;
     stDesc.lNbConstants = 1;
-    stDesc.a2_eColorFormat[0] = _eFormat;
-    stDesc.eDepthFormat = _eDepthFormat;
-    stDesc.eSamples = _eSamples;
+    stDesc.a2_lColorFormat[0] = _lFormat;
+    stDesc.lDepthFormat = _lDepthFormat;
+    stDesc.lSamples = _lSamples;
     stDesc.lMix = GLM_gs_a_stOver[_lTarget].lMix;
     GLM_gs_a_hImagePipeline[_lTarget] = GLM_fn_hMakePipeline(&stDesc);
-    return GLM_gs_a_hImagePipeline[_lTarget] != VK_NULL_HANDLE;
+    return GLM_gs_a_hImagePipeline[_lTarget] != NULL;
 }
 
 /* inside the scissor set, over a target of _stExtent; _lSecond, _lThird: more images to read, -1: none; the last two are the shader's */
-void GLM_fn_vDrawOverThird(VkCommandBuffer _hCommands, long _lTarget, long _lImage, long _lSecond, long _lThird, VkExtent2D _stExtent, float _xFirst, float _xSecond)
+void GLM_fn_vDrawOverThird(long _lTarget, long _lImage, long _lSecond, long _lThird, GLM_tdstExtent _stExtent, float _xFirst, float _xSecond)
 {
     long a3_lImage[3];
     float a4_xOver[4];
@@ -80,22 +80,22 @@ void GLM_fn_vDrawOverThird(VkCommandBuffer _hCommands, long _lTarget, long _lIma
     a3_lImage[0] = _lImage;
     a3_lImage[1] = _lSecond >= 0 ? _lSecond : _lImage;
     a3_lImage[2] = _lThird >= 0 ? _lThird : _lImage;
-    a4_xOver[0] = 1.0f / (float)_stExtent.width;
-    a4_xOver[1] = 1.0f / (float)_stExtent.height;
+    a4_xOver[0] = 1.0f / (float)_stExtent.ulWidth;
+    a4_xOver[1] = 1.0f / (float)_stExtent.ulHeight;
     a4_xOver[2] = _xFirst;
     a4_xOver[3] = _xSecond;
-    GLM_fn_vDrawWhole(_hCommands, GLM_gs_a_hImagePipeline[_lTarget], a3_lImage, _stExtent, a4_xOver);
+    GLM_fn_vDrawWhole(GLM_gs_a_hImagePipeline[_lTarget], a3_lImage, _stExtent, a4_xOver);
 }
 
-void GLM_fn_vDrawOver(VkCommandBuffer _hCommands, long _lTarget, long _lImage, long _lSecond, VkExtent2D _stExtent, float _xFirst, float _xSecond)
+void GLM_fn_vDrawOver(long _lTarget, long _lImage, long _lSecond, GLM_tdstExtent _stExtent, float _xFirst, float _xSecond)
 {
-    GLM_fn_vDrawOverThird(_hCommands, _lTarget, _lImage, _lSecond, -1, _stExtent, _xFirst, _xSecond);
+    GLM_fn_vDrawOverThird(_lTarget, _lImage, _lSecond, -1, _stExtent, _xFirst, _xSecond);
 }
 
 /* pixel by pixel, inside the scissor set */
-void GLM_fn_vDrawImage(VkCommandBuffer _hCommands, long _lTarget, long _lImage)
+void GLM_fn_vDrawImage(long _lTarget, long _lImage)
 {
-    GLM_fn_vDrawOver(_hCommands, _lTarget, _lImage, -1, GLM_fn_stGetExtent(_lImage), 0.0f, 0.0f);
+    GLM_fn_vDrawOver(_lTarget, _lImage, -1, GLM_fn_stGetExtent(_lImage), 0.0f, 0.0f);
 }
 
 /*----------------------------------------------------------------------------------------*/
@@ -114,11 +114,11 @@ static long GLM_fn_bTimes(void)
 }
 
 /* the times of the frame these commands drew last, done; then the queries for this one */
-static void GLM_fn_vStartTimes(const GLI_tdstVKHandOver *_p_stFrame, const GLM_tdstPass *_d_stPass, long _lNbPasses)
+static void GLM_fn_vStartTimes(const GLM_tdstPass *_d_stPass, long _lNbPasses)
 {
     long lPass;
 
-    if ( !GLM_fn_bStartTimes(_p_stFrame, GLM_gs_a_dTime, _lNbPasses) )
+    if ( !GLM_fn_bStartTimes(GLM_gs_a_dTime, _lNbPasses) )
     {
         GLM_gs_bTimes = 0;
         return;
@@ -136,13 +136,13 @@ static void GLM_fn_vStartTimes(const GLI_tdstVKHandOver *_p_stFrame, const GLM_t
     }
 }
 
-void GLM_fn_vRunPasses(const GLI_tdstVKHandOver *_p_stFrame, const GLM_tdstPass *_d_stPass, long _lNbPasses)
+void GLM_fn_vRunPasses(const GLM_tdstHandOver *_p_stFrame, const GLM_tdstPass *_d_stPass, long _lNbPasses)
 {
     long lPass, lImage;
 
     if ( GLM_fn_bTimes() )
     {
-        GLM_fn_vStartTimes(_p_stFrame, _d_stPass, _lNbPasses);
+        GLM_fn_vStartTimes(_d_stPass, _lNbPasses);
     }
     for ( lPass = 0 ; lPass < _lNbPasses ; lPass++ )
     {
@@ -154,21 +154,21 @@ void GLM_fn_vRunPasses(const GLI_tdstVKHandOver *_p_stFrame, const GLM_tdstPass 
         }
         if ( GLM_gs_bTimes )
         {
-            GLM_fn_vMarkTime(_p_stFrame, lPass, 0);
+            GLM_fn_vMarkTime(lPass, 0);
         }
         for ( lImage = 0 ; lImage < GLM_C_lNbImages ; lImage++ )
         {
             /* one that is not made has no part in this frame (the resolved picture without anti-aliasing, ..) */
             if ( ((p_stPass->ulReads | p_stPass->ulWrites) & (1u << lImage)) && GLM_fn_bHasImage(lImage) )
             {
-                GLM_fn_vUseImage(_p_stFrame->hCommands, lImage, (p_stPass->ulWrites & (1u << lImage)) != 0,
+                GLM_fn_vUseImage(lImage, (p_stPass->ulWrites & (1u << lImage)) != 0,
                                  (p_stPass->ulKeeps & (1u << lImage)) != 0, p_stPass->bCopy);
             }
         }
         p_stPass->p_fn_vRecord(_p_stFrame);
         if ( GLM_gs_bTimes )
         {
-            GLM_fn_vMarkTime(_p_stFrame, lPass, 1);
+            GLM_fn_vMarkTime(lPass, 1);
         }
     }
 }
