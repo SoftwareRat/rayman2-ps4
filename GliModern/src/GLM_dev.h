@@ -90,11 +90,11 @@ typedef struct GLM_tdstPipelineDesc_
     long        bCoverage;                          /* the alpha says how many samples */
     long        bDepthTest, bDepthWrite, lDepth;
     uint32_t    ulSets;                             /* GLM_C_ulSets* */
-    VkPipelineLayout hLayout;
 } GLM_tdstPipelineDesc;
 
-/* no constants, buffers, mixing or depth, all channels, one sample: the rest is to be filled in */
-void GLM_fn_vInitPipeline(GLM_tdstPipelineDesc *_p_stDesc, long _lVertex, long _lFragment, VkPipelineLayout _hLayout);
+/* no constants, buffers, mixing or depth, all channels, one sample: the rest is to be filled in. With GLM_C_lShaderImageVertex it is
+   for GLM_fn_vDrawWhole, else it reads the scene's data */
+void GLM_fn_vInitPipeline(GLM_tdstPipelineDesc *_p_stDesc, long _lVertex, long _lFragment);
 /* VK_NULL_HANDLE: it could not be made */
 VkPipeline GLM_fn_hMakePipeline(const GLM_tdstPipelineDesc *_p_stDesc);
 /* none is made for some time: what making them kept is dropped */
@@ -148,9 +148,70 @@ void GLM_fn_vInitRendering(GLM_tdstRendering *_p_stRendering, long _lColor, VkEx
 void GLM_fn_vBeginRendering(VkCommandBuffer _hCommands, const GLM_tdstRendering *_p_stRendering);
 void GLM_fn_vEndRendering(VkCommandBuffer _hCommands);
 
-/* over a whole target of _stExtent, in a rendering: three images read, four constants for the fragment shader; the pipeline is made with this layout */
-VkPipelineLayout GLM_fn_hGetImageLayout(void);
+/* over a whole target of _stExtent, in a rendering: three images read, four constants for the fragment shader */
 void GLM_fn_vDrawWhole(VkCommandBuffer _hCommands, VkPipeline _hPipeline, const long *_a3_lImage, VkExtent2D _stExtent, const float *_a4_xConstants);
+
+/* ---- The scene's data ---------------------------------------------------------------- */
+/* a buffer for each frame in flight, written by the CPU. All its draws read it from the start to ulColors, and the three parts of it here;
+   with it the textures, the shadow map, the glows, and the depth and the mirrored picture where something asks for them */
+#define GLM_C_ulAlign           256u    /* where a part of it may start, on any device */
+#define GLM_C_ulMaxConstants    112u    /* bytes: a draw's own (GLM_fn_vSetConstants) */
+
+typedef struct GLM_tdstSceneRoom_
+{
+    uint32_t    ulLights, ulLightBytes;
+    uint32_t    ulLists, ulListBytes;
+    uint32_t    ulColors, ulColorBytes;
+    uint32_t    ulBytes;                /* all of it */
+} GLM_tdstSceneRoom;
+
+/* once; 0: this device can not */
+long GLM_fn_bMakeSceneData(const GLM_tdstSceneRoom *_p_stRoom);
+unsigned char *GLM_fn_p_ucGetSceneData(long _lFrame);
+/* the shadow map and the glows, once they are made */
+long GLM_fn_bSetSceneMaps(void);
+/* before the frame's first rendering; the samplers are the driver's, from _lFirst on */
+void GLM_fn_vSetSceneSamplers(long _lFrame, long _lFirst);
+void GLM_fn_vSetSceneTexture(long _lFrame, const GLI_tdstVKTexture *_p_stTexture);
+/* _lMirror: GLM_C_lNoImage: nothing mirrors */
+void GLM_fn_vSetSceneDepth(long _lFrame, long _lDepth, long _lMirror);
+void GLM_fn_vCloseSceneData(void);
+
+/* ---- Buffers in the card's memory ---------------------------------------------------- */
+typedef struct GLM_tdstBuffer_
+{
+    VkBuffer        hBuffer;            /* none: VK_NULL_HANDLE */
+    VkDeviceMemory  hMemory;
+} GLM_tdstBuffer;
+
+/* vertices, and indices of 16 bits */
+long GLM_fn_bMakeBuffer(GLM_tdstBuffer *_p_stBuffer, size_t _ulBytes);
+long GLM_fn_bHasBuffer(const GLM_tdstBuffer *_p_stBuffer);
+/* where to write a part of it, sent by the next call or GLM_fn_vSendBuffers; NULL: it can not be */
+void *GLM_fn_p_vFillBuffer(const GLM_tdstBuffer *_p_stBuffer, size_t _ulOffset, size_t _ulBytes);
+void GLM_fn_vSendBuffers(void);
+void GLM_fn_vDropBuffer(GLM_tdstBuffer *_p_stBuffer);
+
+/* ---- Draws of the scene, into the rendering that was begun last ----------------------- */
+/* the first one after GLM_fn_vBeginRendering */
+void GLM_fn_vUseSceneData(long _lFrame);
+void GLM_fn_vSetViewport(float _xLeft, float _xTop, float _xWidth, float _xHeight);
+/* drawn inside it only, from here on */
+void GLM_fn_vSetClip(const VkRect2D *_p_stClip);
+void GLM_fn_vSetPipeline(VkPipeline _hPipeline);
+/* for pipelines with GLM_C_ulSetsCull and GLM_C_ulSetsDepth */
+void GLM_fn_vSetCull(long _lCull);      /* GLI_C_lHwCull* */
+void GLM_fn_vSetDepth(long _bTest, long _bWrite);
+/* at most GLM_C_ulMaxConstants, the same ones for both shaders */
+void GLM_fn_vSetConstants(const void *_p_vConstants, uint32_t _ulBytes);
+/* the vertices: the frame's scene data, or a buffer with its indices */
+void GLM_fn_vSetCorners(uint32_t _ulOffset);
+void GLM_fn_vSetBuffer(const GLM_tdstBuffer *_p_stBuffer, size_t _ulIndices);
+void GLM_fn_vDraw(uint32_t _ulFirst, uint32_t _ulNb);
+void GLM_fn_vDrawMany(uint32_t _ulNbVertices, uint32_t _ulFirst, uint32_t _ulNb);
+void GLM_fn_vDrawManyIndexed(uint32_t _ulNbIndices, uint32_t _ulFirst, uint32_t _ulNb);
+/* an element of the driver's; the second buffer has the vertices it morphs towards. _ulIndex: of its GLM_tdstDraw */
+void GLM_fn_vDrawElement(const GLI_tdstVKElement *_p_stElement, VkBuffer _hEndBuffer, VkDeviceSize _ulEndOffset, uint32_t _ulIndex);
 
 /* ---- The passes' times --------------------------------------------------------------- */
 /* those of the frame these commands drew last are added, in ms; then all start again. 0: the device has none */

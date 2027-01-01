@@ -86,14 +86,13 @@ typedef struct GLM_tdstShadow_
 
 long GLM_fn_bShowsMap(void);
 long GLM_fn_bHasShadows(void);
-VkSampler GLM_fn_hGetShadowSampler(void);
 uint32_t GLM_fn_ulShadowsOn(const struct SCT_tdstSceneObject_ *_p_stObject, const float *_a4_xSphere);
-long GLM_fn_bMakeShadows(VkDescriptorSetLayout _hSetLayout);
+long GLM_fn_bMakeShadows(void);
 void GLM_fn_vChooseShadows(const struct SCT_tdstScene_ *_p_stScene, const struct GLI_tdstHwMatrix_ *_p_stCamera,
                            const float _a4_a3_xPlane[4][3], const float *_a4_xProjection, const float *_a4_xScreen);
 uint32_t GLM_fn_ulShadowsOf(const struct SCT_tdstSceneObject_ *_p_stObject);
 void GLM_fn_vAddShadowDraw(uint32_t _ulShadows, const GLI_tdstVKElement *_p_stElement, VkBuffer _hEndBuffer, VkDeviceSize _ulEndOffset, uint32_t _ulIndex, long _bCutOut);
-void GLM_fn_vRecordShadows(VkCommandBuffer _hCommands, VkDescriptorSet _hSet);
+void GLM_fn_vRecordShadows(const GLI_tdstVKHandOver *_p_stFrame);
 long GLM_fn_lGetNbShadows(void);
 const VkRect2D *GLM_fn_p_stGetShadowPart(long _lShadow);
 const GLM_tdstShadow *GLM_fn_p_stGetShadow(long _lShadow);
@@ -114,14 +113,14 @@ typedef struct GLM_tdstGrassView_
 } GLM_tdstGrassView;
 
 void GLM_fn_vForgetGrass(void);
-void GLM_fn_vMakeGrass(VkPipelineLayout _hLayout, VkFormat _eColorFormat, VkFormat _eDepthFormat, VkSampleCountFlagBits _eSamples);
+void GLM_fn_vMakeGrass(VkFormat _eColorFormat, VkFormat _eDepthFormat, VkSampleCountFlagBits _eSamples);
 const float *GLM_fn_p_xGetGrassThing(long _lThing, uint32_t _ulFirst);
 long GLM_fn_bStartGrass(GLM_tdstGrassView *_p_stView, const struct SCT_tdstScene_ *_p_stScene);
 void GLM_fn_vChooseGrass(const void *_hSector, const float *_a12_xCamera, const float _a4_a3_xPlane[4][3], uint32_t _ulDraw);
 /* the chosen cells one after the other, and what lights each: moving lights in the objects' lists, the first << 16 | how many, and GLM_fn_ulGlowsOn */
 const float *GLM_fn_p_xGetGrassSphere(long _lDraw);
 void GLM_fn_vLightGrass(long _lDraw, uint32_t _ulLights, uint32_t _ulGlows);
-void GLM_fn_vRecordGrass(VkCommandBuffer _hCommands, VkPipelineLayout _hLayout);
+void GLM_fn_vRecordGrass(void);
 void GLM_fn_vCloseGrass(void);
 
 /* ---- What glows (GLM_glow.c) ------------------------------------------------------- */
@@ -150,10 +149,9 @@ void GLM_fn_vFindGlows(const struct SCT_tdstScene_ *_p_stScene, const struct GLI
 void GLM_fn_vWriteGlows(GLM_tdstGlows *_p_stOut);
 /* those that reach the sphere, in camera space (radius 0: not known): a bit for each */
 uint32_t GLM_fn_ulGlowsOn(const float *_a4_xSphere);
-long GLM_fn_bMakeGlows(VkPipelineLayout _hLayout);
-VkSampler GLM_fn_hGetGlowSampler(void);
+long GLM_fn_bMakeGlows(void);
 long GLM_fn_bIsGlowWanted(const GLI_tdstVKHandOver *_p_stFrame);
-void GLM_fn_vRecordGlows(VkCommandBuffer _hCommands, VkPipelineLayout _hLayout, VkDescriptorSet _hSet);
+void GLM_fn_vRecordGlows(const GLI_tdstVKHandOver *_p_stFrame);
 void GLM_fn_vCloseGlows(void);
 
 /* ---- The light the scenery throws back on actors (GLM_bounce.c) --------------------- */
@@ -178,11 +176,12 @@ long GLM_fn_lShowsMotion(void);
 long GLM_fn_bHasMotion(const GLI_tdstVKHandOver *_p_stFrame);
 long GLM_fn_bIsMotionWanted(const GLI_tdstVKHandOver *_p_stFrame);
 long GLM_fn_bIsLastWanted(const GLI_tdstVKHandOver *_p_stFrame);
-long GLM_fn_bMakeMotion(const GLI_tdstVKHandOver *_p_stFrame, VkPipelineLayout _hLayout, VkFormat _eColorFormat, VkFormat _eDepthFormat);
+long GLM_fn_bMakeMotion(const GLI_tdstVKHandOver *_p_stFrame, VkFormat _eColorFormat, VkFormat _eDepthFormat);
 void GLM_fn_vStartMotion(const GLI_tdstVKHandOver *_p_stFrame, const struct SCT_tdstScene_ *_p_stScene, const float *_a4_xProjection, const float *_a2_xAside);
 void GLM_fn_vAddMoved(const struct SCT_tdstSceneObject_ *_p_stObject, const struct SCT_tdstSceneElement_ *_p_stElement, long _bRestless, const float *_a12_xCamera,
-                      const GLI_tdstVKElement *_p_stPlace, VkBuffer _hEndBuffer, VkDeviceSize _ulEndOffset, uint32_t _ulIndex, VkCullModeFlags _ulCull);
-void GLM_fn_vRecordMotion(const GLI_tdstVKHandOver *_p_stFrame, VkPipelineLayout _hLayout, VkDescriptorSet _hSet, VkBuffer _hCorners, VkDeviceSize _ulCorners, uint32_t _ulNbCorners);
+                      const GLI_tdstVKElement *_p_stPlace, VkBuffer _hEndBuffer, VkDeviceSize _ulEndOffset, uint32_t _ulIndex, long _lCull);
+/* the corners of the triangles with a scrolled texture: where in the scene's data, how many */
+void GLM_fn_vRecordMotion(const GLI_tdstVKHandOver *_p_stFrame, uint32_t _ulCorners, uint32_t _ulNbCorners);
 void GLM_fn_vRecordLast(const GLI_tdstVKHandOver *_p_stFrame);
 void GLM_fn_vCloseMotion(void);
 

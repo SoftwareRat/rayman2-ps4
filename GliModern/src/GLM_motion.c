@@ -40,7 +40,7 @@ typedef struct GLM_tdstMoved_
     VkBuffer          hEndBuffer;
     VkDeviceSize      ulEndOffset;
     uint32_t          ulIndex;
-    VkCullModeFlags   ulCull;
+    long              lCull;            /* GLI_C_lHwCull* */
 } GLM_tdstMoved;
 
 static VkPipeline       GLM_gs_a3_hMotionPipeline[3];       /* what stands still, what moved, see-through with a scrolled texture */
@@ -88,7 +88,7 @@ long GLM_fn_bIsLastWanted(const GLI_tdstVKHandOver *_p_stFrame)
 /*----------------------------------------------------------------------------------------*/
 
 /* the whole picture as the camera moved, then what moved by itself, then the triangles with a scrolled texture, which only mark it */
-static long GLM_fn_bMakeMotionPipelines(VkPipelineLayout _hLayout, VkFormat _eDepthFormat)
+static long GLM_fn_bMakeMotionPipelines(VkFormat _eDepthFormat)
 {
     static const GLM_tdstAttribute a2_stAttribute[2] = { { 0, 0, GLM_C_lType3Floats, 0 }, { 4, 1, GLM_C_lType3Floats, 0 } };
     /* GLM_scene.c's GLM_tdstCorner */
@@ -104,7 +104,7 @@ static long GLM_fn_bMakeMotionPipelines(VkPipelineLayout _hLayout, VkFormat _eDe
         {
             continue;
         }
-        GLM_fn_vInitPipeline(&stDesc, GLM_C_lShaderStillVertex + 2 * i, GLM_C_lShaderStillFragment + 2 * i, _hLayout);
+        GLM_fn_vInitPipeline(&stDesc, GLM_C_lShaderStillVertex + 2 * i, GLM_C_lShaderStillFragment + 2 * i);
         stDesc.a2_eColorFormat[0] = C_eMotionFormat;
         stDesc.eDepthFormat = _eDepthFormat;
         stDesc.ulChannels = a3_ulWritten[i];
@@ -127,7 +127,7 @@ static long GLM_fn_bMakeMotionPipelines(VkPipelineLayout _hLayout, VkFormat _eDe
     return 1;
 }
 
-long GLM_fn_bMakeMotion(const GLI_tdstVKHandOver *_p_stFrame, VkPipelineLayout _hLayout, VkFormat _eColorFormat, VkFormat _eDepthFormat)
+long GLM_fn_bMakeMotion(const GLI_tdstVKHandOver *_p_stFrame, VkFormat _eColorFormat, VkFormat _eDepthFormat)
 {
     if ( _p_stFrame->eSamples != VK_SAMPLE_COUNT_1_BIT )
     {
@@ -144,7 +144,7 @@ long GLM_fn_bMakeMotion(const GLI_tdstVKHandOver *_p_stFrame, VkPipelineLayout _
                || (GLM_fn_bMakeImage(GLM_C_lImageLast, _eColorFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                                      _p_stFrame->stExtent, VK_SAMPLE_COUNT_1_BIT)
                    && GLM_fn_bMakeImagePipeline(GLM_C_lTargetShow, _p_stFrame->eColorFormat, VK_FORMAT_UNDEFINED, VK_SAMPLE_COUNT_1_BIT)))
-           && GLM_fn_bMakeMotionPipelines(_hLayout, _eDepthFormat);
+           && GLM_fn_bMakeMotionPipelines(_eDepthFormat);
 }
 
 void GLM_fn_vCloseMotion(void)
@@ -223,7 +223,7 @@ static float GLM_fn_xLastRatio(const SCT_tdstSceneElement *_p_stElement)
 
 /* an opaque element the frame draws, with _a12_xCamera; nothing where only the camera moved. _bRestless: its texture is scrolled */
 void GLM_fn_vAddMoved(const SCT_tdstSceneObject *_p_stObject, const SCT_tdstSceneElement *_p_stElement, long _bRestless, const float *_a12_xCamera,
-                      const GLI_tdstVKElement *_p_stPlace, VkBuffer _hEndBuffer, VkDeviceSize _ulEndOffset, uint32_t _ulIndex, VkCullModeFlags _ulCull)
+                      const GLI_tdstVKElement *_p_stPlace, VkBuffer _hEndBuffer, VkDeviceSize _ulEndOffset, uint32_t _ulIndex, long _lCull)
 {
     GLM_tdstMoved *p_stMoved = &GLM_gs_a_stMoved[GLM_gs_lNbMoved];
     float xLastRatio = GLM_fn_xLastRatio(_p_stElement);
@@ -250,14 +250,12 @@ void GLM_fn_vAddMoved(const SCT_tdstSceneObject *_p_stObject, const SCT_tdstScen
     p_stMoved->hEndBuffer = _hEndBuffer;
     p_stMoved->ulEndOffset = _ulEndOffset;
     p_stMoved->ulIndex = _ulIndex;
-    p_stMoved->ulCull = _ulCull;
+    p_stMoved->lCull = _lCull;
     GLM_gs_lNbMoved++;
 }
 
-void GLM_fn_vRecordMotion(const GLI_tdstVKHandOver *_p_stFrame, VkPipelineLayout _hLayout, VkDescriptorSet _hSet, VkBuffer _hCorners, VkDeviceSize _ulCorners, uint32_t _ulNbCorners)
+void GLM_fn_vRecordMotion(const GLI_tdstVKHandOver *_p_stFrame, uint32_t _ulCorners, uint32_t _ulNbCorners)
 {
-    VkCommandBuffer hCommands = _p_stFrame->hCommands;
-    const VkShaderStageFlags ulStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     GLM_tdstRendering stRendering;
     GLM_tdstMotion stMotion;
     long i;
@@ -267,9 +265,9 @@ void GLM_fn_vRecordMotion(const GLI_tdstVKHandOver *_p_stFrame, VkPipelineLayout
     stRendering.lDepth = GLM_C_lImageDepth;
     stRendering.bDepthRead = 1;                 /* by the shader too */
     stRendering.p_stClip = &_p_stFrame->stClipWindow;
-    GLM_fn_vBeginRendering(hCommands, &stRendering);
-    M_VK(CmdSetViewport)(hCommands, 0, 1, &_p_stFrame->stViewport);
-    M_VK(CmdBindDescriptorSets)(hCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, _hLayout, 0, 1, &_hSet, 0, NULL);
+    GLM_fn_vBeginRendering(_p_stFrame->hCommands, &stRendering);
+    GLM_fn_vUseSceneData(_p_stFrame->lFrame);
+    GLM_fn_vSetViewport(_p_stFrame->stViewport.x, _p_stFrame->stViewport.y, _p_stFrame->stViewport.width, _p_stFrame->stViewport.height);
     memset(&stMotion, 0, sizeof(stMotion));
     memcpy(stMotion.a12_xLast, GLM_gs_a12_xToLast, sizeof(stMotion.a12_xLast));
     memcpy(stMotion.a4_xLastProjection, GLM_gs_a4_xLastProjection, sizeof(stMotion.a4_xLastProjection));
@@ -278,40 +276,32 @@ void GLM_fn_vRecordMotion(const GLI_tdstVKHandOver *_p_stFrame, VkPipelineLayout
     stMotion.a4_xViewport[1] = _p_stFrame->stViewport.y;
     stMotion.a4_xViewport[2] = _p_stFrame->stViewport.width;
     stMotion.a4_xViewport[3] = _p_stFrame->stViewport.height;
-    M_VK(CmdBindPipeline)(hCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, GLM_gs_a3_hMotionPipeline[0]);
-    M_VK(CmdSetCullMode)(hCommands, VK_CULL_MODE_NONE);
-    M_VK(CmdPushConstants)(hCommands, _hLayout, ulStages, 0, sizeof(stMotion), &stMotion);
-    M_VK(CmdDraw)(hCommands, 3, 1, 0, 0);
+    GLM_fn_vSetPipeline(GLM_gs_a3_hMotionPipeline[0]);
+    GLM_fn_vSetCull(GLI_C_lHwCullNone);
+    GLM_fn_vSetConstants(&stMotion, sizeof(stMotion));
+    GLM_fn_vDraw(0, 3);
     if ( GLM_gs_lNbMoved != 0 )
     {
-        M_VK(CmdBindPipeline)(hCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, GLM_gs_a3_hMotionPipeline[1]);
+        GLM_fn_vSetPipeline(GLM_gs_a3_hMotionPipeline[1]);
     }
     for ( i = 0 ; i < GLM_gs_lNbMoved ; i++ )
     {
         const GLM_tdstMoved *p_stMoved = &GLM_gs_a_stMoved[i];
-        VkBuffer a2_hBuffer[2];
-        VkDeviceSize a2_ulOffset[2];
 
         memcpy(stMotion.a12_xLast, p_stMoved->a12_xLast, sizeof(stMotion.a12_xLast));
         stMotion.xLastRatio = p_stMoved->xLastRatio;
-        a2_hBuffer[0] = p_stMoved->stElement.hBuffer;
-        a2_hBuffer[1] = p_stMoved->hEndBuffer;
-        a2_ulOffset[0] = p_stMoved->stElement.ulVertexOffset;
-        a2_ulOffset[1] = p_stMoved->ulEndOffset;
-        M_VK(CmdPushConstants)(hCommands, _hLayout, ulStages, 0, sizeof(stMotion), &stMotion);
-        M_VK(CmdSetCullMode)(hCommands, p_stMoved->ulCull);
-        M_VK(CmdBindVertexBuffers)(hCommands, 0, 2, a2_hBuffer, a2_ulOffset);
-        M_VK(CmdBindIndexBuffer)(hCommands, p_stMoved->stElement.hBuffer, p_stMoved->stElement.ulIndexOffset, VK_INDEX_TYPE_UINT16);
-        M_VK(CmdDrawIndexed)(hCommands, p_stMoved->stElement.ulNbIndices, 1, 0, 0, p_stMoved->ulIndex);
+        GLM_fn_vSetConstants(&stMotion, sizeof(stMotion));
+        GLM_fn_vSetCull(p_stMoved->lCull);
+        GLM_fn_vDrawElement(&p_stMoved->stElement, p_stMoved->hEndBuffer, p_stMoved->ulEndOffset, p_stMoved->ulIndex);
     }
     if ( _ulNbCorners != 0 )
     {
-        M_VK(CmdBindPipeline)(hCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, GLM_gs_a3_hMotionPipeline[2]);
-        M_VK(CmdSetCullMode)(hCommands, VK_CULL_MODE_NONE);
-        M_VK(CmdBindVertexBuffers)(hCommands, 0, 1, &_hCorners, &_ulCorners);
-        M_VK(CmdDraw)(hCommands, _ulNbCorners, 1, 0, 0);
+        GLM_fn_vSetPipeline(GLM_gs_a3_hMotionPipeline[2]);
+        GLM_fn_vSetCull(GLI_C_lHwCullNone);
+        GLM_fn_vSetCorners(_ulCorners);
+        GLM_fn_vDraw(0, _ulNbCorners);
     }
-    GLM_fn_vEndRendering(hCommands);
+    GLM_fn_vEndRendering(_p_stFrame->hCommands);
 }
 
 /* the finished scene is the next picture's last one */

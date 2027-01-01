@@ -18,7 +18,6 @@
 #include <math.h>
 #include <string.h>
 
-
 #define C_xCell         5.0f        /* of the grid */
 #define C_lMaxCorners   1024
 #define C_lNbKeys       4096        /* a power of two */
@@ -82,7 +81,6 @@ static long                 GLM_gs_lNbGlows = 0;
 #define C_lFromSetting  3
 static long                 GLM_gs_lGlow = -1;      /* -1: not asked yet, C_lFromSetting: not in the environment */
 static VkPipeline           GLM_gs_hGlowPipeline = VK_NULL_HANDLE;
-static VkSampler            GLM_gs_hGlowSampler = VK_NULL_HANDLE;
 
 /* Port Options' setting; R2_GLOW in the environment, for tests: 0: none, 2: the sprites only */
 static long GLM_fn_lGlow(void)
@@ -679,11 +677,11 @@ uint32_t GLM_fn_ulGlowsOn(const float *_a4_xSphere)
 /*----------------------------------------------------------------------------------------*/
 /* Their pass                                                                              */
 /*----------------------------------------------------------------------------------------*/
-static long GLM_fn_bMakeGlowPipeline(VkPipelineLayout _hLayout)
+static long GLM_fn_bMakeGlowPipeline(void)
 {
     GLM_tdstPipelineDesc stDesc;
 
-    GLM_fn_vInitPipeline(&stDesc, GLM_C_lShaderGlowVertex, GLM_C_lShaderGlowFragment, _hLayout);
+    GLM_fn_vInitPipeline(&stDesc, GLM_C_lShaderGlowVertex, GLM_C_lShaderGlowFragment);
     stDesc.lNbColors = 2;
     stDesc.a2_eColorFormat[0] = C_eGlowFormat;
     stDesc.a2_eColorFormat[1] = C_eGlowWayFormat;
@@ -691,28 +689,18 @@ static long GLM_fn_bMakeGlowPipeline(VkPipelineLayout _hLayout)
     return GLM_gs_hGlowPipeline != VK_NULL_HANDLE;
 }
 
-/* the grid's two images, their sampler and the pass's pipeline */
-long GLM_fn_bMakeGlows(VkPipelineLayout _hLayout)
+/* the grid's two images and the pass's pipeline */
+long GLM_fn_bMakeGlows(void)
 {
     static const VkExtent2D stExtent = { C_ulGlowWidth, C_ulGlowHeight };
-    VkSamplerCreateInfo stSampler;
 
     if ( GLM_gs_hGlowPipeline != VK_NULL_HANDLE )
     {
         return 1;
     }
-    memset(&stSampler, 0, sizeof(stSampler));
-    stSampler.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-    stSampler.magFilter = stSampler.minFilter = VK_FILTER_LINEAR;
-    stSampler.addressModeU = stSampler.addressModeV = stSampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     return GLM_fn_bMakeImage(GLM_C_lImageGlow, C_eGlowFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, stExtent, VK_SAMPLE_COUNT_1_BIT)
            && GLM_fn_bMakeImage(GLM_C_lImageGlowWay, C_eGlowWayFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, stExtent, VK_SAMPLE_COUNT_1_BIT)
-           && M_VK(CreateSampler)(GLI_g_hVKDevice, &stSampler, NULL, &GLM_gs_hGlowSampler) == VK_SUCCESS && GLM_fn_bMakeGlowPipeline(_hLayout);
-}
-
-VkSampler GLM_fn_hGetGlowSampler(void)
-{
-    return GLM_gs_hGlowSampler;
+           && GLM_fn_bMakeGlowPipeline();
 }
 
 long GLM_fn_bIsGlowWanted(const GLI_tdstVKHandOver *_p_stFrame)
@@ -721,26 +709,23 @@ long GLM_fn_bIsGlowWanted(const GLI_tdstVKHandOver *_p_stFrame)
     return GLM_gs_lNbGlows != 0;        /* else no draw reads them */
 }
 
-void GLM_fn_vRecordGlows(VkCommandBuffer _hCommands, VkPipelineLayout _hLayout, VkDescriptorSet _hSet)
+void GLM_fn_vRecordGlows(const GLI_tdstVKHandOver *_p_stFrame)
 {
-    static const VkViewport stViewport = { 0.0f, 0.0f, (float)C_ulGlowWidth, (float)C_ulGlowHeight, 0.0f, 1.0f };
     static const VkExtent2D stExtent = { C_ulGlowWidth, C_ulGlowHeight };
     GLM_tdstRendering stRendering;
 
     GLM_fn_vInitRendering(&stRendering, GLM_C_lImageGlow, stExtent);
     stRendering.a2_lColor[1] = GLM_C_lImageGlowWay;
-    GLM_fn_vBeginRendering(_hCommands, &stRendering);
-    M_VK(CmdSetViewport)(_hCommands, 0, 1, &stViewport);
-    M_VK(CmdBindPipeline)(_hCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, GLM_gs_hGlowPipeline);
-    M_VK(CmdBindDescriptorSets)(_hCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, _hLayout, 0, 1, &_hSet, 0, NULL);
-    M_VK(CmdDraw)(_hCommands, 3, 1, 0, 0);
-    GLM_fn_vEndRendering(_hCommands);
+    GLM_fn_vBeginRendering(_p_stFrame->hCommands, &stRendering);
+    GLM_fn_vUseSceneData(_p_stFrame->lFrame);
+    GLM_fn_vSetViewport(0.0f, 0.0f, (float)C_ulGlowWidth, (float)C_ulGlowHeight);
+    GLM_fn_vSetPipeline(GLM_gs_hGlowPipeline);
+    GLM_fn_vDraw(0, 3);
+    GLM_fn_vEndRendering(_p_stFrame->hCommands);
 }
 
 /* the images go with the passes */
 void GLM_fn_vCloseGlows(void)
 {
     GLM_fn_vDropPipeline(&GLM_gs_hGlowPipeline);
-    M_VK(DestroySampler)(GLI_g_hVKDevice, GLM_gs_hGlowSampler, NULL);
-    GLM_gs_hGlowSampler = VK_NULL_HANDLE;
 }

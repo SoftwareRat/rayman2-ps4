@@ -66,10 +66,8 @@ typedef struct GLM_tdstShadowDraw_
     long              bCutOut;
 } GLM_tdstShadowDraw;
 
-static VkPipelineLayout   GLM_gs_hShadowLayout = VK_NULL_HANDLE;
 static VkPipeline         GLM_gs_a2_hShadowPipeline[2];     /* 1: of textures with holes */
 static GLM_tdstCaster     GLM_gs_a_stCaster[C_lMaxCasters];
-static VkSampler          GLM_gs_hShadowSampler = VK_NULL_HANDLE;
 static GLM_tdstShadow     GLM_gs_a_stShadow[C_lMaxShadows];
 static VkRect2D           GLM_gs_a_stShadowPart[C_lMaxShadows];     /* of the screen, in its pixels */
 static const void        *GLM_gs_a_hShadowOwner[C_lMaxShadows];
@@ -139,12 +137,6 @@ const GLM_tdstShadow *GLM_fn_p_stStrongestShadowOf(const void *_hOwner)
         }
     }
     return p_stBest;
-}
-
-
-VkSampler GLM_fn_hGetShadowSampler(void)
-{
-    return GLM_gs_hShadowSampler;
 }
 
 /*----------------------------------------------------------------------------------------*/
@@ -646,15 +638,11 @@ void GLM_fn_vAddShadowDraw(uint32_t _ulShadows, const GLI_tdstVKElement *_p_stEl
 /*----------------------------------------------------------------------------------------*/
 /* The pass                                                                                */
 /*----------------------------------------------------------------------------------------*/
-long GLM_fn_bMakeShadows(VkDescriptorSetLayout _hSetLayout)
+long GLM_fn_bMakeShadows(void)
 {
     static const GLM_tdstAttribute a3_stAttribute[3] = { { 0, 0, GLM_C_lType3Floats, 0 }, { 2, 0, GLM_C_lType2Floats, 24 }, { 4, 1, GLM_C_lType3Floats, 0 } };
     static const VkExtent2D stExtent = { C_lTileSize * C_lNbTileColumns, C_lTileSize * (C_lMaxShadows / C_lNbTileColumns) };
-    static const VkPushConstantRange stPush = { VK_SHADER_STAGE_VERTEX_BIT, 0, 16 * sizeof(float) };
-    VkPipelineLayoutCreateInfo stLayout;
     GLM_tdstPipelineDesc stDesc;
-    VkSamplerCreateInfo stSampler;
-    VkFormatProperties stFormat;
     long i;
 
     if ( GLM_gs_a2_hShadowPipeline[1] != VK_NULL_HANDLE )
@@ -666,31 +654,9 @@ long GLM_fn_bMakeShadows(VkDescriptorSetLayout _hSetLayout)
     {
         return 0;
     }
-    M_VK(GetPhysicalDeviceFormatProperties)(GLI_g_hVKPhysicalDevice, C_eShadowFormat, &stFormat);
-    memset(&stSampler, 0, sizeof(stSampler));
-    stSampler.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-    stSampler.magFilter = stSampler.minFilter = (stFormat.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT) != 0
-                                                ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
-    stSampler.addressModeU = stSampler.addressModeV = stSampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    stSampler.compareEnable = VK_TRUE;
-    stSampler.compareOp = VK_COMPARE_OP_LESS_OR_EQUAL;      /* lit: nothing of the actor is nearer to the light */
-    if ( M_VK(CreateSampler)(GLI_g_hVKDevice, &stSampler, NULL, &GLM_gs_hShadowSampler) != VK_SUCCESS )
-    {
-        return 0;
-    }
-    memset(&stLayout, 0, sizeof(stLayout));
-    stLayout.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    stLayout.setLayoutCount = 1;
-    stLayout.pSetLayouts = &_hSetLayout;
-    stLayout.pushConstantRangeCount = 1;
-    stLayout.pPushConstantRanges = &stPush;
-    if ( M_VK(CreatePipelineLayout)(GLI_g_hVKDevice, &stLayout, NULL, &GLM_gs_hShadowLayout) != VK_SUCCESS )
-    {
-        return 0;
-    }
     for ( i = 0 ; i < 2 ; i++ )
     {
-        GLM_fn_vInitPipeline(&stDesc, GLM_C_lShaderShadowVertex, i == 0 ? GLM_C_lNoShader : GLM_C_lShaderShadowFragment, GLM_gs_hShadowLayout);
+        GLM_fn_vInitPipeline(&stDesc, GLM_C_lShaderShadowVertex, i == 0 ? GLM_C_lNoShader : GLM_C_lShaderShadowFragment);
         stDesc.d_stAttribute = a3_stAttribute;
         stDesc.lNbAttributes = 3;
         stDesc.a2_ulStride[0] = stDesc.a2_ulStride[1] = GLM_C_ulElementSize;
@@ -707,7 +673,7 @@ long GLM_fn_bMakeShadows(VkDescriptorSetLayout _hSetLayout)
     return 1;
 }
 
-void GLM_fn_vRecordShadows(VkCommandBuffer _hCommands, VkDescriptorSet _hSet)
+void GLM_fn_vRecordShadows(const GLI_tdstVKHandOver *_p_stFrame)
 {
     static const VkExtent2D stExtent = { C_lTileSize * C_lNbTileColumns, C_lTileSize * (C_lMaxShadows / C_lNbTileColumns) };
     GLM_tdstRendering stRendering;
@@ -716,30 +682,21 @@ void GLM_fn_vRecordShadows(VkCommandBuffer _hCommands, VkDescriptorSet _hSet)
     GLM_fn_vInitRendering(&stRendering, GLM_C_lNoImage, stExtent);
     stRendering.lDepth = GLM_C_lImageShadow;
     stRendering.xClearDepth = 1.0f;
-    GLM_fn_vBeginRendering(_hCommands, &stRendering);
-    M_VK(CmdBindDescriptorSets)(_hCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, GLM_gs_hShadowLayout, 0, 1, &_hSet, 0, NULL);
+    GLM_fn_vBeginRendering(_p_stFrame->hCommands, &stRendering);
+    GLM_fn_vUseSceneData(_p_stFrame->lFrame);
     for ( lShadow = 0 ; lShadow < GLM_gs_lNbShadows ; lShadow++ )
     {
-        VkViewport stViewport;
         VkRect2D stTile;
 
         stTile.offset.x = (int32_t)(lShadow % C_lNbTileColumns * C_lTileSize);
         stTile.offset.y = (int32_t)(lShadow / C_lNbTileColumns * C_lTileSize);
         stTile.extent.width = stTile.extent.height = C_lTileSize;
-        memset(&stViewport, 0, sizeof(stViewport));
-        stViewport.x = (float)stTile.offset.x;
-        stViewport.y = (float)stTile.offset.y;
-        stViewport.width = stViewport.height = (float)C_lTileSize;
-        stViewport.maxDepth = 1.0f;
-        M_VK(CmdSetViewport)(_hCommands, 0, 1, &stViewport);
-        M_VK(CmdSetScissor)(_hCommands, 0, 1, &stTile);
-        M_VK(CmdPushConstants)(_hCommands, GLM_gs_hShadowLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(GLM_gs_a_stShadow[0].a16_xTile),
-                               GLM_gs_a_stShadow[lShadow].a16_xTile);
+        GLM_fn_vSetViewport((float)stTile.offset.x, (float)stTile.offset.y, (float)C_lTileSize, (float)C_lTileSize);
+        GLM_fn_vSetClip(&stTile);
+        GLM_fn_vSetConstants(GLM_gs_a_stShadow[lShadow].a16_xTile, sizeof(GLM_gs_a_stShadow[0].a16_xTile));
         for ( lDraw = 0 ; lDraw < GLM_gs_lNbShadowDraws ; lDraw++ )
         {
             const GLM_tdstShadowDraw *p_stDraw = &GLM_gs_a_stShadowDraw[lDraw];
-            VkBuffer a2_hBuffer[2];
-            VkDeviceSize a2_ulOffset[2];
 
             if ( !(p_stDraw->ulShadows & (1u << lShadow)) )
             {
@@ -748,26 +705,16 @@ void GLM_fn_vRecordShadows(VkCommandBuffer _hCommands, VkDescriptorSet _hSet)
             if ( lPipeline != p_stDraw->bCutOut )
             {
                 lPipeline = p_stDraw->bCutOut;
-                M_VK(CmdBindPipeline)(_hCommands, VK_PIPELINE_BIND_POINT_GRAPHICS, GLM_gs_a2_hShadowPipeline[lPipeline]);
+                GLM_fn_vSetPipeline(GLM_gs_a2_hShadowPipeline[lPipeline]);
             }
-            a2_hBuffer[0] = p_stDraw->stElement.hBuffer;
-            a2_hBuffer[1] = p_stDraw->hEndBuffer;
-            a2_ulOffset[0] = p_stDraw->stElement.ulVertexOffset;
-            a2_ulOffset[1] = p_stDraw->ulEndOffset;
-            M_VK(CmdBindVertexBuffers)(_hCommands, 0, 2, a2_hBuffer, a2_ulOffset);
-            M_VK(CmdBindIndexBuffer)(_hCommands, p_stDraw->stElement.hBuffer, p_stDraw->stElement.ulIndexOffset, VK_INDEX_TYPE_UINT16);
-            M_VK(CmdDrawIndexed)(_hCommands, p_stDraw->stElement.ulNbIndices, 1, 0, 0, p_stDraw->ulIndex);
+            GLM_fn_vDrawElement(&p_stDraw->stElement, p_stDraw->hEndBuffer, p_stDraw->ulEndOffset, p_stDraw->ulIndex);
         }
     }
-    GLM_fn_vEndRendering(_hCommands);
+    GLM_fn_vEndRendering(_p_stFrame->hCommands);
 }
 
 void GLM_fn_vCloseShadows(void)
 {
     GLM_fn_vDropPipeline(&GLM_gs_a2_hShadowPipeline[0]);
     GLM_fn_vDropPipeline(&GLM_gs_a2_hShadowPipeline[1]);
-    M_VK(DestroyPipelineLayout)(GLI_g_hVKDevice, GLM_gs_hShadowLayout, NULL);
-    M_VK(DestroySampler)(GLI_g_hVKDevice, GLM_gs_hShadowSampler, NULL);
-    GLM_gs_hShadowLayout = VK_NULL_HANDLE;
-    GLM_gs_hShadowSampler = VK_NULL_HANDLE;
 }

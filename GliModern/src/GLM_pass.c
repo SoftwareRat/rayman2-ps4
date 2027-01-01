@@ -60,7 +60,7 @@ long GLM_fn_bMakeImagePipeline(long _lTarget, VkFormat _eFormat, VkFormat _eDept
     GLM_fn_vDropPipeline(&GLM_gs_a_hImagePipeline[_lTarget]);
     GLM_gs_a_eTargetFormat[_lTarget] = _eFormat;
     GLM_gs_a_eTargetSamples[_lTarget] = _eSamples;
-    GLM_fn_vInitPipeline(&stDesc, GLM_C_lShaderImageVertex, GLM_gs_a_stOver[_lTarget].lFragment, GLM_fn_hGetImageLayout());
+    GLM_fn_vInitPipeline(&stDesc, GLM_C_lShaderImageVertex, GLM_gs_a_stOver[_lTarget].lFragment);
     stDesc.a6_ulConstant[0] = GLM_gs_a_stOver[_lTarget].ulStep;
     stDesc.lNbConstants = 1;
     stDesc.a2_eColorFormat[0] = _eFormat;
