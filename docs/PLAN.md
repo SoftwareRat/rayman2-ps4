@@ -125,8 +125,8 @@ A path traced renderer comes after it.
 `SCT/SctScene.c`. The renderer is a module of its own, `GliModern/`, linked into 64-bit builds with Vulkan
 or Metal (`RAYMAN2_MODERN`). It is no third driver: it uses the driver's device, uploads, elements and textures, because
 the driver draws the HUD and the menus on top in the same frame. What it asks of the card goes through one header,
-`GLM_dev.h`: `GLM_devVK.c` answers with Vulkan, `GLM_devMTL.m` with Metal (in work: not yet with anti-aliasing, and below
-100 % render scale without the picture behind the world).
+`GLM_dev.h`: `GLM_devVK.c` answers with Vulkan, `GLM_devMTL.m` with Metal (in work: below 100 % render
+scale without the picture behind the world yet).
 
 **The scene feed.** Before the sectors are sent, a list of every object the draw could send, seen or not: the
 superobject as its stable id, the level of detail, the matrix it is drawn with (between two steps with High FPS) and

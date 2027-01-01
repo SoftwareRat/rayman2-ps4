@@ -525,11 +525,6 @@ long GLM_fn_bMakeImage(long _lImage, long _lFormat, uint32_t _ulUsage, GLM_tdstE
         return 1;
     }
     GLM_fn_vDropImageOf(_lImage);
-    if ( _lImage == GLM_C_lImageDepthOne )
-    {
-        SDL_Log("GliModern: Metal: no depth with samples can be read yet");
-        return 0;
-    }
     @autoreleasepool
     {
         MTLTextureDescriptor *p_stInfo = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:GLM_fn_eFormat(_lFormat)
@@ -651,6 +646,12 @@ void GLM_fn_vBeginRendering(const GLM_tdstRendering *_p_stRendering)
         p_stInfo.depthAttachment.loadAction = _p_stRendering->bDepthRead ? MTLLoadActionLoad : MTLLoadActionClear;
         p_stInfo.depthAttachment.clearDepth = _p_stRendering->xClearDepth;
         p_stInfo.depthAttachment.storeAction = _p_stRendering->bDropDepth ? MTLStoreActionDontCare : MTLStoreActionStore;
+        if ( _p_stRendering->lDepthResolve != GLM_C_lNoImage )
+        {
+            p_stInfo.depthAttachment.resolveTexture = GLM_gs_a_stImage[_p_stRendering->lDepthResolve].hTexture;
+            p_stInfo.depthAttachment.depthResolveFilter = MTLMultisampleDepthResolveFilterSample0;
+            p_stInfo.depthAttachment.storeAction = _p_stRendering->bDropDepth ? MTLStoreActionMultisampleResolve : MTLStoreActionStoreAndMultisampleResolve;
+        }
     }
     memset(&GLM_gs_stPass, 0, sizeof(GLM_gs_stPass));
     GLM_gs_stPass.stExtent = _p_stRendering->stExtent;
