@@ -1499,7 +1499,16 @@ static void fn_vDrawBitmapQuad(long lLeft, long lTop, long lRight, long lBottom)
     GLI_tdstTLVertex a_stQuad[6];
     float xL = (float)lLeft - 0.5f, xT = (float)lTop - 0.5f;
     float xR = (float)lRight + 0.5f, xB = (float)lBottom + 0.5f;
+    float xU = 1.0f, xV = 1.0f;
     long i;
+
+#if defined(PS4)
+    if ( GLI_g_bPS4ES2Mode && gs_lPS4BitmapPotW > 0 && gs_lPS4BitmapPotH > 0 )
+    {
+        xU = (float)gs_lPS4BitmapSrcW / (float)gs_lPS4BitmapPotW;
+        xV = (float)gs_lPS4BitmapSrcH / (float)gs_lPS4BitmapPotH;
+    }
+#endif
 
     fn_vSelectProgram(&gs_stTLProgram);
     memset(a_stQuad, 0, sizeof(a_stQuad));
@@ -1510,11 +1519,11 @@ static void fn_vDrawBitmapQuad(long lLeft, long lTop, long lRight, long lBottom)
         a_stQuad[i].specular = 0xff000000u;
     }
     a_stQuad[0].sx = xL; a_stQuad[0].sy = xT; a_stQuad[0].tu = 0.0f; a_stQuad[0].tv = 0.0f;
-    a_stQuad[1].sx = xR; a_stQuad[1].sy = xT; a_stQuad[1].tu = 1.0f; a_stQuad[1].tv = 0.0f;
-    a_stQuad[2].sx = xR; a_stQuad[2].sy = xB; a_stQuad[2].tu = 1.0f; a_stQuad[2].tv = 1.0f;
+    a_stQuad[1].sx = xR; a_stQuad[1].sy = xT; a_stQuad[1].tu = xU;   a_stQuad[1].tv = 0.0f;
+    a_stQuad[2].sx = xR; a_stQuad[2].sy = xB; a_stQuad[2].tu = xU;   a_stQuad[2].tv = xV;
     a_stQuad[3] = a_stQuad[0];
     a_stQuad[4] = a_stQuad[2];
-    a_stQuad[5].sx = xL; a_stQuad[5].sy = xB; a_stQuad[5].tu = 0.0f; a_stQuad[5].tv = 1.0f;
+    a_stQuad[5].sx = xL; a_stQuad[5].sy = xB; a_stQuad[5].tu = 0.0f; a_stQuad[5].tv = xV;
 
     M_GL(Disable)(GL_DEPTH_TEST);
     M_GL(Disable)(GL_BLEND);
