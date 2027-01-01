@@ -170,5 +170,7 @@ void __cdecl GLI_MTL_fn_vSetRenderState(DWORD ulState, DWORD ulValue);
 void __cdecl GLI_MTL_fn_vSetTextureStageState(DWORD ulStage, DWORD ulType, DWORD ulValue);
 void __cdecl GLI_MTL_fn_vSetTexture(DWORD ulStage, void *p_vTexture);
 void __cdecl GLI_MTL_fn_vDrawPrimitive(DWORD ulType, DWORD ulVertexType, void *p_vVertices, DWORD ulCount, DWORD ulFlags);
+/* p_fn_vDraw's one draw (GLI_DrawBlackPolygons) kept until the frame's render pass starts */
+void __cdecl GLI_MTL_fn_vKeepBars(void (*p_fn_vDraw)(void));
 
 #endif /* GLIMTLVF_H */

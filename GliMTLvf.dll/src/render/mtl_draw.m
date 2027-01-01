@@ -39,6 +39,7 @@
 #include "GliMTLvf/GliMTLvf.h"
 #include "GliDX6vf/GLI_DX6Constants.h"
 #include "GliDX6vf/GLI_HwShared.h"
+#include "GliDX6vf/GliDX6vf_State.h"
 #include "GLI/Specif/GLI_Drivers.h"
 
 #include "PRF.h"
@@ -148,6 +149,17 @@ static id<MTLRenderCommandEncoder>  gs_hEncoder = nil;         /* nil: outside a
 static long          gs_lClearWaiting = 0;
 static MTLClearColor gs_stClearColor;
 static long          gs_bSamplesWaiting = 0;    /* the modern renderer drew samples that no render pass has resolved yet */
+
+/* the bars around the world, asked for at the scene's start: drawn, with the states of that moment, when the
+   render pass starts, which then may be after the modern renderer's (the Vulkan driver's gs_stBars) */
+static long     gs_bKeepingBars = 0;
+static struct
+{
+    DWORD               ulCount;            /* 0: none kept */
+    GLI_tdstTLVertex    a_stVertex[GLI_BLACK_POLYGON_MAX_VERTICES];
+    DWORD               a_ulRenderState[C_lNbRenderStates], a_ulStageState[C_lNbStageStates];
+    GLI_tdstMTLTexture  *p_stTexture;
+} gs_stBars;
 
 /* what the encoder has bound (bValid 0: nothing known). None of these is kept alive by it: they
    are compared only, within one encoder, which keeps them */
@@ -643,6 +655,8 @@ static MTLScissorRect fn_stWholeTarget(void)
     return stScissor;
 }
 
+static void fn_vDrawKeptBars(void);
+
 /* a render pass on the target: with the clears that wait, over what is there otherwise */
 static void fn_vOpenRendering(void)
 {
@@ -679,6 +693,7 @@ static void fn_vOpenRendering(void)
     {
         [gs_hEncoder setViewport:fn_stTargetViewport()];
     }
+    fn_vDrawKeptBars();
 }
 
 /*
@@ -705,6 +720,7 @@ void __cdecl GLI_MTL_fn_vClearBuffers(long bZBuffer, long bColor, unsigned long 
             gs_stClearColor = MTLClearColorMake((double)(ulColor & 0xff) / 255.0, (double)((ulColor >> 8) & 0xff) / 255.0,
                                                 (double)((ulColor >> 16) & 0xff) / 255.0, 1.0);
             gs_lClearWaiting |= C_lClearColor;
+            gs_stBars.ulCount = 0;
         }
         if ( bZBuffer )
         {
@@ -766,9 +782,9 @@ void __cdecl GLI_MTL_fn_vPresentFrame(long bSynchro, long bLowLatency)
         {
             return;
         }
-        if ( (gs_lClearWaiting & C_lClearColor) || gs_bSamplesWaiting )
+        if ( (gs_lClearWaiting & C_lClearColor) || gs_bSamplesWaiting || gs_stBars.ulCount != 0 )
         {
-            fn_vOpenRendering();        /* nothing drawn: the clear alone (of the depth: not seen any more), or the samples to be resolved */
+            fn_vOpenRendering();        /* nothing drawn: the clear alone (of the depth: not seen any more), the bars, or the samples to be resolved */
         }
         fn_vEndRendering(1);
 
@@ -1188,6 +1204,15 @@ void __cdecl GLI_MTL_fn_vDrawPrimitive(DWORD ulType, DWORD ulVertexType, void *p
     {
         return;
     }
+    if ( gs_bKeepingBars && gs_hEncoder == nil && ulType == GLI_D3DPT_TRIANGLELIST && ulCount <= GLI_BLACK_POLYGON_MAX_VERTICES )
+    {
+        memcpy(gs_stBars.a_stVertex, p_vVertices, ulBytes);
+        memcpy(gs_stBars.a_ulRenderState, gs_a_ulRenderState, sizeof(gs_a_ulRenderState));
+        memcpy(gs_stBars.a_ulStageState, gs_a_ulStageState, sizeof(gs_a_ulStageState));
+        gs_stBars.p_stTexture = gs_p_stTexture;
+        gs_stBars.ulCount = ulCount;
+        return;
+    }
     p_ucData = GLI_MTL_fn_p_ucAllocFrameBytes(ulBytes, &hBuffer, &ulOffset);
     if ( p_ucData == NULL )
     {
@@ -1215,6 +1240,41 @@ void __cdecl GLI_MTL_fn_vDrawPrimitive(DWORD ulType, DWORD ulVertexType, void *p
     gs_stDraw.ulCount = ulCount;
     gs_stDraw.ulEnd = ulOffset + ulBytes;
     gs_bStatesChanged = 0;
+}
+
+void __cdecl GLI_MTL_fn_vKeepBars(void (*p_fn_vDraw)(void))
+{
+    gs_bKeepingBars = 1;
+    p_fn_vDraw();
+    gs_bKeepingBars = 0;
+}
+
+static void fn_vDrawKeptBars(void)
+{
+    DWORD a_ulRenderState[C_lNbRenderStates], a_ulStageState[C_lNbStageStates];
+    GLI_tdstMTLTexture *p_stTexture = gs_p_stTexture;
+    DWORD ulCount = gs_stBars.ulCount;
+    long bWithheld = GLI_g_bMTLWithheld;
+
+    if ( ulCount == 0 )
+    {
+        return;
+    }
+    gs_stBars.ulCount = 0;
+    memcpy(a_ulRenderState, gs_a_ulRenderState, sizeof(a_ulRenderState));
+    memcpy(a_ulStageState, gs_a_ulStageState, sizeof(a_ulStageState));
+    memcpy(gs_a_ulRenderState, gs_stBars.a_ulRenderState, sizeof(a_ulRenderState));
+    memcpy(gs_a_ulStageState, gs_stBars.a_ulStageState, sizeof(a_ulStageState));
+    gs_p_stTexture = gs_stBars.p_stTexture;
+    GLI_g_bMTLWithheld = 0;
+    gs_bStatesChanged = 1;
+    GLI_MTL_fn_vDrawPrimitive(GLI_D3DPT_TRIANGLELIST, GLI_D3DFVF_TLVERTEX, gs_stBars.a_stVertex, ulCount, 0);
+    fn_vCloseDraw();
+    memcpy(gs_a_ulRenderState, a_ulRenderState, sizeof(a_ulRenderState));
+    memcpy(gs_a_ulStageState, a_ulStageState, sizeof(a_ulStageState));
+    gs_p_stTexture = p_stTexture;
+    GLI_g_bMTLWithheld = bWithheld;
+    gs_bStatesChanged = 1;
 }
 
 /* the clip window: the PC branch clips the triangles to its edges, which the vertex shaders and the
