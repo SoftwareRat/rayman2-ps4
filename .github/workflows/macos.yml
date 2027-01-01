@@ -1,0 +1,75 @@
+# macOS package for Intel and Apple silicon: the engine and SDL3 built for both processors, the app and its disk image
+# (tools/mac/package.sh). It holds the engine only, no game data, and is not notarized.
+name: macos
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  package:
+    runs-on: macos-15        # Apple silicon
+    env:
+      BOTH: -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64;arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+    steps:
+      - name: Toolchain
+        run: |
+          for p in ninja shaderc spirv-cross; do brew list $p > /dev/null 2>&1 || brew install --quiet $p; done
+          cmake --version; glslc --version; clang --version
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Version
+        run: |
+          # as the Linux packages': tag v0.2.0 -> 0.2.0, else 0.1.2+git30.g32ff032
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            v=${GITHUB_REF_NAME#v}
+          else
+            v=$(git describe --tags --long --match 'v[0-9]*' | sed 's/^v//; s/-\([0-9]*\)-\(g[0-9a-f]*\)$/+git\1.\2/')
+          fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          echo "version $v"
+
+      - name: SDL3
+        env:
+          SDL3_VERSION: 3.4.20
+          SDL3_SHA256: f3bb06f55bed9557227a700af2ea62e49497ebdf58037732a731a5fb3ef8581f
+        run: |
+          curl -fsSL -o sdl3.tar.gz \
+            https://github.com/libsdl-org/SDL/releases/download/release-$SDL3_VERSION/SDL3-$SDL3_VERSION.tar.gz
+          echo "$SDL3_SHA256  sdl3.tar.gz" | shasum -a 256 -c -
+          tar xzf sdl3.tar.gz
+          cmake -S SDL3-$SDL3_VERSION -B build-sdl3 -G Ninja $BOTH -DSDL_SHARED=ON -DSDL_STATIC=OFF \
+            -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DCMAKE_INSTALL_PREFIX=$PWD/sdl3
+          cmake --build build-sdl3
+          cmake --install build-sdl3
+
+      - name: Build
+        run: |
+          cmake -S . -B build-macos -G Ninja $BOTH -DCMAKE_PREFIX_PATH=$PWD/sdl3 -DR2_GLI_MTL=ON
+          cmake --build build-macos
+
+      - name: Package
+        run: sh tools/mac/package.sh "$VERSION" build-macos sdl3/lib/libSDL3.0.dylib dist
+
+      # there is no game data here: the app has to start and ask for the game folder
+      - name: Start on Apple silicon
+        run: |
+          hdiutil attach -quiet -nobrowse -readonly -mountpoint "$PWD/mnt" dist/*.dmg
+          cp -R mnt/rayman2-pc-sdl.app . && hdiutil detach -quiet mnt
+          cd /; "$GITHUB_WORKSPACE/rayman2-pc-sdl.app/Contents/MacOS/Rayman2" & p=$!
+          sleep 10
+          kill -0 $p || { wait $p; echo "ended with $?"; exit 1; }
+          lsof -p $p | grep -o 'rayman2-pc-sdl.app.*libSDL3.*'
+          kill $p
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rayman2-pc-sdl-${{ env.VERSION }}-macos
+          if-no-files-found: error
+          path: dist/*.dmg

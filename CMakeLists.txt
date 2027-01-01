@@ -1,5 +1,5 @@
 # Rayman 2: the engine as a program for Windows (32 and 64 bit) and Linux (x86_64, aarch64, i686);
-# macOS builds from source.
+# macOS (Intel, Apple silicon).
 #
 #   cmake --preset windows-x64          (or windows-x86, linux, linux-i686, macos: CMakePresets.json)
 #   cmake --build --preset windows-x64

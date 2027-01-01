@@ -6,6 +6,7 @@ One PNG image per size (16, 32, 48, 256 px), packed into an .ico. Standard libra
 
     python tools/make_icon.py OUT.ico
     python tools/make_icon.py OUT.png     (one 256 px image: the Linux packages' icon)
+    python tools/make_icon.py OUT.icns    (128 and 256 px: the macOS app's icon)
 """
 import math
 import struct
@@ -131,6 +132,13 @@ def ico():
     return out + b"".join(images)
 
 
+def icns():
+    out = b"".join(tag + struct.pack(">I", len(img) + 8) + img
+                   for tag, img in ((tag, png(n)) for tag, n in ((b"ic07", 128), (b"ic08", 256))))
+    return b"icns" + struct.pack(">I", len(out) + 8) + out
+
+
 if __name__ == "__main__":
+    kind = sys.argv[1].lower()
     with open(sys.argv[1], "wb") as f:
-        f.write(png(SIZES[-1]) if sys.argv[1].lower().endswith(".png") else ico())
+        f.write(png(SIZES[-1]) if kind.endswith(".png") else icns() if kind.endswith(".icns") else ico())
