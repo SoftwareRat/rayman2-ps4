@@ -312,26 +312,26 @@ static long GLI_fn_lSurfaceOfTexture(const struct GLI_tdstTexture_ *_p_stTexture
     } s_a_stName[] =
     {
         /* the other textures that are added show daylight or what is lit already */
-        { "faisc", C_lVKSurfaceGlows }, { "laser_map", C_lVKSurfaceGlows }, { "flamp_", C_lVKSurfaceGlows }, { "boule_de_feu", C_lVKSurfaceGlows },
-        { "flash1_", C_lVKSurfaceGlows }, { "plouf_lave", C_lVKSurfaceGlows }, { "inte_ampoule", C_lVKSurfaceGlows },
-        { "pirates_fer01", C_lVKSurfaceMetal }, { "pirates_plaq", C_lVKSurfaceMetal }, { "cime_tuy0", C_lVKSurfaceMetal },
-        { "machine_base_tuyo", C_lVKSurfaceMetal }, { "machines_poutrelle", C_lVKSurfaceMetal }, { "machines_porte", C_lVKSurfaceMetal },
-        { "machines_encarporte", C_lVKSurfaceMetal }, { "machines_pass", C_lVKSurfaceMetal }, { "machines_rampe", C_lVKSurfaceMetal },
-        { "machines_clapet", C_lVKSurfaceMetal }, { "machines_ferforge", C_lVKSurfaceMetal }, { "bat_haut", C_lVKSurfaceMetal },
-        { "bat_amiral_cok", C_lVKSurfaceMetal }, { "bat_amiral_reac", C_lVKSurfaceMetal }, { "bat_amiral_prou", C_lVKSurfaceMetal },
-        { "petigalion_toyo", C_lVKSurfaceMetal }, { "petigalion_hublo", C_lVKSurfaceMetal }, { "tonneau_metal", C_lVKSurfaceMetal },
-        { "grillage", C_lVKSurfaceMetal }, { "chaine01", C_lVKSurfaceMetal }, { "cage", C_lVKSurfaceMetal }, { "rhop_barreaux", C_lVKSurfaceMetal },
-        { "morbide_grill", C_lVKSurfaceMetal }, { "freddox_", C_lVKSurfaceMetal }, { "piratesbire_b", C_lVKSurfaceMetal },
-        { "piratesbire_corp", C_lVKSurfaceMetal }, { "piratesbire_face", C_lVKSurfaceMetal }, { "pir_gorille", C_lVKSurfaceMetal },
-        { "smallpihoes", C_lVKSurfaceMetal }, { "smallpimains", C_lVKSurfaceMetal }, { "smallpibouche", C_lVKSurfaceMetal }, { "tallpi", C_lVKSurfaceMetal },
-        { "pirate_tresor", C_lVKSurfaceMetal }, { "ptiz_cour_", C_lVKSurfaceMetal },
-        { "eau_vapeur", C_lVKSurfaceOther }, { "eau_bouillon", C_lVKSurfaceOther },
-        { "eau_eau_", C_lVKSurfaceWater }, { "eau_", C_lVKSurfaceWet }, { "eau1_", C_lVKSurfaceWater }, { "eau2_", C_lVKSurfaceWater },
-        { "cine_eau2", C_lVKSurfaceWater }, { "foret_eau_", C_lVKSurfaceWater }, { "marais_eau", C_lVKSurfaceWater }, { "morbie_pass", C_lVKSurfaceWet },
-        { "beach_roche_ss", C_lVKSurfaceWet }, { "fond02", C_lVKSurfaceWet },
-        { "foret_sol0_t", C_lVKSurfaceGrass }, { "sol_mous_", C_lVKSurfaceMoss }, { "cime_sol_feuill01", C_lVKSurfaceAutumn },
-        { "foret_bigtree", C_lVKSurfaceBark }, { "foret_tronc", C_lVKSurfaceBark },
-        { "foret_rive", C_lVKSurfaceBank }
+        { "faisc", GLI_C_lSurfaceGlows }, { "laser_map", GLI_C_lSurfaceGlows }, { "flamp_", GLI_C_lSurfaceGlows }, { "boule_de_feu", GLI_C_lSurfaceGlows },
+        { "flash1_", GLI_C_lSurfaceGlows }, { "plouf_lave", GLI_C_lSurfaceGlows }, { "inte_ampoule", GLI_C_lSurfaceGlows },
+        { "pirates_fer01", GLI_C_lSurfaceMetal }, { "pirates_plaq", GLI_C_lSurfaceMetal }, { "cime_tuy0", GLI_C_lSurfaceMetal },
+        { "machine_base_tuyo", GLI_C_lSurfaceMetal }, { "machines_poutrelle", GLI_C_lSurfaceMetal }, { "machines_porte", GLI_C_lSurfaceMetal },
+        { "machines_encarporte", GLI_C_lSurfaceMetal }, { "machines_pass", GLI_C_lSurfaceMetal }, { "machines_rampe", GLI_C_lSurfaceMetal },
+        { "machines_clapet", GLI_C_lSurfaceMetal }, { "machines_ferforge", GLI_C_lSurfaceMetal }, { "bat_haut", GLI_C_lSurfaceMetal },
+        { "bat_amiral_cok", GLI_C_lSurfaceMetal }, { "bat_amiral_reac", GLI_C_lSurfaceMetal }, { "bat_amiral_prou", GLI_C_lSurfaceMetal },
+        { "petigalion_toyo", GLI_C_lSurfaceMetal }, { "petigalion_hublo", GLI_C_lSurfaceMetal }, { "tonneau_metal", GLI_C_lSurfaceMetal },
+        { "grillage", GLI_C_lSurfaceMetal }, { "chaine01", GLI_C_lSurfaceMetal }, { "cage", GLI_C_lSurfaceMetal }, { "rhop_barreaux", GLI_C_lSurfaceMetal },
+        { "morbide_grill", GLI_C_lSurfaceMetal }, { "freddox_", GLI_C_lSurfaceMetal }, { "piratesbire_b", GLI_C_lSurfaceMetal },
+        { "piratesbire_corp", GLI_C_lSurfaceMetal }, { "piratesbire_face", GLI_C_lSurfaceMetal }, { "pir_gorille", GLI_C_lSurfaceMetal },
+        { "smallpihoes", GLI_C_lSurfaceMetal }, { "smallpimains", GLI_C_lSurfaceMetal }, { "smallpibouche", GLI_C_lSurfaceMetal }, { "tallpi", GLI_C_lSurfaceMetal },
+        { "pirate_tresor", GLI_C_lSurfaceMetal }, { "ptiz_cour_", GLI_C_lSurfaceMetal },
+        { "eau_vapeur", GLI_C_lSurfaceOther }, { "eau_bouillon", GLI_C_lSurfaceOther },
+        { "eau_eau_", GLI_C_lSurfaceWater }, { "eau_", GLI_C_lSurfaceWet }, { "eau1_", GLI_C_lSurfaceWater }, { "eau2_", GLI_C_lSurfaceWater },
+        { "cine_eau2", GLI_C_lSurfaceWater }, { "foret_eau_", GLI_C_lSurfaceWater }, { "marais_eau", GLI_C_lSurfaceWater }, { "morbie_pass", GLI_C_lSurfaceWet },
+        { "beach_roche_ss", GLI_C_lSurfaceWet }, { "fond02", GLI_C_lSurfaceWet },
+        { "foret_sol0_t", GLI_C_lSurfaceGrass }, { "sol_mous_", GLI_C_lSurfaceMoss }, { "cime_sol_feuill01", GLI_C_lSurfaceAutumn },
+        { "foret_bigtree", GLI_C_lSurfaceBark }, { "foret_tronc", GLI_C_lSurfaceBark },
+        { "foret_rive", GLI_C_lSurfaceBank }
     };
     const char *szName = _p_stTexture->szFileName, *szAt;
     size_t i;
@@ -350,7 +350,7 @@ static long GLI_fn_lSurfaceOfTexture(const struct GLI_tdstTexture_ *_p_stTexture
             return s_a_stName[i].lSurface;
         }
     }
-    return C_lVKSurfaceOther;
+    return GLI_C_lSurfaceOther;
 }
 
 /* of a thousand of its texels or so; the key's colour (three bytes, NULL: none) is no light */
@@ -374,7 +374,7 @@ static void GLI_fn_vMeanOfTexture(GLI_tdstVKTexture *_p_stTexture, const unsigne
     }
     for ( k = 0 ; k < 3 ; k++ )
     {
-        _p_stTexture->a3_xMean[k] = lNb > 0 ? (float)a3_ulSum[k] / (65025.0f * (float)lNb) : 0.0f;
+        _p_stTexture->stLook.a3_xMean[k] = lNb > 0 ? (float)a3_ulSum[k] / (65025.0f * (float)lNb) : 0.0f;
     }
 }
 
@@ -477,21 +477,23 @@ GLI_VK_DRV_vDownLoadTextures(long bRestore, long lTextureMode, int bReloading)
 
         p_ulTexels = (unsigned int *)GLI_fn_p_vTextureUploadLevel(p_stVKTexture, 0, lWidth, lHeight);
         d_xRelief = GLI_fn_d_xMakeVKRelief((const struct GLI_tdstTexture_ *)p_ucTexture, *(const unsigned char **)(p_ucTexture + C_lTexBitmap), lWidth, lHeight,
-                                           p_stVKTexture->bColorKey ? p_ucTexture + C_lTexChromaKey : NULL, &p_stVKTexture->stRelief);
+                                           p_stVKTexture->bColorKey ? p_ucTexture + C_lTexChromaKey : NULL, &p_stVKTexture->stLook.stRelief);
         if ( p_ulTexels != NULL )
         {
             fn_vFillLevel(p_ulTexels, *(const unsigned int **)(p_ucTexture + C_lTexBitmap), d_xRelief, lWidth, lHeight, &stFormat, p_ucTexture);
         }
         GLI_fn_vMeanOfTexture(p_stVKTexture, *(const unsigned char **)(p_ucTexture + C_lTexBitmap), lWidth * lHeight,
                               p_stVKTexture->bColorKey ? p_ucTexture + C_lTexChromaKey : NULL);
-        p_stVKTexture->lSurface = GLI_fn_lSurfaceOfTexture((const struct GLI_tdstTexture_ *)p_ucTexture);
-        if ( M_bVKSurfaceGrows(p_stVKTexture->lSurface) )
+        p_stVKTexture->stLook.lSurface = GLI_fn_lSurfaceOfTexture((const struct GLI_tdstTexture_ *)p_ucTexture);
+        if ( M_bSurfaceGrows(p_stVKTexture->stLook.lSurface) )
         {
             /* the engine's buffer holds the next texture soon */
-            p_stVKTexture->d_ucTexels = (unsigned char *)malloc((size_t)(lWidth * lHeight) * 4);
-            if ( p_stVKTexture->d_ucTexels != NULL )
+            p_stVKTexture->stLook.lWidth = lWidth;
+            p_stVKTexture->stLook.lHeight = lHeight;
+            p_stVKTexture->stLook.d_ucTexels = (unsigned char *)malloc((size_t)(lWidth * lHeight) * 4);
+            if ( p_stVKTexture->stLook.d_ucTexels != NULL )
             {
-                memcpy(p_stVKTexture->d_ucTexels, *(const unsigned char **)(p_ucTexture + C_lTexBitmap), (size_t)(lWidth * lHeight) * 4);
+                memcpy(p_stVKTexture->stLook.d_ucTexels, *(const unsigned char **)(p_ucTexture + C_lTexBitmap), (size_t)(lWidth * lHeight) * 4);
             }
         }
 
@@ -570,7 +572,7 @@ void __cdecl GLI_VK_DRV_vUnLoadTextures(void)
             {
                 GLI_fn_vDestroyTextureImage(p_stVKTexture);
             }
-            free(p_stVKTexture->d_ucTexels);
+            free(p_stVKTexture->stLook.d_ucTexels);
             free(p_stVKTexture);
             *(GLI_tdstVKTexture **)(p_ucTexture + C_lTexSpecParam) = NULL;
             M_TexI(p_ucTexture, C_lTexAvailable) = 0;

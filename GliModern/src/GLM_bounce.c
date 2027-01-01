@@ -172,14 +172,14 @@ static void GLM_fn_vGatherObject(const SCT_tdstScene *_p_stScene, const SCT_tdst
         const SCT_tdstSceneElement *p_stElement = &_p_stScene->d_stElement[_p_stObject->lFirstElement + lElement];
         const GLI_tdstSceneMaterial *p_stMaterial = &p_stElement->stMaterial;
         const GEO_tdstElementIndexedTriangles *p_stTriangles;
-        const GLI_tdstVKTexture *p_stVK;
+        const GLI_tdstTextureLook *p_stLook;
 
         if ( (p_stMaterial->ulFlags & GLI_C_ulSceneBlended) || p_stMaterial->p_stTexture == NULL
              || p_stGeo->d_xListOfElementsTypes[p_stElement->wIndex] != GEO_C_xElementIndexedTriangles )
         {
             continue;
         }
-        p_stVK = (const GLI_tdstVKTexture *)p_stMaterial->p_stTexture->p_stSpecParam;
+        p_stLook = M_p_stLookOfTexture(p_stMaterial->p_stTexture);
         p_stTriangles = (const GEO_tdstElementIndexedTriangles *)p_stGeo->d_stListOfElements[p_stElement->wIndex];
         for ( lFace = 0 ; lFace < p_stTriangles->xNbFaces ; lFace++ )
         {
@@ -195,9 +195,9 @@ static void GLM_fn_vGatherObject(const SCT_tdstScene *_p_stScene, const SCT_tdst
                 {
                     a3_a6_xCorner[i][k] = a16_xM[k] * p_stPoint->xX + a16_xM[4 + k] * p_stPoint->xY + a16_xM[8 + k] * p_stPoint->xZ + a16_xM[12 + k];
                 }
-                a3_a6_xCorner[i][3] = SDL_clamp((float)s_a_stColor[lPoint].xRed / 256.0f, 0.0f, 1.0f) * (p_stVK != NULL ? p_stVK->a3_xMean[0] : C_xNoMean);
-                a3_a6_xCorner[i][4] = SDL_clamp((float)s_a_stColor[lPoint].xGreen / 256.0f, 0.0f, 1.0f) * (p_stVK != NULL ? p_stVK->a3_xMean[1] : C_xNoMean);
-                a3_a6_xCorner[i][5] = SDL_clamp((float)s_a_stColor[lPoint].xBlue / 256.0f, 0.0f, 1.0f) * (p_stVK != NULL ? p_stVK->a3_xMean[2] : C_xNoMean);
+                a3_a6_xCorner[i][3] = SDL_clamp((float)s_a_stColor[lPoint].xRed / 256.0f, 0.0f, 1.0f) * (p_stLook != NULL ? p_stLook->a3_xMean[0] : C_xNoMean);
+                a3_a6_xCorner[i][4] = SDL_clamp((float)s_a_stColor[lPoint].xGreen / 256.0f, 0.0f, 1.0f) * (p_stLook != NULL ? p_stLook->a3_xMean[1] : C_xNoMean);
+                a3_a6_xCorner[i][5] = SDL_clamp((float)s_a_stColor[lPoint].xBlue / 256.0f, 0.0f, 1.0f) * (p_stLook != NULL ? p_stLook->a3_xMean[2] : C_xNoMean);
             }
             for ( k = 0 ; k < 3 ; k++ )
             {

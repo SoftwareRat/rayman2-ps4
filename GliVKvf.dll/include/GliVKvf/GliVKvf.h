@@ -21,6 +21,7 @@
 
 #include "GliDX6vf/GliDX6vf.h"
 #include "GliDX6vf/GliDX6vf_State.h"
+#include "GliDX6vf/GLI_TextureLook.h"
 #include "GLI/Specif/PC_DevInfo.h"
 #include "GLI/hwdrv_st.h"
 #include "GLI/Init_Gli.h"
@@ -156,29 +157,9 @@ extern GLI_tdstVKFunctions GLI_g_stVK;
 #define C_lVKNbAnisotropies     5
 #define C_lVKNbSamplers         (C_lVKNbAddressModes * C_lVKNbAnisotropies)
 
-/* what it shows, for GliModern/ */
-#define C_lVKSurfaceOther       0
-#define C_lVKSurfaceGlows       1       /* triangles with it give light: a beam, a flame */
-#define C_lVKSurfaceMetal       2
-#define C_lVKSurfaceWet         3       /* wet stone, ice, running water */
-#define C_lVKSurfaceWater       4       /* water that stands or flows along */
-#define C_lVKSurfaceGrass       5       /* ground that grass grows on */
-#define C_lVKSurfaceBark        6       /* of a trunk, standing or fallen */
-#define C_lVKSurfaceBank        7       /* beside a river, with leaves painted where the grass ends */
-#define C_lVKSurfaceMoss        8       /* C_lVKSurfaceGrass, with a pale path painted in it that has none */
-#define C_lVKSurfaceAutumn      9       /* C_lVKSurfaceGrass, all of it, but brown */
-#define M_bVKSurfaceGrows(l)    ((l) == C_lVKSurfaceGrass || ((l) >= C_lVKSurfaceMoss && (l) <= C_lVKSurfaceAutumn))
-
-/* The heights in a texture's alpha (vk_relief.c) */
-typedef struct GLI_tdstVKRelief_
-{
-    float           xDepth;             /* units of the world from top to bottom, 0: none */
-    long            bEnds;              /* mirrored above and below, not repeated */
-    long            bOut;               /* half of it comes out of the surface */
-} GLI_tdstVKRelief;
-
 typedef struct GLI_tdstVKTexture_
 {
+    GLI_tdstTextureLook stLook;         /* the first one: M_p_stLookOfTexture */
     VkImage         hImage;
     VkDeviceMemory  hMemory;
     VkImageView     hView;
@@ -188,10 +169,6 @@ typedef struct GLI_tdstVKTexture_
     long            bColorKey;          /* key pixels carry alpha 0 (colour key, format without alpha) */
     long            bMipMaps;           /* mip levels uploaded */
     long            lSlot;              /* its place among the textures (GliModern/'s array), -1: none */
-    float           a3_xMean[3];        /* the mean of its colours times their alpha, 0 to 1 (GliModern/: what a glowing one lights) */
-    long            lSurface;           /* C_lVKSurface* */
-    unsigned char   *d_ucTexels;        /* of an M_bVKSurfaceGrows one, lWidth x lHeight, RGBA (GliModern/GLM_grass.c), else NULL */
-    GLI_tdstVKRelief stRelief;          /* its alpha is a height (vk_relief.c) */
     unsigned long   ulSerial;           /* another one for each image made, 0: none (a handle may come back) */
 } GLI_tdstVKTexture;
 
@@ -308,7 +285,7 @@ void __cdecl GLI_fn_vFlushTextureUploads(void);
 struct GLI_tdstTexture_;
 float __cdecl GLI_fn_xGetVKReliefScale(void);
 float * __cdecl GLI_fn_d_xMakeVKRelief(const struct GLI_tdstTexture_ *p_stTexture, const unsigned char *p_ucTexels, long lWidth, long lHeight,
-                                      const unsigned char *p_ucKey, GLI_tdstVKRelief *p_stRelief);
+                                      const unsigned char *p_ucKey, GLI_tdstRelief *p_stRelief);
 void __cdecl GLI_fn_vStoreVKRelief(unsigned int *p_ulTexels, const float *d_xRelief, long lWidth, long lHeight);
 void __cdecl GLI_fn_vHalveVKRelief(float *d_xRelief, long lWidth, long lHeight);
 void __cdecl GLI_fn_vCloseTextureUploads(void);

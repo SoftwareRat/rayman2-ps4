@@ -371,7 +371,7 @@ static void GLM_fn_vGatherElements(const SCT_tdstScene *_p_stScene, const float 
             const SCT_tdstSceneElement *p_stElement = &_p_stScene->d_stElement[p_stObject->lFirstElement + lElement];
             const GLI_tdstSceneMaterial *p_stMaterial = &p_stElement->stMaterial;
             const GLM_tdstBeam *p_stBeam;
-            const GLI_tdstVKTexture *p_stVK;
+            const GLI_tdstTextureLook *p_stLook;
             float a3_xPower[3], xMore;
 
             if ( !(p_stMaterial->ulFlags & GLI_C_ulSceneBlended) || p_stMaterial->p_stTexture == NULL || (p_stObject->ulFlags & SCT_C_ulSceneMirror)
@@ -379,14 +379,14 @@ static void GLM_fn_vGatherElements(const SCT_tdstScene *_p_stScene, const float 
             {
                 continue;
             }
-            p_stVK = (const GLI_tdstVKTexture *)p_stMaterial->p_stTexture->p_stSpecParam;
-            if ( p_stVK == NULL || p_stVK->lSurface != C_lVKSurfaceGlows )
+            p_stLook = M_p_stLookOfTexture(p_stMaterial->p_stTexture);
+            if ( p_stLook == NULL || p_stLook->lSurface != GLI_C_lSurfaceGlows )
             {
                 continue;
             }
             for ( k = 0 ; k < 3 ; k++ )
             {
-                a3_xPower[k] = p_stVK->a3_xMean[k] * ((p_stMaterial->ulFlags & GLI_C_ulSceneSolid) ? 1.0f : p_stMaterial->xOpacity);
+                a3_xPower[k] = p_stLook->a3_xMean[k] * ((p_stMaterial->ulFlags & GLI_C_ulSceneSolid) ? 1.0f : p_stMaterial->xOpacity);
             }
             p_stBeam = GLM_fn_p_stBeam(&xMore, p_stGeo, (const GEO_tdstElementIndexedTriangles *)p_stGeo->d_stListOfElements[p_stElement->wIndex], a16_xM);
             for ( i = 0 ; i < p_stBeam->lNb ; i++ )
@@ -523,11 +523,11 @@ void GLM_fn_vFindGlows(const SCT_tdstScene *_p_stScene, const GLI_tdstHwMatrix *
     {
         const SCT_tdstSceneSprite *p_stSprite = &_p_stScene->d_stSprite[lSprite];
         const GLI_tdstSceneMaterial *p_stMaterial = &p_stSprite->stMaterial;
-        const GLI_tdstVKTexture *p_stVK = p_stMaterial->p_stTexture != NULL ? (const GLI_tdstVKTexture *)p_stMaterial->p_stTexture->p_stSpecParam : NULL;
+        const GLI_tdstTextureLook *p_stLook = p_stMaterial->p_stTexture != NULL ? M_p_stLookOfTexture(p_stMaterial->p_stTexture) : NULL;
         const MTH3D_tdstVector *p_stX = &p_stSprite->stAxisX, *p_stY = &p_stSprite->stAxisY;
         float a3_xPower[3], a3_xCenter[3], xArea;
 
-        if ( (p_stSprite->ulFlags & SCT_C_ulSceneScreen) || !(p_stMaterial->ulFlags & GLI_C_ulSceneAdditive) || p_stVK == NULL
+        if ( (p_stSprite->ulFlags & SCT_C_ulSceneScreen) || !(p_stMaterial->ulFlags & GLI_C_ulSceneAdditive) || p_stLook == NULL
              || (p_stSprite->lObject >= 0 && (_p_stScene->d_stObject[p_stSprite->lObject].ulFlags & SCT_C_ulSceneMirror)) )
         {
             continue;
@@ -536,7 +536,7 @@ void GLM_fn_vFindGlows(const SCT_tdstScene *_p_stScene, const GLI_tdstHwMatrix *
                              * (p_stY->xX * p_stY->xX + p_stY->xY * p_stY->xY + p_stY->xZ * p_stY->xZ));
         for ( k = 0 ; k < 3 ; k++ )
         {
-            a3_xPower[k] = xArea * p_stVK->a3_xMean[k] * ((p_stMaterial->ulFlags & GLI_C_ulSceneSolid) ? 1.0f : p_stMaterial->xOpacity);
+            a3_xPower[k] = xArea * p_stLook->a3_xMean[k] * ((p_stMaterial->ulFlags & GLI_C_ulSceneSolid) ? 1.0f : p_stMaterial->xOpacity);
         }
         a3_xCenter[0] = p_stSprite->stCenter.xX;
         a3_xCenter[1] = p_stSprite->stCenter.xY;

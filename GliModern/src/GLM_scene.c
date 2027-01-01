@@ -781,9 +781,9 @@ static uint32_t GLM_fn_ulMaterialFlags(GLM_tdstFrame *_p_stData, const GLI_tdstS
     if ( _p_stMaterial->ulFlags & GLI_C_ulSceneAdditive ) ulFlags |= C_ulAdditive;
     if ( (ulFlags & (C_ulTexture | C_ulAdditive)) == C_ulTexture && GLM_fn_bShine() )
     {
-        long lSurface = ((const GLI_tdstVKTexture *)_p_stMaterial->p_stTexture->p_stSpecParam)->lSurface;
+        long lSurface = M_p_stLookOfTexture(_p_stMaterial->p_stTexture)->lSurface;
 
-        ulFlags |= lSurface == C_lVKSurfaceMetal ? C_ulMetal : lSurface == C_lVKSurfaceWet || lSurface == C_lVKSurfaceWater ? C_ulWet : 0;
+        ulFlags |= lSurface == GLI_C_lSurfaceMetal ? C_ulMetal : lSurface == GLI_C_lSurfaceWet || lSurface == GLI_C_lSurfaceWater ? C_ulWet : 0;
     }
     return ulFlags;
 }
@@ -1214,11 +1214,11 @@ static long GLM_fn_lCollect(GLM_tdstFrame *_p_stData, const SCT_tdstScene *_p_st
             }
             if ( !bBlended && GLM_gs_a_hPipeline[C_lRelief] != VK_NULL_HANDLE && (stDraw.ulFlags & (C_ulTexture | C_ulChrome)) == C_ulTexture )
             {
-                const GLI_tdstVKTexture *p_stVKTexture = (const GLI_tdstVKTexture *)p_stMaterial->p_stTexture->p_stSpecParam;
-                float xSteps = p_stVKTexture->stRelief.xDepth * C_xReliefSteps;
+                const GLI_tdstRelief *p_stRelief = &M_p_stLookOfTexture(p_stMaterial->p_stTexture)->stRelief;
+                float xSteps = p_stRelief->xDepth * C_xReliefSteps;
 
-                if ( p_stVKTexture->stRelief.bEnds ) stDraw.ulFlags |= C_ulReliefEnds;
-                if ( p_stVKTexture->stRelief.bOut ) stDraw.ulFlags |= C_ulReliefOut;
+                if ( p_stRelief->bEnds ) stDraw.ulFlags |= C_ulReliefEnds;
+                if ( p_stRelief->bOut ) stDraw.ulFlags |= C_ulReliefOut;
                 stDraw.ulFlags |= (uint32_t)SDL_min(xSteps + 0.5f, 255.0f) << C_lReliefShift;
             }
             if ( p_stMaterial->ulFlags & GLI_C_ulSceneNoFog ) stDraw.ulFlags &= ~(uint32_t)C_ulFog;
@@ -1248,7 +1248,7 @@ static long GLM_fn_lCollect(GLM_tdstFrame *_p_stData, const SCT_tdstScene *_p_st
                 bPoints = 1;
                 stDraw.xMorphRatio = 0.0f;      /* a morph's copy has its points moved already */
                 if ( (stDraw.ulFlags & C_ulTexture) && stDraw.xDepthOffset == 0.0f && !(p_stMaterial->ulFlags & GLI_C_ulSceneNoZTest) && GLM_fn_bWater()
-                     && ((const GLI_tdstVKTexture *)p_stMaterial->p_stTexture->p_stSpecParam)->lSurface == C_lVKSurfaceWater )
+                     && M_p_stLookOfTexture(p_stMaterial->p_stTexture)->lSurface == GLI_C_lSurfaceWater )
                 {
                     stDraw.ulFlags |= C_ulWater;
                     if ( GLM_fn_bMirror() )

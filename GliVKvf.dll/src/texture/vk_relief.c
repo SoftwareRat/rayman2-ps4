@@ -192,7 +192,7 @@ static void fn_vRaiseBolts(float *d_xRelief, long lWidth, long lHeight, const td
 }
 
 float * __cdecl GLI_fn_d_xMakeVKRelief(const struct GLI_tdstTexture_ *p_stTexture, const unsigned char *p_ucTexels, long lWidth, long lHeight,
-                                      const unsigned char *p_ucKey, GLI_tdstVKRelief *p_stRelief)
+                                      const unsigned char *p_ucKey, GLI_tdstRelief *p_stRelief)
 {
     const tdstReliefKind *p_stKind = GLI_fn_xGetVKReliefScale() > 0.0f ? fn_p_stKindOf(p_stTexture->szFileName) : NULL;
     size_t ulNb = (size_t)(lWidth * lHeight), i;

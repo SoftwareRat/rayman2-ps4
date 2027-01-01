@@ -226,20 +226,20 @@ comes first and clears the target itself: ending a pass and going on with it cos
   0.7 to 0.85 ms on the Intel UHD. Seen seldom, then clearly
   (the explosions in Vulca_10).
 - Water's shore (30.12.2026; `R2_WATER=0` in the environment: none): see-through water fades over its last 0.4 units of depth. The depth is the height between the surface and what is
-  behind it, from the scene's depth and the world's up in camera space. Only level water seen from above: a fall lies close to its rock and would vanish. Surface kind `C_lVKSurfaceWater`,
+  behind it, from the scene's depth and the world's up in camera space. Only level water seen from above: a fall lies close to its rock and would vanish. Surface kind `GLI_C_lSurfaceWater`,
   by texture name; it shines as wet things do. The water without blending (`cine_eau2`, `marais_eau4`) shows no ground, so nothing changes there.
   Costs up to 0.25 ms on the MX130 and 0.4 to 0.8 ms on the Intel UHD (Learn_30, Whale_05, Jail_10).
 - Grass (31.12.2026, `GLM_grass.c`; Port Options, on the Graphics page as the Modern one is full, and the launcher: off (default: nothing is made or drawn),
   moderate or lush, no part of Quality; `R2_GRASS=0`, `1` or `2` in the environment goes before the setting).
-  - Where, by texture name: `foret_sol0_txy` (`C_lVKSurfaceGrass`, the forest: Learn_10 to 60, Ile_10, Ly, Rodeo, Bast, Plum_00, Mine_10), `sol_mous_*`
-    (`C_lVKSurfaceMoss`: Seat_10, Morb_20, Water_20, Poloc, Rhop_10; the pale path in it stays free) and `cime_sol_feuill01_txy` (`C_lVKSurfaceAutumn`, brown:
+  - Where, by texture name: `foret_sol0_txy` (`GLI_C_lSurfaceGrass`, the forest: Learn_10 to 60, Ile_10, Ly, Rodeo, Bast, Plum_00, Mine_10), `sol_mous_*`
+    (`GLI_C_lSurfaceMoss`: Seat_10, Morb_20, Water_20, Poloc, Rhop_10; the pale path in it stays free) and `cime_sol_feuill01_txy` (`GLI_C_lSurfaceAutumn`, brown:
     GLob_10 to 30, a corner of Seat_10; it is all grass, so its colour is not asked). Not `vallee_fond1`, a valley with rivers seen from afar, and not the mud
     of the swamps. None on sand and flowers, against paths or under water. The Murfy stones have a colour key texture like leaves do,
     so holes in a texture are no sign that grass may go through: what has them counts as solid. A trunk's top has the ground's texture too: a patch is one if bark goes down along its border
     and it is all the grass of one object of the scenery (a bank held by roots goes on in the next).
   - Strewn once, at the level's load, over the scenery of all sectors (`SCT_fn_p_stBuildLevelScenery`): 0.4 to 0.7 s, 0.8 in the largest (Ile_10: 1.16 million
     clumps, 37 MB on the device and as much beside it, for a device made again).
-  - Edges: where the ground ends at a river bank (`C_lVKSurfaceBank`, by texture name, so that a bank has it along gentle parts too), at another slope that falls
+  - Edges: where the ground ends at a river bank (`GLI_C_lSurfaceBank`, by texture name, so that a bank has it along gentle parts too), at another slope that falls
     0.45 a unit or more, or at nothing, an extra row stands along the edge and its blades lean over it as far as it falls. A row stands against walls too, its
     blades a little away from them and never past them; what is higher than 2.5 is taken for a wall also where it only goes through the ground. Stones and
     other still things that stand in the ground are closed up to in the same way, by their triangles at the ground's height, with lower blades before low ones,

@@ -25,7 +25,7 @@ long __cdecl GLD_PC_lGetQualityLimit(long lQuality)
 
 static unsigned char gs_a_ucTexels[C_lSize * C_lSize * 4];
 static long gs_lNbFailed;
-static GLI_tdstVKRelief gs_stRelief;
+static GLI_tdstRelief gs_stRelief;
 
 static void fn_vCheck(int bGood, const char *szWhat)
 {

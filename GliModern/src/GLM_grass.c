@@ -230,18 +230,18 @@ static float GLM_fn_xNext(uint32_t *_p_ulState)
     return (float)(GLM_fn_ulNext(_p_ulState) >> 8) * (1.0f / 16777216.0f);
 }
 
-static const GLI_tdstVKTexture *GLM_fn_p_stGrassTexture(const GLI_tdstSceneMaterial *_p_stMaterial)
+static const GLI_tdstTextureLook *GLM_fn_p_stGrassTexture(const GLI_tdstSceneMaterial *_p_stMaterial)
 {
-    return _p_stMaterial->p_stTexture != NULL ? (const GLI_tdstVKTexture *)_p_stMaterial->p_stTexture->p_stSpecParam : NULL;
+    return _p_stMaterial->p_stTexture != NULL ? M_p_stLookOfTexture(_p_stMaterial->p_stTexture) : NULL;
 }
 
 /* -1: neither stops grass nor carries it: beams, glass. What is drawn with a colour key counts as solid: Murfy's stones are */
 static long GLM_fn_lKindOfFaces(const GLI_tdstSceneMaterial *_p_stMaterial)
 {
-    const GLI_tdstVKTexture *p_stVK = GLM_fn_p_stGrassTexture(_p_stMaterial);
+    const GLI_tdstTextureLook *p_stLook = GLM_fn_p_stGrassTexture(_p_stMaterial);
 
-    /* C_lVKSurfaceWet is stone: a temple's wall that leans over the ground does not drown it */
-    if ( p_stVK != NULL && p_stVK->lSurface == C_lVKSurfaceWater )
+    /* GLI_C_lSurfaceWet is stone: a temple's wall that leans over the ground does not drown it */
+    if ( p_stLook != NULL && p_stLook->lSurface == GLI_C_lSurfaceWater )
     {
         return C_lFaceWater;
     }
@@ -249,15 +249,15 @@ static long GLM_fn_lKindOfFaces(const GLI_tdstSceneMaterial *_p_stMaterial)
     {
         return -1;
     }
-    if ( p_stVK != NULL && p_stVK->lSurface == C_lVKSurfaceBark )
+    if ( p_stLook != NULL && p_stLook->lSurface == GLI_C_lSurfaceBark )
     {
         return C_lFaceBark;
     }
-    if ( p_stVK != NULL && p_stVK->lSurface == C_lVKSurfaceBank )
+    if ( p_stLook != NULL && p_stLook->lSurface == GLI_C_lSurfaceBank )
     {
         return C_lFaceBank;
     }
-    return p_stVK != NULL && M_bVKSurfaceGrows(p_stVK->lSurface) && p_stVK->d_ucTexels != NULL ? C_lFaceGrass : C_lFaceSolid;
+    return p_stLook != NULL && M_bSurfaceGrows(p_stLook->lSurface) && p_stLook->d_ucTexels != NULL ? C_lFaceGrass : C_lFaceSolid;
 }
 
 static long GLM_fn_bIsScenery(const SCT_tdstSceneObject *_p_stObject)
@@ -961,7 +961,7 @@ static float GLM_fn_xHeightAt(const GLM_tdstBeside *_p_stBeside)
 /* The clumps                                                                              */
 /*----------------------------------------------------------------------------------------*/
 /* the texture's colour around a place, five by five texels */
-static void GLM_fn_vTexelsAt(float *_a3_xOut, const GLI_tdstVKTexture *_p_stTexture, float _xU, float _xV)
+static void GLM_fn_vTexelsAt(float *_a3_xOut, const GLI_tdstTextureLook *_p_stTexture, float _xU, float _xV)
 {
     long lWidth = _p_stTexture->lWidth, lHeight = _p_stTexture->lHeight, i, k;
     long lX = (long)((_xU - floorf(_xU)) * (float)lWidth), lY = (long)((_xV - floorf(_xV)) * (float)lHeight);
@@ -997,11 +997,11 @@ static long GLM_fn_bGrows(const GLM_tdstGround *_p_stGround, long _lSurface)
     const float *a3_xTexel = _p_stGround->a3_xTexel, *a3_xLight = _p_stGround->a3_xLight;
 
     if ( SDL_max(a3_xTexel[0] * a3_xLight[0], SDL_max(a3_xTexel[1] * a3_xLight[1], a3_xTexel[2] * a3_xLight[2])) <= C_xNight
-         || (_lSurface == C_lVKSurfaceMoss && a3_xTexel[0] > C_xPath && a3_xTexel[1] < C_xPathGreen * a3_xTexel[0]) )
+         || (_lSurface == GLI_C_lSurfaceMoss && a3_xTexel[0] > C_xPath && a3_xTexel[1] < C_xPathGreen * a3_xTexel[0]) )
     {
         return 0;
     }
-    return _lSurface == C_lVKSurfaceAutumn || GLM_fn_bIsGreen(a3_xTexel);
+    return _lSurface == GLI_C_lSurfaceAutumn || GLM_fn_bIsGreen(a3_xTexel);
 }
 
 static uint32_t GLM_fn_ulPackColor(const float *_a3_xColor, float _xLast)
@@ -1032,7 +1032,7 @@ static uint32_t GLM_fn_ulPackNormal(const float *_a3_xNormal, float _xHeight)
 typedef struct GLM_tdstStrewn_
 {
     const float (*a3_a3_xCorner)[3], (*a3_a3_xColor)[3], (*a3_a2_xUV)[2];   /* its corners', the colours as the scene's shader has them */
-    const GLI_tdstVKTexture *p_stTexture;
+    const GLI_tdstTextureLook *p_stTexture;
     float a3_xNormal[3];
     float xLightMul;            /* of its material */
     long  lSector;
