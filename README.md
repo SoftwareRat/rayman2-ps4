@@ -39,31 +39,15 @@ You need your own copy of the game. This repository contains no game data and no
 - Vulkan renderer: the original's look, transform and lighting on the GPU, released in v0.7.0
 - Original and modern apart: the lighting extras leave the original renderer
 - Modern renderer beside the original one: lights per pixel, shadows, materials, probes, effects, released in v0.9.0
-- HD textures: a texture pack beside the original's, switched during play
-- Grass for Modern graphics
-- Surface depth for Modern graphics: planks, carved stones, cages
-- Skin select: a smooth Rayman beside the original
-
-**New since v0.9.0** (in the next release):
-
-- macOS, built from source
-- Vulkan: clean edges with a render scale over 100 %
-- Fixed: Modern graphics could freeze for up to a second
-- Fixed: a crash at the start with a long path to the saves
-- Vulkan: levels load a little faster
-- Fixed: a possible crash with very many see-through triangles
-- New: start straight in a level
-- Texture packs with larger textures work
-- New: HD textures
-- New: Grass
-- New: Surface depth
-- New: Skin select
-- New: smooth Rayman
+- HD textures: a texture pack beside the original's, switched during play, released in v0.10.0
+- Grass for Modern graphics, released in v0.10.0
+- Surface depth for Modern graphics: planks, carved stones, cages, released in v0.10.0
+- Skin select: a smooth Rayman beside the original, released in v0.10.0
 
 **In progress:**
 
 - Windows (32- and 64-bit) and Linux: builds released; all play identically (2026-12-25)
-- macOS: builds from source, with OpenGL or Metal, with Metal also Modern graphics (2027-01-01), or with Vulkan through MoltenVK; a download open
+- macOS: an app for Intel and Apple silicon, with OpenGL or Metal, with Metal also Modern graphics (2027-01-01); a play test on Apple silicon open
 - Loading without stutter: music, saving, level changes and the start done (2026-12-26); a test on a slow machine open
 - Reading the Dreamcast level files: inventory done (2026-11-29), loading open
 
@@ -77,25 +61,28 @@ Details: [CHANGELOG.md](CHANGELOG.md). Next: [docs/ROADMAP.md](docs/ROADMAP.md).
 ## Original and Modern graphics
 
 The original look is the default. Modern, a second renderer for 64-bit with Vulkan or Metal (Port Options,
-Modern graphics), adds light from what glows, soft shadows and shining metal. Left Original, right
-Modern:
+Modern graphics), adds light from what glows, soft shadows and shining metal; grass, surface depth and a smoother
+Rayman can be switched on beside it. Left Original, right Modern with all of them:
 
 | | |
 |---|---|
-| ![A laser beam lights the tunnel around it](docs/images/modern_laser.jpg) | ![Red beams light the wall and the floor](docs/images/modern_beams.jpg) |
-| ![A lamp shines back from the robot's metal](docs/images/modern_metal.jpg) | ![Soft shadows on the ground](docs/images/modern_shadows.jpg) |
+| ![Grass grows around the portal in the Glade](docs/images/modern_grass.jpg) | ![A laser beam lights the tunnel around it](docs/images/modern_laser.jpg) |
+| ![Rayman with a round nose, head and hands](docs/images/modern_skin.jpg) | ![Red beams light the wall and the floor](docs/images/modern_beams.jpg) |
+| ![The planks of a bridge stand out](docs/images/modern_planks.jpg) | ![A lamp shines back from the robot's metal](docs/images/modern_metal.jpg) |
+| ![A portal's light falls on the stones](docs/images/modern_portal.jpg) | ![Shadows in the grass](docs/images/modern_shadows.jpg) |
 
 ## Install
 
-Latest release: **[v0.9.0](https://github.com/Torisutan/rayman2-pc-sdl/releases/tag/v0.9.0)**
-(2026-12-31): A second look for the game: Modern graphics, beside the original one. The original look stays the default. Settings and saves carry over. Older ones: [Releases](https://github.com/Torisutan/rayman2-pc-sdl/releases).
+Latest release: **[v0.10.0](https://github.com/Torisutan/rayman2-pc-sdl/releases/tag/v0.10.0)**
+(2027-01-01): Grass, depth in planks and stones, a smoother Rayman and texture packs, all by unbelievableflavour. All of it is off at first and can be switched in Port Options. The game now also runs on the Mac, and Modern graphics no longer freezes in large levels. Settings and saves carry over. Older ones: [Releases](https://github.com/Torisutan/rayman2-pc-sdl/releases).
 
 | System | 64-bit | 32-bit |
 |---|---|---|
-| Windows | [`rayman2-pc-sdl-v0.9.0-win64.zip`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.9.0/rayman2-pc-sdl-v0.9.0-win64.zip) | [`rayman2-pc-sdl-v0.9.0-win32.zip`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.9.0/rayman2-pc-sdl-v0.9.0-win32.zip) |
-| Linux, any distribution | [`rayman2-pc-sdl-0.9.0-x86_64.AppImage`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.9.0/rayman2-pc-sdl-0.9.0-x86_64.AppImage) | [`rayman2-pc-sdl-0.9.0-i686.AppImage`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.9.0/rayman2-pc-sdl-0.9.0-i686.AppImage) |
-| Debian 13 / Ubuntu 26.04+ | [`rayman2-pc-sdl_0.9.0_amd64.deb`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.9.0/rayman2-pc-sdl_0.9.0_amd64.deb) | [`rayman2-pc-sdl_0.9.0_i386.deb`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.9.0/rayman2-pc-sdl_0.9.0_i386.deb) |
-| Linux, plain folder (start `AppRun`) | [`rayman2-pc-sdl-0.9.0-linux-x86_64.tar.xz`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.9.0/rayman2-pc-sdl-0.9.0-linux-x86_64.tar.xz) | [`rayman2-pc-sdl-0.9.0-linux-i686.tar.xz`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.9.0/rayman2-pc-sdl-0.9.0-linux-i686.tar.xz) |
+| Windows | [`rayman2-pc-sdl-v0.10.0-win64.zip`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.10.0/rayman2-pc-sdl-v0.10.0-win64.zip) | [`rayman2-pc-sdl-v0.10.0-win32.zip`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.10.0/rayman2-pc-sdl-v0.10.0-win32.zip) |
+| Linux, any distribution | [`rayman2-pc-sdl-0.10.0-x86_64.AppImage`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.10.0/rayman2-pc-sdl-0.10.0-x86_64.AppImage) | [`rayman2-pc-sdl-0.10.0-i686.AppImage`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.10.0/rayman2-pc-sdl-0.10.0-i686.AppImage) |
+| Debian 13 / Ubuntu 26.04+ | [`rayman2-pc-sdl_0.10.0_amd64.deb`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.10.0/rayman2-pc-sdl_0.10.0_amd64.deb) | [`rayman2-pc-sdl_0.10.0_i386.deb`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.10.0/rayman2-pc-sdl_0.10.0_i386.deb) |
+| Linux, plain folder (start `AppRun`) | [`rayman2-pc-sdl-0.10.0-linux-x86_64.tar.xz`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.10.0/rayman2-pc-sdl-0.10.0-linux-x86_64.tar.xz) | [`rayman2-pc-sdl-0.10.0-linux-i686.tar.xz`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.10.0/rayman2-pc-sdl-0.10.0-linux-i686.tar.xz) |
+| macOS 11 or newer (Intel and Apple silicon) | [`rayman2-pc-sdl-0.10.0-macos.dmg`](https://github.com/Torisutan/rayman2-pc-sdl/releases/download/v0.10.0/rayman2-pc-sdl-0.10.0-macos.dmg) | |
 
 On a 64-bit system take the 64-bit file: it needs no 32-bit libraries.
 
@@ -103,6 +90,10 @@ On a 64-bit system take the 64-bit file: it needs no 32-bit libraries.
   (`Rayman2.exe`, `SDL3.dll`; up to v0.6.3 also `DLL/GliGL3vf.dll`) into the game folder. Needs the Visual C++
   2015-2022 redistributable (x64 for `win64`, x86 for `win32`). The renderers
   are part of the exe.
+- **macOS** (11 or newer, Intel and Apple silicon): open the `.dmg` and drag the app into Applications. It is not registered with
+  Apple, so macOS refuses the first start: then System Settings, Privacy & Security, Open Anyway (macOS 14 and older: right-click,
+  Open). The first start asks for the installed game folder; the GOG installer needs Windows, so copy the folder from there. Checked
+  on an Intel Mac; on Apple silicon only that it starts.
 - **Renderer:** OpenGL 3.3 (default) or Vulkan 1.3, on macOS Metal: Port Options, Graphics.
 - **Linux:** the AppImage (any distribution; make it executable), the tarball (the AppImage's
   folder, start its `AppRun`) or the `.deb`; Arch: `tools/linux/PKGBUILD` (the release) or
@@ -183,7 +174,7 @@ cmake --preset linux
 cmake --build --preset linux
 ```
 
-macOS: Apple's command line tools, CMake, Ninja, SDL3, `glslc` and `spirv-cross`; there is no download yet:
+macOS: Apple's command line tools, CMake, Ninja, SDL3, `glslc` and `spirv-cross`:
 
 ```
 cmake --preset macos -DR2_GLI_MTL=ON

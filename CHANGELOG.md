@@ -6,25 +6,12 @@ not listed here.
 
 ## Unreleased
 
-- **macOS, built from source**: the game runs on the Mac with OpenGL or with a Metal renderer of its own. Both show the original
-  look; Modern graphics, anisotropy, render scale and anti-aliasing need Metal. Choose it in Port Options, Graphics. Options and saves are in
-  `~/Library/Application Support/UbiSoft/Rayman 2`. There is no download yet: [BUILDING.md](BUILDING.md). Checked on an Intel Mac.
-  The Vulkan renderer can be built on the Mac, too, through MoltenVK (unbelievableflavour, #20; checked on Apple silicon).
-- **Vulkan: clean edges with a render scale over 100 %**: the picture no longer has a line of the background's colour along its
-  left and top edge, on Intel graphics also along the right and bottom one (BUGS 64).
-- **Fixed: Modern graphics could freeze for up to a second** when a very large part of a level came into view, for instance in
-  Boat01, and parts of it threw no light back on Rayman.
-- **Fixed: a crash at the start with a long path to the saves**, over about 115 characters, when there are two or more (BUGS 66).
-- **Vulkan: levels load a little faster**: their objects and the textures with surface depth no longer pass through slow memory.
-- **Fixed: a possible crash with very many see-through triangles** on the screen in the original renderer (BUGS 65; found and fixed by
-  unbelievableflavour, #22).
-- **New: start straight in a level** (for developers): with `R2_START_LEVEL=Learn_10` in the environment the game goes there from the
-  menu by itself. Such a game is not saved, and your saves stay as they are (unbelievableflavour, #18).
-- **Texture packs with larger textures work**: a `Textures.cnt` with larger pictures in the Data folder no longer crashes the game,
-  and its textures are shown at their full size.
-- **New: HD textures** (Port Options, Graphics; off by default): put a texture pack beside the original as `Data/TexturesHD.cnt` and
-  switch between the two while the game runs. Without that file the entry is greyed out. The game comes with no pack
-  (unbelievableflavour, #17).
+## v0.10.0 (2027-01-01)
+
+Grass, depth in planks and stones, a smoother Rayman and texture packs, all by unbelievableflavour. All of it is off at first
+and can be switched in Port Options. The game now also runs on the Mac, and Modern graphics no longer
+freezes in large levels. Settings and saves carry over.
+
 - **New: Grass** (Port Options, Graphics; needs Modern graphics; off by default, moderate or lush): blades that move in the wind and give way to
   Rayman, on the grass and moss of the forests and glades and the brown leaves of The Canopy. It can be switched during play
   (unbelievableflavour, #19).
@@ -39,6 +26,41 @@ not listed here.
 - **New: smooth Rayman** (Skin select): Rayman's head, hair, body, hands and shoes are rounder, made from the original's parts as the
   game runs, with his own textures. His shadow in Modern graphics is rounder, too
   (unbelievableflavour, #22).
+- **New: HD textures** (Port Options, Graphics; off by default): put a texture pack beside the original as `Data/TexturesHD.cnt` and
+  switch between the two while the game runs. Without that file the entry is greyed out. The game comes with no pack
+  (unbelievableflavour, #17).
+- **New: macOS**: one app for Intel and Apple silicon, macOS 11 or newer. The game runs on the Mac with OpenGL or with a Metal renderer of its own. Both show the original
+  look; Modern graphics, anisotropy, render scale and anti-aliasing need Metal. Choose it in Port Options, Graphics. Options and saves are in
+  `~/Library/Application Support/UbiSoft/Rayman 2`. The app is not registered with Apple: the first start
+  has to be allowed in System Settings, Privacy & Security (README.txt in the download). Checked on an Intel Mac; on Apple silicon
+  only that it starts.
+  The Vulkan renderer can be built on the Mac, too, through MoltenVK (unbelievableflavour, #20; checked on Apple silicon).
+- **Texture packs with larger textures work**: a `Textures.cnt` with larger pictures in the Data folder no longer crashes the game,
+  and its textures are shown at their full size.
+- **Fixed: Modern graphics could freeze for up to a second** when a very large part of a level came into view, for instance in
+  Boat01, and parts of it threw no light back on Rayman.
+- **Fixed: a possible crash with very many see-through triangles** on the screen in the original renderer (BUGS 65; found and fixed by
+  unbelievableflavour, #22).
+- **Fixed: a crash at the start with a long path to the saves**, over about 115 characters, when there are two or more (BUGS 66).
+- **Vulkan: clean edges with a render scale over 100 %**: the picture no longer has a line of the background's colour along its
+  left and top edge, on Intel graphics also along the right and bottom one (BUGS 64).
+- **Vulkan: levels load a little faster**: their objects and the textures with surface depth no longer pass through slow memory.
+- **New: start straight in a level** (for developers): with `R2_START_LEVEL=Learn_10` in the environment the game goes there from the
+  menu by itself. Such a game is not saved, and your saves stay as they are (unbelievableflavour, #18).
+
+### Downloads
+
+| System | 64-bit | 32-bit |
+|---|---|---|
+| Windows | `rayman2-pc-sdl-v0.10.0-win64.zip` | `rayman2-pc-sdl-v0.10.0-win32.zip` |
+| Linux, any distribution | `rayman2-pc-sdl-0.10.0-x86_64.AppImage` | `rayman2-pc-sdl-0.10.0-i686.AppImage` |
+| Debian 13 / Ubuntu 26.04+ | `rayman2-pc-sdl_0.10.0_amd64.deb` | `rayman2-pc-sdl_0.10.0_i386.deb` |
+| Linux, plain folder (start `AppRun`) | `rayman2-pc-sdl-0.10.0-linux-x86_64.tar.xz` | `rayman2-pc-sdl-0.10.0-linux-i686.tar.xz` |
+| macOS 11 or newer (Intel and Apple silicon) | `rayman2-pc-sdl-0.10.0-macos.dmg` | |
+
+On a 64-bit system take the 64-bit file (Windows: the Visual C++ 2015-2022 x64
+redistributable; Linux AppImage and folder: glibc 2.35 or newer, OpenGL 3.3). RecompLauncher
+picks the right file by itself.
 
 ## v0.9.0 (2026-12-31)
 

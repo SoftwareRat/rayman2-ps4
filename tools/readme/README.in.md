@@ -31,13 +31,15 @@ Details: [CHANGELOG.md](CHANGELOG.md). Next: [docs/ROADMAP.md](docs/ROADMAP.md).
 ## Original and Modern graphics
 
 The original look is the default. Modern, a second renderer for 64-bit with Vulkan or Metal (Port Options,
-Modern graphics), adds light from what glows, soft shadows and shining metal. Left Original, right
-Modern:
+Modern graphics), adds light from what glows, soft shadows and shining metal; grass, surface depth and a smoother
+Rayman can be switched on beside it. Left Original, right Modern with all of them:
 
 | | |
 |---|---|
-| ![A laser beam lights the tunnel around it](docs/images/modern_laser.jpg) | ![Red beams light the wall and the floor](docs/images/modern_beams.jpg) |
-| ![A lamp shines back from the robot's metal](docs/images/modern_metal.jpg) | ![Soft shadows on the ground](docs/images/modern_shadows.jpg) |
+| ![Grass grows around the portal in the Glade](docs/images/modern_grass.jpg) | ![A laser beam lights the tunnel around it](docs/images/modern_laser.jpg) |
+| ![Rayman with a round nose, head and hands](docs/images/modern_skin.jpg) | ![Red beams light the wall and the floor](docs/images/modern_beams.jpg) |
+| ![The planks of a bridge stand out](docs/images/modern_planks.jpg) | ![A lamp shines back from the robot's metal](docs/images/modern_metal.jpg) |
+| ![A portal's light falls on the stones](docs/images/modern_portal.jpg) | ![Shadows in the grass](docs/images/modern_shadows.jpg) |
 
 ## Install
 
@@ -52,6 +54,10 @@ On a 64-bit system take the 64-bit file: it needs no 32-bit libraries.
   (`Rayman2.exe`, `SDL3.dll`; up to v0.6.3 also `DLL/GliGL3vf.dll`) into the game folder. Needs the Visual C++
   2015-2022 redistributable (x64 for `win64`, x86 for `win32`). The renderers
   are part of the exe.
+- **macOS** (11 or newer, Intel and Apple silicon): open the `.dmg` and drag the app into Applications. It is not registered with
+  Apple, so macOS refuses the first start: then System Settings, Privacy & Security, Open Anyway (macOS 14 and older: right-click,
+  Open). The first start asks for the installed game folder; the GOG installer needs Windows, so copy the folder from there. Checked
+  on an Intel Mac; on Apple silicon only that it starts.
 - **Renderer:** OpenGL 3.3 (default) or Vulkan 1.3, on macOS Metal: Port Options, Graphics.
 - **Linux:** the AppImage (any distribution; make it executable), the tarball (the AppImage's
   folder, start its `AppRun`) or the `.deb`; Arch: `tools/linux/PKGBUILD` (the release) or
@@ -132,7 +138,7 @@ cmake --preset linux
 cmake --build --preset linux
 ```
 
-macOS: Apple's command line tools, CMake, Ninja, SDL3, `glslc` and `spirv-cross`; there is no download yet:
+macOS: Apple's command line tools, CMake, Ninja, SDL3, `glslc` and `spirv-cross`:
 
 ```
 cmake --preset macos -DR2_GLI_MTL=ON

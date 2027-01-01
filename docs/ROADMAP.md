@@ -3,7 +3,7 @@
 Milestones of this fork. The detailed plan, its rules and measurements are in [PLAN.md](PLAN.md);
 this page is the overview. Milestone numbers are not release numbers: the last column names the
 release that shipped a milestone or a large part of it ([CHANGELOG.md](../CHANGELOG.md)). Order can
-change when measurements say so. Latest release: v0.9.0 (2026-12-31).
+change when measurements say so. Latest release: v0.10.0 (2027-01-01).
 
 | Milestone | Content | Status | Released in |
 |---|---|---|---|
@@ -15,7 +15,7 @@ change when measurements say so. Latest release: v0.9.0 (2026-12-31).
 | v0.6 | Frame rate decoupled from game logic | **done** (2026-12-09) | v0.6.0 |
 | v1.0 | Windows (32- and 64-bit) and Linux | builds released; all play identically (2026-12-25) | v0.5.0, v0.7.0 |
 | cleanup | Code cleanup without new features: dead console and editor code, always-on options, DirectX 6 and the Windows sound backends; strict compiler warnings, one build description, the renderer switchable while the game runs | **done** (2026-12-25) | v0.7.0 |
-| later | macOS | builds from source, with OpenGL or Metal, with Metal also Modern graphics (2027-01-01), or with Vulkan through MoltenVK; a download open | |
+| later | macOS | an app for Intel and Apple silicon, with OpenGL or Metal, with Metal also Modern graphics (2027-01-01); a play test on Apple silicon open | v0.10.0 |
 | later | Advanced settings menu (now "Port Options"; replaces the website entry) | **done** (2026-11-29; its Dreamcast switch waits for the reading below) | v0.3.0 |
 | later | Port Options in pages: display, graphics, lighting, effects; with the renderer, Moving lights and Bloom | **done** (2026-12-25) | v0.8.0 |
 | later | Loading without stutter | music, saving, level changes and the start done (2026-12-26); a test on a slow machine open | v0.8.1 |
@@ -26,10 +26,10 @@ change when measurements say so. Latest release: v0.9.0 (2026-12-31).
 | later | Vulkan renderer: the original's look, transform and lighting on the GPU | **done** (2026-12-25) | v0.7.0 |
 | later | Original and modern apart: the lighting extras leave the original renderer | **done** (2026-12-28) | |
 | v0.9 | Modern renderer beside the original one: lights per pixel, shadows, materials, probes, effects | **done** (2026-12-31) | v0.9.0 |
-| later | HD textures: a texture pack beside the original's, switched during play | **done** (2026-12-31, by unbelievableflavour) | |
-| later | Grass for Modern graphics | **done** (2026-12-31, by unbelievableflavour) | |
-| later | Surface depth for Modern graphics: planks, carved stones, cages | **done** (2026-12-31, by unbelievableflavour) | |
-| later | Skin select: a smooth Rayman beside the original | **done** (2026-12-31, by unbelievableflavour) | |
+| later | HD textures: a texture pack beside the original's, switched during play | **done** (2026-12-31, by unbelievableflavour) | v0.10.0 |
+| later | Grass for Modern graphics | **done** (2026-12-31, by unbelievableflavour) | v0.10.0 |
+| later | Surface depth for Modern graphics: planks, carved stones, cages | **done** (2026-12-31, by unbelievableflavour) | v0.10.0 |
+| later | Skin select: a smooth Rayman beside the original | **done** (2026-12-31, by unbelievableflavour) | v0.10.0 |
 | later | Path traced renderer | open, after the modern renderer | |
 | later | Reading the Dreamcast level files | inventory done (2026-11-29), loading open | |
 
@@ -37,7 +37,7 @@ How the finished milestones were reached: [history/PLAN_full.md](history/PLAN_fu
 
 ## v1.0: desktop platforms
 Windows (32- and 64-bit) and Linux from one source. The regression run of the 32-bit Windows build is the
-one reference for all of them. macOS builds from source and plays identically (Intel Mac);
+one reference for all of them. macOS plays identically (Intel Mac);
 Modern graphics there runs through MoltenVK, checked by its author on Apple silicon. A download comes later.
 
 ## Loading without stutter
