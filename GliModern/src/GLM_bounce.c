@@ -15,12 +15,12 @@
 #include <math.h>
 #include <string.h>
 
-#define C_xCell         6.0f        /* the lumps' */
-#define C_xMaxPiece     C_xCell     /* a face's longest side; a longer one is halved */
+#define C_xCell         6.0f        /* the lumps'; larger in a sector that would have too many */
 #define C_lMaxHalvings  12
-#define C_lMaxLumps     16384
+#define C_lMaxLumps     32768
+#define C_lMaxOfSector  8192
 #define C_lMaxSectors   256
-#define C_lNbKeys       8192        /* a power of two, more than a sector has lumps */
+#define C_lNbKeys       (2 * C_lMaxOfSector)    /* never full: a full one is searched whole for every piece that has no lump */
 #define C_lMaxPoints    2500        /* SCT_fn_bGetSceneStartColors */
 #define C_xReach        40.0f       /* a lump farther away gives nothing */
 #define C_xStrength     2.5f        /* 1: thrown back once, as measured; hardly seen */
@@ -38,8 +38,8 @@ typedef struct GLM_tdstLump_
 
 typedef struct GLM_tdstLumpKey_
 {
-    long a4_lAt[4];             /* the cell and the side */
-    long lLump;                 /* + 1, 0: none */
+    int32_t a4_lAt[4];          /* the cell and the side */
+    int32_t lLump;              /* + 1, 0: none */
 } GLM_tdstLumpKey;
 
 typedef struct GLM_tdstLumpSector_
@@ -55,6 +55,9 @@ static GLM_tdstLumpKey    GLM_gs_a_stLumpKey[C_lNbKeys];
 static GLM_tdstLumpSector GLM_gs_a_stLumpSector[C_lMaxSectors];
 static long               GLM_gs_lNbLumps = 0;
 static long               GLM_gs_lNbLumpSectors = 0;
+static float              GLM_gs_xCell;                 /* of the sector that is gathered */
+static long               GLM_gs_lFirstLump;            /* its */
+static long               GLM_gs_bNoRoom;               /* for its next lump */
 static const void        *GLM_gs_hBounceOwner;         /* the actor of the last answer in this frame */
 static float              GLM_gs_a12_xBounce[12];
 
@@ -72,36 +75,39 @@ static long GLM_fn_bBounce(void)
     return s_bBounce;
 }
 
+/* NULL: no room */
 static GLM_tdstLump *GLM_fn_p_stLumpAt(const float *_a3_xPosition, const float *_a3_xNormal)
 {
-    long a4_lAt[4], lSide = 0, k;
+    int32_t a4_lAt[4];
+    long lSide = 0, k;
     uint32_t ulKey;
 
     for ( k = 0 ; k < 3 ; k++ )
     {
-        a4_lAt[k] = (long)floorf(_a3_xPosition[k] / C_xCell);
+        a4_lAt[k] = (int32_t)floorf(_a3_xPosition[k] / GLM_gs_xCell);
         lSide = fabsf(_a3_xNormal[k]) > fabsf(_a3_xNormal[lSide]) ? k : lSide;
     }
-    a4_lAt[3] = 2 * lSide + (_a3_xNormal[lSide] < 0.0f);
+    a4_lAt[3] = (int32_t)(2 * lSide + (_a3_xNormal[lSide] < 0.0f));
     ulKey = ((uint32_t)a4_lAt[0] * 73856093u ^ (uint32_t)a4_lAt[1] * 19349663u ^ (uint32_t)a4_lAt[2] * 83492791u ^ (uint32_t)a4_lAt[3] * 2654435761u) % C_lNbKeys;
-    for ( k = 0 ; k < C_lNbKeys && GLM_gs_a_stLumpKey[ulKey].lLump != 0 ; k++, ulKey = (ulKey + 1) % C_lNbKeys )
+    for ( ; GLM_gs_a_stLumpKey[ulKey].lLump != 0 ; ulKey = (ulKey + 1) % C_lNbKeys )
     {
         if ( memcmp(GLM_gs_a_stLumpKey[ulKey].a4_lAt, a4_lAt, sizeof(a4_lAt)) == 0 )
         {
             return &GLM_gs_a_stLump[GLM_gs_a_stLumpKey[ulKey].lLump - 1];
         }
     }
-    if ( k == C_lNbKeys || GLM_gs_lNbLumps == C_lMaxLumps )
+    if ( GLM_gs_lNbLumps == C_lMaxLumps || GLM_gs_lNbLumps - GLM_gs_lFirstLump == C_lMaxOfSector )
     {
+        GLM_gs_bNoRoom = 1;
         return NULL;
     }
     memcpy(GLM_gs_a_stLumpKey[ulKey].a4_lAt, a4_lAt, sizeof(a4_lAt));
     memset(&GLM_gs_a_stLump[GLM_gs_lNbLumps], 0, sizeof(GLM_tdstLump));
-    GLM_gs_a_stLumpKey[ulKey].lLump = ++GLM_gs_lNbLumps;
+    GLM_gs_a_stLumpKey[ulKey].lLump = (int32_t)++GLM_gs_lNbLumps;
     return &GLM_gs_a_stLump[GLM_gs_lNbLumps - 1];
 }
 
-/* a face, or a piece of it: its corners' places and colours, its normal times its area */
+/* a face, or a piece of it, no side longer than a cell: its corners' places and colours, its normal times its area */
 static void GLM_fn_vGatherFace(const float *_a6_xA, const float *_a6_xB, const float *_a6_xC, const float *_a3_xNormal, long _lHalvings)
 {
     const float *a3_p_xCorner[3];
@@ -109,6 +115,10 @@ static void GLM_fn_vGatherFace(const float *_a6_xA, const float *_a6_xB, const f
     GLM_tdstLump *p_stLump;
     long lLongest, k;
 
+    if ( GLM_gs_bNoRoom )
+    {
+        return;
+    }
     a3_p_xCorner[0] = _a6_xA;
     a3_p_xCorner[1] = _a6_xB;
     a3_p_xCorner[2] = _a6_xC;
@@ -119,7 +129,7 @@ static void GLM_fn_vGatherFace(const float *_a6_xA, const float *_a6_xB, const f
         a3_xSide2[2] += (_a6_xA[k] - _a6_xC[k]) * (_a6_xA[k] - _a6_xC[k]);
     }
     lLongest = a3_xSide2[0] >= a3_xSide2[1] ? (a3_xSide2[0] >= a3_xSide2[2] ? 0 : 2) : (a3_xSide2[1] >= a3_xSide2[2] ? 1 : 2);
-    if ( a3_xSide2[lLongest] > C_xMaxPiece * C_xMaxPiece && _lHalvings > 0 )
+    if ( a3_xSide2[lLongest] > GLM_gs_xCell * GLM_gs_xCell && _lHalvings > 0 )
     {
         const float *p_xFrom = a3_p_xCorner[lLongest], *p_xTo = a3_p_xCorner[(lLongest + 1) % 3], *p_xThird = a3_p_xCorner[(lLongest + 2) % 3];
         float a3_xHalf[3];
@@ -222,18 +232,58 @@ static void GLM_fn_vGatherObject(const SCT_tdstScene *_p_stScene, const SCT_tdst
     }
 }
 
+/* 0: no room for all of it */
+static long GLM_fn_bGatherSector(const SCT_tdstScene *_p_stScene, long _lSector)
+{
+    GLM_tdstLumpSector *p_stSector = &GLM_gs_a_stLumpSector[GLM_gs_lNbLumpSectors++];
+    long lObject, i, k;
+
+    memset(p_stSector, 0, sizeof(*p_stSector));
+    p_stSector->hSector = _p_stScene->d_stSector[_lSector].hSprObj;
+    p_stSector->lFirst = GLM_gs_lFirstLump = GLM_gs_lNbLumps;
+    /* one with too many lumps: again with larger ones */
+    for ( GLM_gs_xCell = C_xCell, GLM_gs_bNoRoom = 1 ; GLM_gs_bNoRoom && GLM_gs_lNbLumps != C_lMaxLumps ; GLM_gs_xCell *= 2.0f )
+    {
+        GLM_gs_lNbLumps = GLM_gs_lFirstLump;
+        GLM_gs_bNoRoom = 0;
+        memset(GLM_gs_a_stLumpKey, 0, sizeof(GLM_gs_a_stLumpKey));
+        for ( lObject = 0 ; lObject < _p_stScene->lNbObjects ; lObject++ )
+        {
+            if ( _p_stScene->d_stObject[lObject].lSector == _lSector )
+            {
+                GLM_fn_vGatherObject(_p_stScene, &_p_stScene->d_stObject[lObject]);
+            }
+        }
+    }
+    p_stSector->lNb = GLM_gs_lNbLumps - p_stSector->lFirst;
+    for ( i = p_stSector->lFirst ; i < GLM_gs_lNbLumps ; i++ )
+    {
+        GLM_tdstLump *p_stLump = &GLM_gs_a_stLump[i];
+
+        for ( k = 0 ; k < 3 ; k++ )
+        {
+            p_stLump->a3_xPosition[k] /= SDL_max(p_stLump->xArea, 1e-6f);
+            p_stLump->a3_xColor[k] /= SDL_max(p_stLump->xArea, 1e-6f);
+            p_stSector->a3_xMin[k] = i == p_stSector->lFirst ? p_stLump->a3_xPosition[k] : SDL_min(p_stSector->a3_xMin[k], p_stLump->a3_xPosition[k]);
+            p_stSector->a3_xMax[k] = i == p_stSector->lFirst ? p_stLump->a3_xPosition[k] : SDL_max(p_stSector->a3_xMax[k], p_stLump->a3_xPosition[k]);
+        }
+    }
+    return !GLM_gs_bNoRoom;
+}
+
 /* before a frame's first question: the lumps of the sectors that are new. One that leaves the scene keeps its lumps, so an actor
-   near it does not change; a cut or another level starts afresh */
+   near it does not change; a cut, another level or no more room starts afresh */
 void GLM_fn_vGatherBounce(const SCT_tdstScene *_p_stScene)
 {
-    long lSector, lObject, i, k;
+    long bAfresh = _p_stScene->bCameraCut, bAgain = 0;
+    long lSector, i;
 
     GLM_gs_hBounceOwner = NULL;
     if ( !GLM_fn_bBounce() )
     {
         return;
     }
-    if ( _p_stScene->bCameraCut )
+    if ( bAfresh )
     {
         GLM_fn_vForgetBounce();
     }
@@ -243,41 +293,25 @@ void GLM_fn_vGatherBounce(const SCT_tdstScene *_p_stScene)
     }
     for ( lSector = 0 ; lSector < _p_stScene->lNbSectors ; lSector++ )
     {
-        GLM_tdstLumpSector *p_stSector = &GLM_gs_a_stLumpSector[GLM_gs_lNbLumpSectors];
-
         for ( i = 0 ; i < GLM_gs_lNbLumpSectors && GLM_gs_a_stLumpSector[i].hSector != _p_stScene->d_stSector[lSector].hSprObj ; i++ )
         {
         }
-        if ( i < GLM_gs_lNbLumpSectors || i == C_lMaxSectors )
+        if ( i < GLM_gs_lNbLumpSectors )
         {
             continue;
         }
-        memset(p_stSector, 0, sizeof(*p_stSector));
-        p_stSector->hSector = _p_stScene->d_stSector[lSector].hSprObj;
-        p_stSector->lFirst = GLM_gs_lNbLumps;
-        p_stSector->xShare = _p_stScene->bCameraCut ? 1.0f : 0.0f;
-        memset(GLM_gs_a_stLumpKey, 0, sizeof(GLM_gs_a_stLumpKey));
-        for ( lObject = 0 ; lObject < _p_stScene->lNbObjects ; lObject++ )
+        if ( (i == C_lMaxSectors || !GLM_fn_bGatherSector(_p_stScene, lSector)) && !bAgain )
         {
-            if ( _p_stScene->d_stObject[lObject].lSector == lSector )
-            {
-                GLM_fn_vGatherObject(_p_stScene, &_p_stScene->d_stObject[lObject]);
-            }
+            /* those that left the scene go */
+            GLM_fn_vForgetBounce();
+            bAfresh = bAgain = 1;
+            lSector = -1;
+            continue;
         }
-        p_stSector->lNb = GLM_gs_lNbLumps - p_stSector->lFirst;
-        for ( i = p_stSector->lFirst ; i < GLM_gs_lNbLumps ; i++ )
+        if ( i < C_lMaxSectors )
         {
-            GLM_tdstLump *p_stLump = &GLM_gs_a_stLump[i];
-
-            for ( k = 0 ; k < 3 ; k++ )
-            {
-                p_stLump->a3_xPosition[k] /= SDL_max(p_stLump->xArea, 1e-6f);
-                p_stLump->a3_xColor[k] /= SDL_max(p_stLump->xArea, 1e-6f);
-                p_stSector->a3_xMin[k] = i == p_stSector->lFirst ? p_stLump->a3_xPosition[k] : SDL_min(p_stSector->a3_xMin[k], p_stLump->a3_xPosition[k]);
-                p_stSector->a3_xMax[k] = i == p_stSector->lFirst ? p_stLump->a3_xPosition[k] : SDL_max(p_stSector->a3_xMax[k], p_stLump->a3_xPosition[k]);
-            }
+            GLM_gs_a_stLumpSector[i].xShare = bAfresh ? 1.0f : 0.0f;
         }
-        GLM_gs_lNbLumpSectors++;
     }
 }
 

@@ -221,6 +221,8 @@ comes first and clears the target itself: ending a pass and going on with it cos
   Built in `GLM_bounce.c` (`R2_BOUNCE=0` in the environment: none), without a baked grid or a file: a sector's faces are gathered once into lumps (6-unit cells, six sides, stored
   colour times the texture's mean), an actor's sum over the lumps within 40 units is one light per colour with a way it comes from, taken by the normal in the vertex shader. 2.5 times
   what one throw back gives: once is hardly seen. A sector new in the scene fades in over 32 frames, one that leaves keeps its lumps until a cut. Only a lump's own back hides it.
+  A sector with more than 8192 lumps is gathered again with cells twice as large (21 of 665 in all levels' first 300 frames; before, the full key table was searched whole for every further
+  piece: 870 ms in Boat01, now 8 ms at most on the same Mac); when all 32768 are used, the sectors out of the scene are dropped.
 - Soft sprites (30.12.2026; `R2_SOFT=0` in the environment: none): a sprite that faces the camera fades over the last quarter of its half size, at most 0.5 units, before what is behind it.
   Not the ones without a depth test or drawn in front. In frames that have such sprites the blended triangles get a rendering of their own that reads the scene's depth (with samples: the first
   one's, resolved). Twice the way took the bright middle out of large glows. Nothing measurable on the MX130,

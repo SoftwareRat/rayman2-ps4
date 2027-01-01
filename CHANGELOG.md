@@ -12,6 +12,8 @@ not listed here.
   Built with the Vulkan renderer it also has Modern graphics, through MoltenVK (unbelievableflavour, #20; checked on Apple silicon).
 - **Vulkan: clean edges with a render scale over 100 %**: the picture no longer has a line of the background's colour along its
   left and top edge, on Intel graphics also along the right and bottom one (BUGS 64).
+- **Fixed: Modern graphics could freeze for up to a second** when a very large part of a level came into view, for instance in
+  Boat01, and parts of it threw no light back on Rayman.
 - **Vulkan: levels load a little faster**: their objects and the textures with surface depth no longer pass through slow memory.
 - **Fixed: a possible crash with very many see-through triangles** on the screen in the original renderer (BUGS 65; found and fixed by
   unbelievableflavour, #22).

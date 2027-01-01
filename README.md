@@ -48,6 +48,7 @@ You need your own copy of the game. This repository contains no game data and no
 
 - macOS, built from source
 - Vulkan: clean edges with a render scale over 100 %
+- Fixed: Modern graphics could freeze for up to a second
 - Vulkan: levels load a little faster
 - Fixed: a possible crash with very many see-through triangles
 - New: start straight in a level
