@@ -14,6 +14,7 @@ not listed here.
   left and top edge, on Intel graphics also along the right and bottom one (BUGS 64).
 - **Fixed: Modern graphics could freeze for up to a second** when a very large part of a level came into view, for instance in
   Boat01, and parts of it threw no light back on Rayman.
+- **Fixed: a crash at the start with a long path to the saves**, over about 115 characters, when there are two or more (BUGS 66).
 - **Vulkan: levels load a little faster**: their objects and the textures with surface depth no longer pass through slow memory.
 - **Fixed: a possible crash with very many see-through triangles** on the screen in the original renderer (BUGS 65; found and fixed by
   unbelievableflavour, #22).

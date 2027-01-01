@@ -324,10 +324,10 @@ ACP_tdxBool __cdecl fn_bSaveGameInSlot(unsigned long ulSlotId)
 /* 0x00410980 */
 unsigned char __cdecl GAM_PC_fn_bBuildSaveSlotPath(char *pszOut, long lSlotId)
 {
-    char szPath[128];
+    /* FIX(BUGS.md#66) */
+    char szPath[FIL_PATH_BUFFER_SIZE];
 
-    sprintf(szPath, "%s\\%s%i", FIL_PC_fn_szGetDirectoryOfSaveGame(), "Slot", (int)lSlotId);
-    if (strlen(szPath) > sizeof(szPath))
+    if (snprintf(szPath, sizeof(szPath), "%s\\%s%i", FIL_PC_fn_szGetDirectoryOfSaveGame(), "Slot", (int)lSlotId) >= (int)sizeof(szPath))
         return 0;
     strcpy(pszOut, szPath);
     return 1;
@@ -364,8 +364,8 @@ long __cdecl GAM_PC_fn_lCompareSaveSlotDates(char *pszDirA, char *pszDirB);
 /* 0x4A7064 */
 unsigned char __cdecl GAM_PC_fn_ucSortSaveSlotsByDate(void)
 {
-    char              szPathA[128];
-    char              szPathB[128];
+    char              szPathA[FIL_PATH_BUFFER_SIZE];     /* FIX(BUGS.md#66) */
+    char              szPathB[FIL_PATH_BUFFER_SIZE];
     char              szTmpName[12];
     char              szTmpScore[12];
     long              lPass;
@@ -457,8 +457,8 @@ char *__cdecl GAM_PC_fn_szFormatSaveSlotDate(long lSlotId)
 
     /* FIX(BUGS.md#20) */
     /* the date text is returned in it: static, not on the stack */
-    static char        szDir[128];
-    char               szFile[128];
+    static char        szDir[FIL_PATH_BUFFER_SIZE];     /* FIX(BUGS.md#66) */
+    char               szFile[FIL_PATH_BUFFER_SIZE + 12];
     struct _finddata_t stFind;
     intptr_t           hFind;
     struct tm         *p_stTime;
