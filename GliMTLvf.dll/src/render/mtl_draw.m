@@ -258,6 +258,7 @@ static void fn_vInitOptions(void)
     GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityAnisotropy, 1L << (C_lMTLNbAnisotropies - 1));
     GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityRenderScale, (gs_hScalePipeline != nil) ? C_lRenderScaleMax : 100);
     GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityAntiAliasing, lSamples);
+    GLD_PC_vSetQualityLimit(GLD_PC_C_lQualityModern, 1);
 }
 
 /* The render scale the engine asks for */

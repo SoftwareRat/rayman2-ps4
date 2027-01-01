@@ -151,7 +151,7 @@ typedef struct GLM_tdstCorner_
     uint32_t ulPoint;
     uint32_t ulDraw;
 } GLM_tdstCorner;
-SDL_COMPILE_TIME_ASSERT(GLM_corner, sizeof(GLM_tdstCorner) == GLM_C_ulCornerSize && offsetof(GLM_tdstCorner, ulDraw) == 36);
+SDL_COMPILE_TIME_ASSERT(GLM_corner, sizeof(GLM_tdstCorner) == GLM_C_ulCornerSize && offsetof(GLM_tdstCorner, ulDraw) == GLM_C_ulCornerDraw);
 
 typedef struct GLM_tdstBlended_
 {
@@ -231,7 +231,8 @@ void GLM_fn_vCloseScene(void)
 static long GLM_fn_bMakeData(void)
 {
     static const GLM_tdstSceneRoom stRoom = { C_ulLightOffset, C_lMaxLights * sizeof(GLM_tdstLight), C_ulListOffset, C_lMaxObjectLights * sizeof(uint32_t),
-                                              C_ulColorOffset, C_ulColorBytes, C_ulCornerOffset + 3 * (C_lMaxBlended + 2) * sizeof(GLM_tdstCorner) };
+                                              C_ulColorOffset, C_ulColorBytes, C_ulCornerOffset + 3 * (C_lMaxBlended + 2) * sizeof(GLM_tdstCorner),
+                                              C_ulDrawOffset, sizeof(GLM_tdstDraw), offsetof(GLM_tdstDraw, ulTexture) };
     long i;
 
     if ( GLM_gs_a_stFrame[0].p_ucMapped != NULL )

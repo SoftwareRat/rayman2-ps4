@@ -39,7 +39,7 @@ its own, not by conditions in the engine.
 | `RAYMAN2_DREAMCAST_LEVELS` | option | "Dreamcast loading", below |
 | `USE_GLI_VK` | option | the Vulkan driver beside the OpenGL one |
 | `USE_GLI_MTL` | option, macOS | the Metal driver beside the OpenGL one |
-| `RAYMAN2_MODERN` | 64-bit with Vulkan | "Modern renderer", below |
+| `RAYMAN2_MODERN` | 64-bit with Vulkan or Metal | "Modern renderer", below |
 | `USE_PROFILER` | option | "Performance", below |
 | `RAYMAN2_REGRESS` | option, on | the regression harness; does nothing while no scenario is set |
 
@@ -123,8 +123,10 @@ A path traced renderer comes after it.
 
 **Where it lives.** Two parts. What reads the engine is in the engine, beside the draw it follows: the scene feed
 `SCT/SctScene.c`. The renderer is a module of its own, `GliModern/`, linked into 64-bit builds with Vulkan
-(`RAYMAN2_MODERN`). It is no third driver: it uses the Vulkan driver's device, uploads, elements and textures, because
-the driver draws the HUD and the menus on top in the same frame.
+or Metal (`RAYMAN2_MODERN`). It is no third driver: it uses the driver's device, uploads, elements and textures, because
+the driver draws the HUD and the menus on top in the same frame. What it asks of the card goes through one header,
+`GLM_dev.h`: `GLM_devVK.c` answers with Vulkan, `GLM_devMTL.m` with Metal (in work: not yet with anti-aliasing, and below
+100 % render scale without the picture behind the world).
 
 **The scene feed.** Before the sectors are sent, a list of every object the draw could send, seen or not: the
 superobject as its stable id, the level of detail, the matrix it is drawn with (between two steps with High FPS) and

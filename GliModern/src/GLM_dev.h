@@ -3,7 +3,7 @@
 /*
  ----------------------------------------------------------------------------------------
   GLM_dev.h : the modern renderer's device layer: what its passes ask of the graphics
-  card, in its own words. GLM_devVK.c answers with Vulkan.
+  card, in its own words. GLM_devVK.c answers with Vulkan, GLM_devMTL.m with Metal.
  ----------------------------------------------------------------------------------------
  */
 #include <stddef.h>
@@ -235,6 +235,8 @@ typedef struct GLM_tdstSceneRoom_
     uint32_t    ulLists, ulListBytes;
     uint32_t    ulColors, ulColorBytes;
     uint32_t    ulBytes;                /* all of it */
+    uint32_t    ulDraws, ulDrawBytes;   /* the draws' records, each one's size */
+    uint32_t    ulDrawTexture;          /* in a record: its texture (GLM_fn_lSetSceneTexture), for a device that takes one a draw */
 } GLM_tdstSceneRoom;
 
 /* once; 0: this device can not */

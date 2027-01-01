@@ -1,10 +1,10 @@
 # The modern renderer (docs/PLAN.md "Modern renderer"): draws the world of the engine's scene feed on
-# the Vulkan driver's device, in the driver's frame. 64-bit builds with the Vulkan driver only.
+# the driver's device, in the driver's frame. 64-bit builds with the Vulkan or the Metal driver only;
+# with both (macOS) it is Metal's.
 set(R2_GLM_SOURCES
   src/GLM_frame.c
   src/GLM_bloom.c
   src/GLM_bounce.c
-  src/GLM_devVK.c
   src/GLM_glow.c
   src/GLM_grass.c
   src/GLM_motion.c
@@ -13,16 +13,60 @@ set(R2_GLM_SOURCES
   src/GLM_shadow.c
   src/GLM_steady.c src/GLM_enlarge.c)
 
-set(R2_GLM_GEN ${CMAKE_CURRENT_BINARY_DIR}/gen/GliModern)
-set(R2_GLM_SPV)
-foreach(szShader GLM_Scene.vert GLM_Scene.frag GLM_Image.vert GLM_Image.frag GLM_Shadow.vert GLM_Shadow.frag GLM_Shade.vert GLM_Shade.frag GLM_Glow.frag GLM_Tone.frag GLM_Bloom.frag GLM_Show.frag
+set(R2_GLM_SHADERS GLM_Scene.vert GLM_Scene.frag GLM_Image.vert GLM_Image.frag GLM_Shadow.vert GLM_Shadow.frag GLM_Shade.vert GLM_Shade.frag GLM_Glow.frag GLM_Tone.frag GLM_Bloom.frag GLM_Show.frag
     GLM_Still.frag GLM_Moved.vert GLM_Moved.frag GLM_Steady.frag
     GLM_Restless.vert GLM_Restless.frag GLM_Enlarge.frag GLM_Grass.vert GLM_Grass.frag)
+set(R2_GLM_GEN ${CMAKE_CURRENT_BINARY_DIR}/gen/GliModern)
+set(R2_GLM_INCLUDES GLM_Scene.glsl GLM_Place.glsl GLM_Motion.glsl GLM_Relief.glsl)
+list(TRANSFORM R2_GLM_INCLUDES PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/shaders/)
+
+if(R2_GLI_MTL)
+  # the same shaders in Metal's language, embedded as text (GliMTLvf.dll/CMakeLists.txt). Their inputs keep
+  # their names (-g): GLM_devMTL.m finds their places by them
+  set(R2_GLM_TEXT)
+  set(R2_GLM_NAMES)
+  foreach(szShader ${R2_GLM_SHADERS})
+    set(szOut ${R2_GLM_GEN}/${szShader})
+    add_custom_command(OUTPUT ${szOut}.metal
+      COMMAND ${CMAKE_COMMAND} -E make_directory ${R2_GLM_GEN}
+      COMMAND ${R2_GLSLC} --target-env=vulkan1.2 -g -O -DGLM_ONE_TEXTURE -o ${szOut}.spv ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${szShader}
+      COMMAND ${R2_SPIRV_CROSS} --msl --msl-version 20100 --flip-vert-y --output ${szOut}.metal ${szOut}.spv
+      DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${szShader} ${R2_GLM_INCLUDES}
+      COMMENT "GliModern: ${szShader}"
+      VERBATIM)
+    list(APPEND R2_GLM_TEXT ${szOut}.metal)
+    string(REGEX REPLACE "^GLM_(.*)\\.vert$" "GLM_gs_a_c\\1Vertex" szName ${szShader})
+    string(REGEX REPLACE "^GLM_(.*)\\.frag$" "GLM_gs_a_c\\1Fragment" szName ${szName})
+    list(APPEND R2_GLM_NAMES ${szName})
+  endforeach()
+  set(R2_GLM_SHADER_H ${R2_GLM_GEN}/GLM_MetalShaders.h)
+  set(R2_GLM_EMBED ${CMAKE_SOURCE_DIR}/GliGL3vf.dll/shaders/embed.cmake)
+  add_custom_command(OUTPUT ${R2_GLM_SHADER_H}
+    COMMAND ${CMAKE_COMMAND} "-DOUT=${R2_GLM_SHADER_H}" "-DNAMES=$<JOIN:${R2_GLM_NAMES},$<SEMICOLON>>"
+            "-DFILES=$<JOIN:${R2_GLM_TEXT},$<SEMICOLON>>" -P ${R2_GLM_EMBED}
+    DEPENDS ${R2_GLM_TEXT} ${R2_GLM_EMBED}
+    COMMENT "GliModern: shaders"
+    VERBATIM)
+
+  add_library(GliModern STATIC ${R2_GLM_SOURCES} src/GLM_devMTL.m ${R2_GLM_SHADER_H})
+  # objects are retained and released by hand, as in the driver
+  set_source_files_properties(src/GLM_devMTL.m PROPERTIES COMPILE_OPTIONS -fno-objc-arc)
+  target_include_directories(GliModern PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include PRIVATE
+    ${CMAKE_SOURCE_DIR}/GliMTLvf.dll/include
+    ${CMAKE_SOURCE_DIR}/Rayman2.exe/include
+    ${CMAKE_CURRENT_BINARY_DIR}/gen)
+  target_link_libraries(GliModern PUBLIC GliMTLvf)
+  target_compile_definitions(GliModern PRIVATE RAYMAN2_MODERN RAYMAN2_WIDE_LEVELS USE_GLI_MTL)
+  return()
+endif()
+
+set(R2_GLM_SPV)
+foreach(szShader ${R2_GLM_SHADERS})
   set(szSpv ${R2_GLM_GEN}/${szShader}.spv)
   add_custom_command(OUTPUT ${szSpv}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${R2_GLM_GEN}
     COMMAND ${R2_GLSLC} --target-env=vulkan1.2 -O -o ${szSpv} ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${szShader}
-    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${szShader} ${CMAKE_CURRENT_SOURCE_DIR}/shaders/GLM_Scene.glsl ${CMAKE_CURRENT_SOURCE_DIR}/shaders/GLM_Place.glsl ${CMAKE_CURRENT_SOURCE_DIR}/shaders/GLM_Motion.glsl ${CMAKE_CURRENT_SOURCE_DIR}/shaders/GLM_Relief.glsl
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${szShader} ${R2_GLM_INCLUDES}
     COMMENT "GliModern: ${szShader}"
     VERBATIM)
   list(APPEND R2_GLM_SPV ${szSpv})
@@ -55,7 +99,7 @@ add_custom_command(OUTPUT ${R2_GLM_SHADER_H}
   COMMENT "GliModern: shaders"
   VERBATIM)
 
-add_library(GliModern STATIC ${R2_GLM_SOURCES} ${R2_GLM_SHADER_H})
+add_library(GliModern STATIC ${R2_GLM_SOURCES} src/GLM_devVK.c ${R2_GLM_SHADER_H})
 target_include_directories(GliModern PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include PRIVATE
   ${CMAKE_SOURCE_DIR}/GliVKvf.dll/include
   ${CMAKE_SOURCE_DIR}/Rayman2.exe/include

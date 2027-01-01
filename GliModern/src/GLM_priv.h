@@ -175,7 +175,8 @@ void GLM_fn_vRecordBloom(void);
 void GLM_fn_vCloseBloom(void);
 
 /* ---- What moved since the last picture (GLM_motion.c) -------------------------------- */
-#define GLM_C_ulCornerSize  40      /* a see-through triangle's corner in the frame's buffer: GLM_scene.c's GLM_tdstCorner, its place at 0, its GLM_tdstDraw at 36 */
+#define GLM_C_ulCornerSize  40      /* a see-through triangle's corner in the frame's buffer: GLM_scene.c's GLM_tdstCorner, its place at 0 */
+#define GLM_C_ulCornerDraw  36      /* in it: its GLM_tdstDraw */
 
 long GLM_fn_lShowsMotion(void);
 long GLM_fn_bHasMotion(const GLM_tdstHandOver *_p_stFrame);

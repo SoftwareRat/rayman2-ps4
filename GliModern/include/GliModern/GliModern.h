@@ -4,14 +4,14 @@
  ----------------------------------------------------------------------------------------
   GliModern.h : the modern renderer (docs/PLAN.md "Modern renderer"), as the engine sees it.
 
-  The engine walks and sends the main view as always; between the two marks the Vulkan
+  The engine walks and sends the main view as always; between the two marks the
   driver draws none of it. At the end mark the renderer draws the scene in the driver's
   frame, and the driver goes on with what comes on top (counters, menus).
  ----------------------------------------------------------------------------------------
 */
 
-/* asked for (Port Options, ubi.ini ModernGraphics; R2_MODERN in the environment goes first), the Vulkan driver runs and its device
-   has what it needs */
+/* asked for (Port Options, ubi.ini ModernGraphics; R2_MODERN in the environment goes first), the Vulkan or the Metal driver runs and its
+   device has what it needs */
 long GLM_fn_bIsOn(void);
 /* a level is loaded: what its first picture needs is made now, not in that frame */
 void GLM_fn_vLevelLoaded(void);

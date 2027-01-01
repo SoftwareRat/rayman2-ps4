@@ -108,6 +108,7 @@ void __cdecl GLI_MTL_DRV_vDownLoadTextures(long bRestore, long lTextureMode, int
             GLI_vTextureLoadError(p_ucTexture, 0, "Create surface failed");
             continue;
         }
+        p_stMTLTexture->lSlot = lSlot;
         p_stMTLTexture->bAlphaFormat = stFormat.ulAMask != 0;
         p_ucKey = (M_TexUL(p_ucTexture, C_lTexCaps) & C_ulTexNZTexture) ? p_ucTexture + C_lTexChromaKey : NULL;
         p_ucSource = *(const unsigned char **)(p_ucTexture + C_lTexBitmap);

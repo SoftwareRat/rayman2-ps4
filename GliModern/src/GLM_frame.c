@@ -27,7 +27,7 @@ long GLM_fn_bIsOn(void)
 
         GLM_gs_lAsked = szValue == NULL ? -1 : szValue[0] == '1' ? 1 : szValue[0] == '2' ? 2 : 0;
     }
-    /* the limit is 0 without the Vulkan driver, on a device that lacks something and after a failure: the original's draws */
+    /* the limit is 0 with OpenGL, on a device that lacks something and after a failure: the original's draws */
     bOn = GLD_PC_lGetQualityLimit(GLD_PC_C_lQualityModern) > 0
           && (GLM_gs_lAsked == -1 ? GLD_PC_lGetQuality(GLD_PC_C_lQualityModern) : GLM_gs_lAsked) != 0;
     GLM_fn_vAskEnlarge(bOn);

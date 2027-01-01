@@ -47,6 +47,7 @@ typedef struct GLI_tdstMTLTexture_
 {
     GLI_tdstTextureLook stLook;         /* the first one: M_p_stLookOfTexture */
     id<MTLTexture>  hTexture;
+    long            lSlot;              /* the engine's, below C_lNbSlots */
     long            lWidth, lHeight;
     long            bAlphaFormat;       /* the pixel format the engine chose has alpha bits */
 } GLI_tdstMTLTexture;
