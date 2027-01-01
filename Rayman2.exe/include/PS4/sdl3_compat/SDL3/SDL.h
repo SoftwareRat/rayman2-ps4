@@ -6,6 +6,8 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
+#include <stdarg.h>
+#include <stdio.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdlib.h>
@@ -82,6 +84,40 @@ static __inline Uint64 SDL_GetPerformanceCounter(void)   { return (Uint64)PS4_fn
 static __inline Uint64 SDL_GetPerformanceFrequency(void) { return (Uint64)PS4_fn_ullGetPerfFrequency(); }
 static __inline void   SDL_Delay(Uint32 ms)          { PS4_fn_vDelayMs(ms); }
 static __inline double SDL_floor(double x)           { return floor(x); }
+static __inline int    SDL_snprintf(char *buf, size_t n, const char *fmt, ...)
+{
+    int r;
+    va_list ap;
+    va_start(ap, fmt);
+    r = vsnprintf(buf, n, fmt, ap);
+    va_end(ap);
+    return r;
+}
+#ifndef SDL_MESSAGEBOX_ERROR
+#define SDL_MESSAGEBOX_ERROR 0x00000010u
+#endif
+static __inline bool   SDL_ShowSimpleMessageBox(Uint32 flags, const char *title, const char *msg, SDL_Window *w)
+{
+    (void)flags; (void)w;
+    PS4_fn_vLogError("%s: %s", title ? title : "Message", msg ? msg : "");
+    return true;
+}
+static __inline bool   SDL_ShowWindow(SDL_Window *w) { (void)w; return true; }
+static __inline bool   SDL_SyncWindow(SDL_Window *w) { (void)w; return true; }
+static __inline bool   SDL_RaiseWindow(SDL_Window *w){ (void)w; return true; }
+static __inline bool   SDL_SetWindowSize(SDL_Window *w, int x, int y) { (void)w; (void)x; (void)y; return true; }
+static __inline const SDL_DisplayMode *SDL_GetCurrentDisplayMode(SDL_DisplayID id)
+{
+    static const SDL_DisplayMode s_stMode = { 1, 0, 1920, 1080, 1.0f, 60.0f, 60, 1, NULL };
+    (void)id;
+    return &s_stMode;
+}
+static __inline SDL_DisplayMode **SDL_GetFullscreenDisplayModes(SDL_DisplayID id, int *count)
+{
+    (void)id;
+    if ( count != NULL ) *count = 0;
+    return NULL;
+}
 static __inline void  *SDL_calloc(size_t n, size_t s){ return calloc(n, s); }
 static __inline void  *SDL_realloc(void *p, size_t s){ return realloc(p, s); }
 static __inline void   SDL_free(void *p)             { free(p); }
@@ -153,6 +189,11 @@ static __inline int SDL_AddAtomicInt(SDL_AtomicInt *a, int v)
 static __inline int SDL_strcasecmp(const char *a, const char *b)
 {
     return strcasecmp(a, b);
+}
+
+static __inline int SDL_strncasecmp(const char *a, const char *b, size_t n)
+{
+    return strncasecmp(a, b, n);
 }
 
 static __inline size_t SDL_strlcpy(char *dst, const char *src, size_t maxlen)

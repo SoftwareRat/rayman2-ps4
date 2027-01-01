@@ -34,6 +34,7 @@
 #define C_hrFail    ((int)0x80004005)
 
 void *GLI_g_p_stSDLWindow = NULL;
+void *GLI_GL3_g_p_stSDLWindow = NULL;
 void *GLI_g_hGLContext = NULL;
 long  GLI_g_lDrawableWidth = 1920;
 long  GLI_g_lDrawableHeight = 1080;
