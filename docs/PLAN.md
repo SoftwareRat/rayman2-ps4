@@ -115,7 +115,7 @@ OpenGL, both held up by the card; of the processor 1.0 to 1.1 ms against 1.2 to 
 
 ## Modern renderer
 
-A second path beside the original one, Vulkan and 64-bit only, never mixed into it: its own scene feed, frame,
+A second path beside the original one, 64-bit with Vulkan or Metal only, never mixed into it: its own scene feed, frame,
 lights, shadows, materials and image. The extras once built onto the original path (per-pixel lighting, scenery and
 moving lights, shadows, ambient occlusion, global illumination, HDR, bloom) were removed from it on 28.12.2026; the
 tag `pre-original` has them, with the measured lum colours and the test for fill lights, which the new path can use.
@@ -125,7 +125,9 @@ A path traced renderer comes after it.
 `SCT/SctScene.c`. The renderer is a module of its own, `GliModern/`, linked into 64-bit builds with Vulkan
 or Metal (`RAYMAN2_MODERN`). It is no third driver: it uses the driver's device, uploads, elements and textures, because
 the driver draws the HUD and the menus on top in the same frame. What it asks of the card goes through one header,
-`GLM_dev.h`: `GLM_devVK.c` answers with Vulkan, `GLM_devMTL.m` with Metal (in work).
+`GLM_dev.h`: `GLM_devVK.c` answers with Vulkan, `GLM_devMTL.m` with Metal: the same picture, and every setting of
+it can be changed during play. The shaders are translated as the Metal driver's are. On an Intel Iris Pro (1680 x 1050) a
+frame takes 4.8 ms in Learn_10 and 7.6 in Boat01, where the original's look takes 3.3 and 2.5.
 
 **The scene feed.** Before the sectors are sent, a list of every object the draw could send, seen or not: the
 superobject as its stable id, the level of detail, the matrix it is drawn with (between two steps with High FPS) and

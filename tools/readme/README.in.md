@@ -4,7 +4,7 @@
 
 A portable engine for **Rayman 2: The Great Escape** on Windows and Linux, 32- and 64-bit. It has no
 copy protection, fixes the original engine's bugs, and adds widescreen, high frame rates, gamepad
-support and OpenGL and Vulkan renderers.
+support and OpenGL, Vulkan and (macOS) Metal renderers.
 
 It grew out of [rayman2-pc-decomp](https://github.com/Torisutan/rayman2-pc-decomp), the finished
 decompilation of the retail `Rayman2.exe` (GOG release), and has been a project of its own since
@@ -30,7 +30,7 @@ Details: [CHANGELOG.md](CHANGELOG.md). Next: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Original and Modern graphics
 
-The original look is the default. Modern, a second renderer for 64-bit with Vulkan (Port Options,
+The original look is the default. Modern, a second renderer for 64-bit with Vulkan or Metal (Port Options,
 Modern graphics), adds light from what glows, soft shadows and shining metal. Left Original, right
 Modern:
 
@@ -108,7 +108,7 @@ Gamepad (Xbox layout, other pads by position):
 - **Display**: High FPS, VSync, FPS limit, Interpolation, Widescreen
 - **Graphics**: renderer (OpenGL, Vulkan; macOS: Metal), HD textures (a pack of your own as `Data/TexturesHD.cnt`, none comes with the game), anisotropy (texture filtering), render scale, anti-aliasing, grass and surface depth (with Modern graphics on)
 - **Skin select** (64-bit): the character, then its skin, on a screen of their own with the character beside the list: up and down, Enter to choose, Esc for a step back. Rayman has the original and smooth (rounder)
-- **Modern graphics** (a new renderer in the making: 64-bit, Vulkan): on or off, quality (low to ultra: the settings here and in Graphics at once), shadows, glow light, bloom, water reflections, TAA (smooth edges from several pictures, while anti-aliasing is off)
+- **Modern graphics** (a new renderer in the making: 64-bit, Vulkan or Metal): on or off, quality (low to ultra: the settings here and in Graphics at once), shadows, glow light, bloom, water reflections, TAA (smooth edges from several pictures, while anti-aliasing is off)
 - Rumble, Dreamcast levels
 
 Entries the renderer or the graphics card cannot do are greyed out. The Graphics options and Modern graphics are off by default.

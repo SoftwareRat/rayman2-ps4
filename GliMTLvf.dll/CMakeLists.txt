@@ -1,4 +1,4 @@
-# Metal renderer driver for macOS (docs/PLAN.md "Metal renderer"; in work), linked into the exe: its
+# Metal renderer driver for macOS (docs/PLAN.md "Metal renderer"), linked into the exe: its
 # table is GLI_g_stDriverMTL (src/driver/mtl_drv.m, GLI/Specif/GLI_Drivers.h), chosen by ubi.ini
 # (GLI_DllFile=GliMTL, GLI_Dll=Metal). The Vulkan driver's form: its own files (src/) are the device
 # layer, the rest is GliShared. Build needs: glslc and spirv-cross (Homebrew: shaderc, spirv-cross).

@@ -64,7 +64,7 @@
 #define GAM_C_szIniAnisotropy               "Anisotropy"
 #define GAM_C_szIniRenderScale              "RenderScale"
 #define GAM_C_szIniAntiAliasing             "AntiAliasing"
-/* ubi.ini key in the same section: 1 the modern renderer (64-bit, Vulkan), 0 (default) the original's */
+/* ubi.ini key in the same section: 1 the modern renderer (64-bit, Vulkan or Metal), 0 (default) the original's */
 #define GAM_C_szIniModern                   "ModernGraphics"
 /* ubi.ini keys in the same section: the modern renderer's effects, 1 (default) on, 0 off */
 #define GAM_C_szIniModernShadows            "ModernShadows"
