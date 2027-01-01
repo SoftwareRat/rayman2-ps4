@@ -301,83 +301,6 @@ void __cdecl GLI_fn_vCloseTextureUploads(void)
     gs_hUploadFence = VK_NULL_HANDLE;
 }
 
-/* what the texture shows, by how its file's name begins: the engine has no mark for it. Each name was looked at in the
-   levels; the list is docs/PLAN.md's "Kinds of surface" */
-static long GLI_fn_lSurfaceOfTexture(const struct GLI_tdstTexture_ *_p_stTexture)
-{
-    static const struct
-    {
-        const char *szName;
-        long        lSurface;
-    } s_a_stName[] =
-    {
-        /* the other textures that are added show daylight or what is lit already */
-        { "faisc", GLI_C_lSurfaceGlows }, { "laser_map", GLI_C_lSurfaceGlows }, { "flamp_", GLI_C_lSurfaceGlows }, { "boule_de_feu", GLI_C_lSurfaceGlows },
-        { "flash1_", GLI_C_lSurfaceGlows }, { "plouf_lave", GLI_C_lSurfaceGlows }, { "inte_ampoule", GLI_C_lSurfaceGlows },
-        { "pirates_fer01", GLI_C_lSurfaceMetal }, { "pirates_plaq", GLI_C_lSurfaceMetal }, { "cime_tuy0", GLI_C_lSurfaceMetal },
-        { "machine_base_tuyo", GLI_C_lSurfaceMetal }, { "machines_poutrelle", GLI_C_lSurfaceMetal }, { "machines_porte", GLI_C_lSurfaceMetal },
-        { "machines_encarporte", GLI_C_lSurfaceMetal }, { "machines_pass", GLI_C_lSurfaceMetal }, { "machines_rampe", GLI_C_lSurfaceMetal },
-        { "machines_clapet", GLI_C_lSurfaceMetal }, { "machines_ferforge", GLI_C_lSurfaceMetal }, { "bat_haut", GLI_C_lSurfaceMetal },
-        { "bat_amiral_cok", GLI_C_lSurfaceMetal }, { "bat_amiral_reac", GLI_C_lSurfaceMetal }, { "bat_amiral_prou", GLI_C_lSurfaceMetal },
-        { "petigalion_toyo", GLI_C_lSurfaceMetal }, { "petigalion_hublo", GLI_C_lSurfaceMetal }, { "tonneau_metal", GLI_C_lSurfaceMetal },
-        { "grillage", GLI_C_lSurfaceMetal }, { "chaine01", GLI_C_lSurfaceMetal }, { "cage", GLI_C_lSurfaceMetal }, { "rhop_barreaux", GLI_C_lSurfaceMetal },
-        { "morbide_grill", GLI_C_lSurfaceMetal }, { "freddox_", GLI_C_lSurfaceMetal }, { "piratesbire_b", GLI_C_lSurfaceMetal },
-        { "piratesbire_corp", GLI_C_lSurfaceMetal }, { "piratesbire_face", GLI_C_lSurfaceMetal }, { "pir_gorille", GLI_C_lSurfaceMetal },
-        { "smallpihoes", GLI_C_lSurfaceMetal }, { "smallpimains", GLI_C_lSurfaceMetal }, { "smallpibouche", GLI_C_lSurfaceMetal }, { "tallpi", GLI_C_lSurfaceMetal },
-        { "pirate_tresor", GLI_C_lSurfaceMetal }, { "ptiz_cour_", GLI_C_lSurfaceMetal },
-        { "eau_vapeur", GLI_C_lSurfaceOther }, { "eau_bouillon", GLI_C_lSurfaceOther },
-        { "eau_eau_", GLI_C_lSurfaceWater }, { "eau_", GLI_C_lSurfaceWet }, { "eau1_", GLI_C_lSurfaceWater }, { "eau2_", GLI_C_lSurfaceWater },
-        { "cine_eau2", GLI_C_lSurfaceWater }, { "foret_eau_", GLI_C_lSurfaceWater }, { "marais_eau", GLI_C_lSurfaceWater }, { "morbie_pass", GLI_C_lSurfaceWet },
-        { "beach_roche_ss", GLI_C_lSurfaceWet }, { "fond02", GLI_C_lSurfaceWet },
-        { "foret_sol0_t", GLI_C_lSurfaceGrass }, { "sol_mous_", GLI_C_lSurfaceMoss }, { "cime_sol_feuill01", GLI_C_lSurfaceAutumn },
-        { "foret_bigtree", GLI_C_lSurfaceBark }, { "foret_tronc", GLI_C_lSurfaceBark },
-        { "foret_rive", GLI_C_lSurfaceBank }
-    };
-    const char *szName = _p_stTexture->szFileName, *szAt;
-    size_t i;
-
-    for ( szAt = szName ; *szAt != 0 ; szAt++ )
-    {
-        if ( *szAt == '\\' || *szAt == '/' )
-        {
-            szName = szAt + 1;
-        }
-    }
-    for ( i = 0 ; i < sizeof(s_a_stName) / sizeof(s_a_stName[0]) ; i++ )
-    {
-        if ( SDL_strncasecmp(szName, s_a_stName[i].szName, SDL_strlen(s_a_stName[i].szName)) == 0 )
-        {
-            return s_a_stName[i].lSurface;
-        }
-    }
-    return GLI_C_lSurfaceOther;
-}
-
-/* of a thousand of its texels or so; the key's colour (three bytes, NULL: none) is no light */
-static void GLI_fn_vMeanOfTexture(GLI_tdstVKTexture *_p_stTexture, const unsigned char *_p_ucTexel, long _lNbTexels, const unsigned char *_p_ucKey)
-{
-    unsigned long a3_ulSum[3] = { 0, 0, 0 };
-    long lStep = _lNbTexels > 1024 ? _lNbTexels / 1024 | 1 : 1, lNb = 0, i, k;
-
-    for ( i = 0 ; i < _lNbTexels ; i += lStep, lNb++ )
-    {
-        const unsigned char *p_ucAt = _p_ucTexel + 4 * i;
-
-        if ( _p_ucKey != NULL && memcmp(p_ucAt, _p_ucKey, 3) == 0 )
-        {
-            continue;
-        }
-        for ( k = 0 ; k < 3 ; k++ )
-        {
-            a3_ulSum[k] += (unsigned long)p_ucAt[k] * (_p_stTexture->bAlphaFormat ? p_ucAt[3] : 255u);
-        }
-    }
-    for ( k = 0 ; k < 3 ; k++ )
-    {
-        _p_stTexture->stLook.a3_xMean[k] = lNb > 0 ? (float)a3_ulSum[k] / (65025.0f * (float)lNb) : 0.0f;
-    }
-}
-
 /* A level's texels into the staging buffer, with the heights if there are any. Those are put into the texels read
    back, so in the processor's own memory: the staging buffer's is written fast but read very slowly */
 static void fn_vFillLevel(unsigned int *p_ulTexels, const unsigned int *p_ulSource, const float *d_xRelief, long lWidth, long lHeight,
@@ -390,7 +313,7 @@ static void fn_vFillLevel(unsigned int *p_ulTexels, const unsigned int *p_ulSour
     GLI_fn_vConvertTextureLevel(p_ulSource, p_ulTo, lWidth, lHeight, p_stFormat, p_ucTexture);
     if ( d_xRelief != NULL )
     {
-        GLI_fn_vStoreVKRelief(p_ulTo, d_xRelief, lWidth, lHeight);
+        GLI_fn_vStoreRelief(p_ulTo, d_xRelief, lWidth, lHeight);
     }
     if ( d_ulOwn != NULL )
     {
@@ -476,26 +399,14 @@ GLI_VK_DRV_vDownLoadTextures(long bRestore, long lTextureMode, int bReloading)
         p_stVKTexture->bMipMaps = lLevels != 0;
 
         p_ulTexels = (unsigned int *)GLI_fn_p_vTextureUploadLevel(p_stVKTexture, 0, lWidth, lHeight);
-        d_xRelief = GLI_fn_d_xMakeVKRelief((const struct GLI_tdstTexture_ *)p_ucTexture, *(const unsigned char **)(p_ucTexture + C_lTexBitmap), lWidth, lHeight,
-                                           p_stVKTexture->bColorKey ? p_ucTexture + C_lTexChromaKey : NULL, &p_stVKTexture->stLook.stRelief);
+        d_xRelief = GLI_fn_d_xMakeRelief((const struct GLI_tdstTexture_ *)p_ucTexture, *(const unsigned char **)(p_ucTexture + C_lTexBitmap), lWidth, lHeight,
+                                         p_stVKTexture->bColorKey ? p_ucTexture + C_lTexChromaKey : NULL, &p_stVKTexture->stLook.stRelief);
         if ( p_ulTexels != NULL )
         {
             fn_vFillLevel(p_ulTexels, *(const unsigned int **)(p_ucTexture + C_lTexBitmap), d_xRelief, lWidth, lHeight, &stFormat, p_ucTexture);
         }
-        GLI_fn_vMeanOfTexture(p_stVKTexture, *(const unsigned char **)(p_ucTexture + C_lTexBitmap), lWidth * lHeight,
-                              p_stVKTexture->bColorKey ? p_ucTexture + C_lTexChromaKey : NULL);
-        p_stVKTexture->stLook.lSurface = GLI_fn_lSurfaceOfTexture((const struct GLI_tdstTexture_ *)p_ucTexture);
-        if ( M_bSurfaceGrows(p_stVKTexture->stLook.lSurface) )
-        {
-            /* the engine's buffer holds the next texture soon */
-            p_stVKTexture->stLook.lWidth = lWidth;
-            p_stVKTexture->stLook.lHeight = lHeight;
-            p_stVKTexture->stLook.d_ucTexels = (unsigned char *)malloc((size_t)(lWidth * lHeight) * 4);
-            if ( p_stVKTexture->stLook.d_ucTexels != NULL )
-            {
-                memcpy(p_stVKTexture->stLook.d_ucTexels, *(const unsigned char **)(p_ucTexture + C_lTexBitmap), (size_t)(lWidth * lHeight) * 4);
-            }
-        }
+        GLI_fn_vMakeTextureLook(&p_stVKTexture->stLook, (const struct GLI_tdstTexture_ *)p_ucTexture, *(const unsigned char **)(p_ucTexture + C_lTexBitmap),
+                                lWidth, lHeight, p_stVKTexture->bAlphaFormat, p_stVKTexture->bColorKey ? p_ucTexture + C_lTexChromaKey : NULL);
 
         /* mip levels: the engine halves its conversion buffer in place, level by level */
         for ( lLevel = 1 ; lLevel <= lLevels ; lLevel++ )
@@ -516,7 +427,7 @@ GLI_VK_DRV_vDownLoadTextures(long bRestore, long lTextureMode, int bReloading)
             }
             if ( d_xRelief != NULL )
             {
-                GLI_fn_vHalveVKRelief(d_xRelief, lWidth, lHeight);
+                GLI_fn_vHalveRelief(d_xRelief, lWidth, lHeight);
             }
             lWidth = lWidth > 1 ? lWidth >> 1 : 1;
             lHeight = lHeight > 1 ? lHeight >> 1 : 1;
@@ -572,7 +483,7 @@ void __cdecl GLI_VK_DRV_vUnLoadTextures(void)
             {
                 GLI_fn_vDestroyTextureImage(p_stVKTexture);
             }
-            free(p_stVKTexture->stLook.d_ucTexels);
+            GLI_fn_vFreeTextureLook(&p_stVKTexture->stLook);
             free(p_stVKTexture);
             *(GLI_tdstVKTexture **)(p_ucTexture + C_lTexSpecParam) = NULL;
             M_TexI(p_ucTexture, C_lTexAvailable) = 0;

@@ -1,6 +1,6 @@
 /*
  ----------------------------------------------------------------------------------------
-  vk_relief.c : a height for each texel of the textures that show planks or carved stone, for the
+  tex_relief.c : a height for each texel of the textures that show planks or carved stone, for the
   modern renderer (GliModern/shaders/GLM_Relief.glsl). Made from the texture itself when it is
   loaded: what is darker than its surroundings, a seam or a groove, lies deeper.
 
@@ -11,7 +11,8 @@
   1 as meant, another number times the depth. While it or Modern graphics is off no texture is touched.
  ----------------------------------------------------------------------------------------
  */
-#include "GliVKvf/GliVKvf.h"
+#include "GliDX6vf/GLI_TextureLook.h"
+#include "GLI/GLD.h"
 #include "GLI/Specif/textu_st.h"
 
 #include <SDL3/SDL.h>
@@ -69,7 +70,7 @@ static const tdstReliefKind gs_a_stKind[] =
     { "stele_",                0.08f, 0.12f, 0.02f, 0.30f, 0, NULL }
 };
 
-float __cdecl GLI_fn_xGetVKReliefScale(void)
+float __cdecl GLI_fn_xGetReliefScale(void)
 {
     static float s_xAsked = -2.0f;      /* -1: nothing in the environment */
 
@@ -191,10 +192,10 @@ static void fn_vRaiseBolts(float *d_xRelief, long lWidth, long lHeight, const td
     }
 }
 
-float * __cdecl GLI_fn_d_xMakeVKRelief(const struct GLI_tdstTexture_ *p_stTexture, const unsigned char *p_ucTexels, long lWidth, long lHeight,
-                                      const unsigned char *p_ucKey, GLI_tdstRelief *p_stRelief)
+float * __cdecl GLI_fn_d_xMakeRelief(const struct GLI_tdstTexture_ *p_stTexture, const unsigned char *p_ucTexels, long lWidth, long lHeight,
+                                     const unsigned char *p_ucKey, GLI_tdstRelief *p_stRelief)
 {
-    const tdstReliefKind *p_stKind = GLI_fn_xGetVKReliefScale() > 0.0f ? fn_p_stKindOf(p_stTexture->szFileName) : NULL;
+    const tdstReliefKind *p_stKind = GLI_fn_xGetReliefScale() > 0.0f ? fn_p_stKindOf(p_stTexture->szFileName) : NULL;
     size_t ulNb = (size_t)(lWidth * lHeight), i;
     float *d_xRelief, *d_xLight, *d_xWeight, *d_xAround, *d_xRoom;
 
@@ -229,12 +230,12 @@ float * __cdecl GLI_fn_d_xMakeVKRelief(const struct GLI_tdstTexture_ *p_stTextur
     fn_vBlur(d_xLight, d_xWeight, d_xRelief, d_xRoom, lWidth, lHeight, SDL_max(1, lWidth / 128) * SDL_max(1, p_stKind->lSmooth), p_stKind->bEnds);
     p_stRelief->bEnds = p_stKind->bEnds;
     p_stRelief->bOut = p_stKind->a4_stBolt != NULL;
-    p_stRelief->xDepth = p_stKind->xDepth * GLI_fn_xGetVKReliefScale();
-    SDL_Log("GliVK: relief for %s, %ld x %ld, %.3f deep", p_stTexture->szFileName, lWidth, lHeight, p_stRelief->xDepth);
+    p_stRelief->xDepth = p_stKind->xDepth * GLI_fn_xGetReliefScale();
+    SDL_Log("GLI: relief for %s, %ld x %ld, %.3f deep", p_stTexture->szFileName, lWidth, lHeight, p_stRelief->xDepth);
     return d_xRelief;
 }
 
-void __cdecl GLI_fn_vStoreVKRelief(unsigned int *p_ulTexels, const float *d_xRelief, long lWidth, long lHeight)
+void __cdecl GLI_fn_vStoreRelief(unsigned int *p_ulTexels, const float *d_xRelief, long lWidth, long lHeight)
 {
     long i;
 
@@ -249,7 +250,7 @@ void __cdecl GLI_fn_vStoreVKRelief(unsigned int *p_ulTexels, const float *d_xRel
     }
 }
 
-void __cdecl GLI_fn_vHalveVKRelief(float *d_xRelief, long lWidth, long lHeight)
+void __cdecl GLI_fn_vHalveRelief(float *d_xRelief, long lWidth, long lHeight)
 {
     long lToWidth = lWidth > 1 ? lWidth >> 1 : 1, lToHeight = lHeight > 1 ? lHeight >> 1 : 1, lX, lY;
 

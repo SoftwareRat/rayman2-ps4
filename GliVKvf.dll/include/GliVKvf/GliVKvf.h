@@ -280,14 +280,6 @@ long __cdecl GLI_fn_bBeginTextureUpload(GLI_tdstVKTexture *p_stTexture, long lNb
 void * __cdecl GLI_fn_p_vTextureUploadLevel(GLI_tdstVKTexture *p_stTexture, long lLevel, long lWidth, long lHeight);
 void __cdecl GLI_fn_vEndTextureUpload(GLI_tdstVKTexture *p_stTexture, long lNbLevels);
 void __cdecl GLI_fn_vFlushTextureUploads(void);
-/* vk_relief.c: how deep, 0: off; the heights (0 to 1) of a texture that has a relief, to be freed, else NULL; them
-   into a level's alpha; halved for the next level */
-struct GLI_tdstTexture_;
-float __cdecl GLI_fn_xGetVKReliefScale(void);
-float * __cdecl GLI_fn_d_xMakeVKRelief(const struct GLI_tdstTexture_ *p_stTexture, const unsigned char *p_ucTexels, long lWidth, long lHeight,
-                                      const unsigned char *p_ucKey, GLI_tdstRelief *p_stRelief);
-void __cdecl GLI_fn_vStoreVKRelief(unsigned int *p_ulTexels, const float *d_xRelief, long lWidth, long lHeight);
-void __cdecl GLI_fn_vHalveVKRelief(float *d_xRelief, long lWidth, long lHeight);
 void __cdecl GLI_fn_vCloseTextureUploads(void);
 /* A buffer range filled through the same staging buffer: the bytes written where it points
    (NULL: no room); used by vertex and index reads after the flush */

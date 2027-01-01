@@ -1,7 +1,7 @@
 /*
  ----------------------------------------------------------------------------------------
   GLM_Relief.glsl : depth in a flat triangle: the way of the eye goes on under the surface until it
-  meets the texture's height (GliVKvf.dll/src/texture/vk_relief.c: in its alpha, 195 to 255)
+  meets the texture's height (GliShared/src/texture/tex_relief.c: in its alpha, 195 to 255)
  ----------------------------------------------------------------------------------------
  */
 const float C_xReliefNear = 25.0;       /* units before the camera from which it fades */

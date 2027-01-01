@@ -52,7 +52,9 @@ add_library(GliShared STATIC
   src/texture/GLI_vSelectPixelFormatForTexture.c
   src/texture/GLI_vTextureLoadError.c
   src/render/hw_shared.c
-  src/texture/tex_convert.c)
+  src/texture/tex_convert.c
+  src/texture/tex_look.c
+  src/texture/tex_relief.c)
 target_include_directories(GliShared PUBLIC include PRIVATE ${CMAKE_SOURCE_DIR}/Rayman2.exe/include)
 target_link_libraries(GliShared PUBLIC r2_common)
 if(R2_WIDE_LEVELS OR CMAKE_SIZEOF_VOID_P EQUAL 8)

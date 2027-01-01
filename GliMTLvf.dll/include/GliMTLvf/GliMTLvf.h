@@ -26,6 +26,7 @@
 
 #include "GliDX6vf/GliDX6vf.h"
 #include "GliDX6vf/GliDX6vf_State.h"
+#include "GliDX6vf/GLI_TextureLook.h"
 #include "GLI/Specif/PC_DevInfo.h"
 #include "GLI/hwdrv_st.h"
 #include "GLI/Init_Gli.h"
@@ -44,6 +45,7 @@
 
 typedef struct GLI_tdstMTLTexture_
 {
+    GLI_tdstTextureLook stLook;         /* the first one: M_p_stLookOfTexture */
     id<MTLTexture>  hTexture;
     long            lWidth, lHeight;
     long            bAlphaFormat;       /* the pixel format the engine chose has alpha bits */

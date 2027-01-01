@@ -9,7 +9,6 @@ set(R2_VK_SOURCES
   src/device/vk_dev.c
   src/render/vk_draw.c
   src/render/vk_hw.c
-  src/texture/vk_relief.c
   src/texture/vk_tex.c)
 
 find_path(R2_VULKAN_INCLUDE_DIR vulkan/vulkan.h HINTS "$ENV{VULKAN_SDK}/Include" "$ENV{VULKAN_SDK}/include")

@@ -1,5 +1,6 @@
-/* Built with vk_relief.c by tools/relief_check.py: made-up textures in, one line for each failure. */
-#include "GliVKvf/GliVKvf.h"
+/* Built with tex_relief.c by tools/relief_check.py: made-up textures in, one line for each failure. */
+#include "GliDX6vf/GLI_TextureLook.h"
+#include "GLI/GLD.h"
 #include "GLI/Specif/textu_st.h"
 
 #include <SDL3/SDL.h>
@@ -51,7 +52,7 @@ static float *fn_d_xMake(const char *szName, const unsigned char *p_ucKey)
 
     memset(&s_stTexture, 0, sizeof(s_stTexture));
     SDL_strlcpy(s_stTexture.szFileName, szName, sizeof(s_stTexture.szFileName));
-    return GLI_fn_d_xMakeVKRelief(&s_stTexture, gs_a_ucTexels, C_lSize, C_lSize, p_ucKey, &gs_stRelief);
+    return GLI_fn_d_xMakeRelief(&s_stTexture, gs_a_ucTexels, C_lSize, C_lSize, p_ucKey, &gs_stRelief);
 }
 
 int main(int argc, char **argv)
@@ -93,7 +94,7 @@ int main(int argc, char **argv)
 
     memset(s_a_ulOut, 0xff, sizeof(s_a_ulOut));
     s_a_ulOut[C_lSeam] = 0;
-    GLI_fn_vStoreVKRelief(s_a_ulOut, d_xRelief, C_lSize, C_lSize);
+    GLI_fn_vStoreRelief(s_a_ulOut, d_xRelief, C_lSize, C_lSize);
     for ( i = 0 ; i < C_lSize * C_lSize ; i++ )
     {
         long lAlpha = (long)(s_a_ulOut[i] >> 24);
@@ -105,7 +106,7 @@ int main(int argc, char **argv)
     fn_vCheck(lLow == 0, "the colors stay as they are");
     fn_vCheck(s_a_ulOut[C_lSeam] == 0, "a hole stays a hole");
 
-    GLI_fn_vHalveVKRelief(d_xRelief, C_lSize, C_lSize);
+    GLI_fn_vHalveRelief(d_xRelief, C_lSize, C_lSize);
     fn_vCheck(d_xRelief[C_lSeam / 2] < 0.3f && d_xRelief[10] > 0.98f, "the next mip has the same shape");
     free(d_xRelief);
 

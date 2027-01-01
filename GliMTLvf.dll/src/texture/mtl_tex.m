@@ -73,6 +73,8 @@ void __cdecl GLI_MTL_DRV_vDownLoadTextures(long bRestore, long lTextureMode, int
         unsigned int *d_ulPixels;
         long lWidth, lHeight, lLevels, lLevel;
         unsigned char *p_ucColorTable = NULL;
+        const unsigned char *p_ucKey, *p_ucSource;
+        float *d_xRelief;       /* NULL while Modern graphics is off */
 
         if ( GLI_gs_aDEFTableOfTextureMemoryChannels[lSlot] == C_ulSlotEmpty )
         {
@@ -107,9 +109,18 @@ void __cdecl GLI_MTL_DRV_vDownLoadTextures(long bRestore, long lTextureMode, int
             continue;
         }
         p_stMTLTexture->bAlphaFormat = stFormat.ulAMask != 0;
+        p_ucKey = (M_TexUL(p_ucTexture, C_lTexCaps) & C_ulTexNZTexture) ? p_ucTexture + C_lTexChromaKey : NULL;
+        p_ucSource = *(const unsigned char **)(p_ucTexture + C_lTexBitmap);
+        GLI_fn_vMakeTextureLook(&p_stMTLTexture->stLook, (const struct GLI_tdstTexture_ *)p_ucTexture, p_ucSource, lWidth, lHeight,
+                                p_stMTLTexture->bAlphaFormat, p_ucKey);
+        d_xRelief = GLI_fn_d_xMakeRelief((const struct GLI_tdstTexture_ *)p_ucTexture, p_ucSource, lWidth, lHeight, p_ucKey, &p_stMTLTexture->stLook.stRelief);
 
         GLI_fn_vConvertTextureLevel(*(unsigned int **)(p_ucTexture + C_lTexBitmap), d_ulPixels, lWidth,
                                     lHeight, &stFormat, p_ucTexture);
+        if ( d_xRelief != NULL )
+        {
+            GLI_fn_vStoreRelief(d_ulPixels, d_xRelief, lWidth, lHeight);
+        }
         GLI_fn_vFillMTLTexture(p_stMTLTexture, 0, lWidth, lHeight, d_ulPixels);
 
         /* mip levels: the engine halves its conversion buffer in place, level by level */
@@ -129,13 +140,22 @@ void __cdecl GLI_MTL_DRV_vDownLoadTextures(long bRestore, long lTextureMode, int
                 GLI_vDivideBitmapSurfaceBy2(GLI_gs_p_ConvertBufferMipMapping, GLI_gs_p_ConvertBufferMipMapping,
                                              lHeight, lWidth);
             }
+            if ( d_xRelief != NULL )
+            {
+                GLI_fn_vHalveRelief(d_xRelief, lWidth, lHeight);
+            }
             lWidth = lWidth > 1 ? lWidth >> 1 : 1;
             lHeight = lHeight > 1 ? lHeight >> 1 : 1;
             GLI_fn_vConvertTextureLevel((const unsigned int *)GLI_gs_p_ConvertBufferMipMapping, d_ulPixels,
                                         lWidth, lHeight, &stFormat, p_ucTexture);
+            if ( d_xRelief != NULL )
+            {
+                GLI_fn_vStoreRelief(d_ulPixels, d_xRelief, lWidth, lHeight);
+            }
             GLI_fn_vFillMTLTexture(p_stMTLTexture, lLevel, lWidth, lHeight, d_ulPixels);
         }
         free(d_ulPixels);
+        free(d_xRelief);
 
         *(GLI_tdstMTLTexture **)(p_ucTexture + C_lTexSpecParam) = p_stMTLTexture;
         M_TexI(p_ucTexture, C_lTexAvailable) = 1;
@@ -172,6 +192,7 @@ void __cdecl GLI_MTL_DRV_vUnLoadTextures(void)
         if ( p_stMTLTexture != NULL )
         {
             GLI_fn_vDestroyMTLTexture(p_stMTLTexture);
+            GLI_fn_vFreeTextureLook(&p_stMTLTexture->stLook);
             free(p_stMTLTexture);
             *(GLI_tdstMTLTexture **)(p_ucTexture + C_lTexSpecParam) = NULL;
             M_TexI(p_ucTexture, C_lTexAvailable) = 0;

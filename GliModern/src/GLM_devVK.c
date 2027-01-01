@@ -192,7 +192,7 @@ void GLM_fn_vSetEnlarges(long _bEnlarges)
 
 float GLM_fn_xGetReliefScale(void)
 {
-    return GLI_fn_xGetVKReliefScale();
+    return GLI_fn_xGetReliefScale();
 }
 
 /*----------------------------------------------------------------------------------------*/

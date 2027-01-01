@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check vk_relief.c (the heights made from textures) on made-up textures.
+"""Check tex_relief.c (the heights made from textures) on made-up textures.
 
   python3 tools/relief_check.py [CMAKE_BUILD_DIR]      default build/parallax: its compile flags are used
 
@@ -11,14 +11,14 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RELIEF_C = os.path.join(ROOT, "GliVKvf.dll", "src", "texture", "vk_relief.c")
+RELIEF_C = os.path.join(ROOT, "GliShared", "src", "texture", "tex_relief.c")
 CHECK_C = os.path.join(ROOT, "tools", "relief_check", "check.c")
 
 
 def main():
     build = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(ROOT, "build", "parallax")
     lines = subprocess.run(["ninja", "-C", build, "-t", "compdb"], capture_output=True, text=True, check=True).stdout
-    entry = next(e for e in json.loads(lines[lines.index("["):]) if e["file"].endswith("vk_relief.c") and " -c " in e["command"])
+    entry = next(e for e in json.loads(lines[lines.index("["):]) if e["file"].endswith("tex_relief.c") and " -c " in e["command"])
     words = shlex.split(entry["command"])
     flags = [w for i, w in enumerate(words) if w.startswith(("-I", "-D", "-std", "-arch", "-isystem", "-include")) or words[i - 1] in ("-arch", "-include", "-isystem")]
     out = os.path.join(ROOT, "build", "relief_check")

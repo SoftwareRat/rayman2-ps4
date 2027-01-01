@@ -7,6 +7,10 @@
 #ifndef GLI_TEXTURELOOK_H
 #define GLI_TEXTURELOOK_H
 
+#include "cpa_std.h"
+
+struct GLI_tdstTexture_;
+
 /* what it shows */
 #define GLI_C_lSurfaceOther     0
 #define GLI_C_lSurfaceGlows     1       /* triangles with it give light: a beam, a flame */
@@ -39,5 +43,18 @@ typedef struct GLI_tdstTextureLook_
 
 /* of a loaded GLI_tdstTexture, NULL: not loaded; the drivers' own structures (p_stSpecParam) begin with it */
 #define M_p_stLookOfTexture(p_stTexture)    ((const GLI_tdstTextureLook *)(p_stTexture)->p_stSpecParam)
+
+/* tex_look.c: all but the relief, into a p_stLook of zeros; p_ucTexels: RGBA; p_ucKey: the colour key, three bytes, NULL: none */
+void __cdecl GLI_fn_vMakeTextureLook(GLI_tdstTextureLook *p_stLook, const struct GLI_tdstTexture_ *p_stTexture, const unsigned char *p_ucTexels, long lWidth,
+                                     long lHeight, long bAlphaFormat, const unsigned char *p_ucKey);
+void __cdecl GLI_fn_vFreeTextureLook(GLI_tdstTextureLook *p_stLook);
+
+/* tex_relief.c: how deep, 0: off; the heights (0 to 1) of a texture that has a relief, to be freed, else NULL; them
+   into a level's alpha; halved for the next level */
+float __cdecl GLI_fn_xGetReliefScale(void);
+float * __cdecl GLI_fn_d_xMakeRelief(const struct GLI_tdstTexture_ *p_stTexture, const unsigned char *p_ucTexels, long lWidth, long lHeight,
+                                     const unsigned char *p_ucKey, GLI_tdstRelief *p_stRelief);
+void __cdecl GLI_fn_vStoreRelief(unsigned int *p_ulTexels, const float *d_xRelief, long lWidth, long lHeight);
+void __cdecl GLI_fn_vHalveRelief(float *d_xRelief, long lWidth, long lHeight);
 
 #endif /* GLI_TEXTURELOOK_H */
